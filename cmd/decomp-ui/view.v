@@ -1,0 +1,191 @@
+module main
+
+import math
+import os
+import ui2
+
+const workspace_bg = u32(0x0d141e)
+const panel_bg = u32(0x121c28)
+const header_bg = u32(0x192635)
+const border = u32(0x2b3b4e)
+const text_fg = u32(0xe8f0fa)
+const muted = u32(0x9aafc5)
+const accent = u32(0x84c6ff)
+const selected_bg = u32(0x203c58)
+
+fn label(text string, x f64, y f64, width f64, height f64, size f64, color u32, bold bool) ui2.Element {
+	return ui2.label('', text, ui2.rect(x, y, math.max(width, 0), height), ui2.TextStyle{
+		color: color
+		size:  size
+		bold:  bold
+	})
+}
+
+fn panel(frame ui2.Rect, children []ui2.Element) ui2.Element {
+	return ui2.view('', frame, ui2.BoxStyle{
+		bg:            panel_bg
+		border_color:  border
+		border_left:   1
+		border_top:    1
+		border_right:  1
+		border_bottom: 1
+		radius:        6
+	}, children)
+}
+
+fn toolbar(app &Workbench, width f64) ui2.Element {
+	title := if app.path == '' { 'No executable open' } else { os.file_name(app.path) }
+	subtitle := if app.format == '' {
+		app.path
+	} else {
+		'${app.format.to_upper()}  ·  ${app.architecture}  ·  ${app.path}'
+	}
+	return ui2.view('', ui2.rect(0, 0, width, 67), ui2.BoxStyle{ bg: panel_bg }, [
+		ui2.button('open', 'Open Binary…', ui2.rect(14, 17, 120, 34), ui2.BoxStyle{
+			bg:     selected_bg
+			radius: 6
+		}, ui2.TextStyle{ color: text_fg, size: 13, bold: true, align: .center }),
+		label(title, 150, 10, width - 166, 24, 16, text_fg, true),
+		label(subtitle, 150, 35, width - 166, 19, 12, muted, false),
+	])
+}
+
+fn (app &Workbench) function_item(position int, frame ui2.Rect) ui2.Element {
+	index := app.matches[position]
+	function := app.functions[index]
+	selected := index == app.selected
+	title := if function.demangled == '' { function.name } else { function.demangled }
+	return ui2.Element{
+		...ui2.button_view('function:${index}', frame, ui2.BoxStyle{
+			bg: if selected { selected_bg } else { panel_bg }
+		}, [
+			ui2.view('', ui2.rect(0, 0, 3, frame.height), ui2.BoxStyle{
+				bg: if selected { accent } else { panel_bg }
+			}, []ui2.Element{}),
+			label(title, 12, 4, frame.width - 24, 20, 13, text_fg, selected),
+			ui2.label('', function.address, ui2.rect(12, 23, frame.width - 24, 16),
+				ui2.TextStyle{ color: if selected { accent } else { muted }, size: 11, font_family: ui2.code_editor_font_family() }),
+		])
+		accessibility_label: '${title}, ${function.address}'
+	}
+}
+
+fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
+	layout := ui2.virtual_list_fixed(app.matches.len, row_height, 0) or { panic(err) }
+	app.viewport = math.max(frame.height - 85, 0)
+	app.visible = layout.range(app.viewport, app.scroll, 3)
+	count := if app.filter.trim_space() == '' {
+		app.functions.len.str()
+	} else {
+		'${app.matches.len} / ${app.functions.len}'
+	}
+	mut children := [
+		label('Functions', 12, 7, frame.width - 94, 23, 14, text_fg, true),
+		ui2.label('', count, ui2.rect(frame.width - 79, 7, 66, 23),
+			ui2.TextStyle{ color: muted, size: 12, align: .right }),
+		ui2.Element{
+			...ui2.text_field_with_change_and_submit(filter_id, 'select-first-match',
+				'Filter name or address', app.filter, ui2.rect(10, 38, frame.width - 20, 32),
+				ui2.BoxStyle{ bg: header_bg, radius: 5 }, ui2.TextStyle{ color: text_fg, size: 13 },
+				ui2.keyboard_default)
+			enabled:             app.functions.len > 0
+			autocorrect:         false
+			accessibility_label: 'Filter functions by name or address'
+		},
+	]
+	if app.matches.len > 0 {
+		children << ui2.virtual_list(
+			id:                  functions_id
+			frame:               ui2.rect(1, 80, frame.width - 2, app.viewport)
+			layout:              layout
+			offset:              app.scroll
+			theme:               ui2.ComponentTheme{ background: panel_bg }
+			accessibility_label: 'Functions'
+			item:                fn [app] (index int, item_frame ui2.Rect) ui2.Element {
+				return app.function_item(index, item_frame)
+			}
+		) or { panic(err) }
+	} else {
+		message := if app.functions.len > 0 { 'No matching functions' } else { 'No functions' }
+		children << label(message, 12, 81, frame.width - 24, 25, 13, muted, false)
+	}
+	return panel(frame, children)
+}
+
+fn code_panel(id string, title string, frame ui2.Rect, text string, note string, line_numbers bool) ui2.Element {
+	mut children := [
+		ui2.view('', ui2.rect(1, 1, frame.width - 2, 33), ui2.BoxStyle{ bg: header_bg }, [
+			label(title, 11, 0, frame.width - 24, 33, 14, text_fg, true),
+		]),
+	]
+	if text != '' {
+		children << ui2.code_editor(
+			id:            id
+			frame:         ui2.rect(1, 35, frame.width - 2, math.max(frame.height - 36, 1))
+			text:          text
+			font_size:     12
+			line_numbers:  line_numbers
+			read_only:     true
+			current_line:  false
+			indent_guides: false
+			bordered:      false
+			label:         title
+			theme:         ui2.CodeEditorTheme{
+				...ui2.code_editor_theme(true)
+				background:        panel_bg
+				foreground:        text_fg
+				gutter_background: panel_bg
+				line_number:       muted
+			}
+		) or { panic(err) }
+	} else {
+		children << ui2.label('', note, ui2.rect(16, 46, frame.width - 32,
+			math.max(frame.height - 55, 18)), ui2.TextStyle{
+			color:  muted
+			size:   13
+			lines:  0
+			valign: .top
+		})
+	}
+	return panel(frame, children)
+}
+
+fn build() ui2.Element {
+	mut app := unsafe { workbench }
+	app.collect_updates()
+	bounds := ui2.bounds()
+	width := math.max(bounds.width, 310)
+	height := math.max(bounds.height, 275)
+	side := math.min(270.0, width * 0.34)
+	main_x := side + 23
+	main_width := width - main_x - 12
+	body_y := 77.0
+	body_height := height - body_y - 39
+	stacked := width < 870
+	first_width := if stacked { main_width } else { (main_width - 9) * 0.47 }
+	first_height := if stacked { (body_height - 9) / 2 } else { body_height }
+	second := if stacked {
+		ui2.rect(main_x, body_y + first_height + 9, main_width, first_height)
+	} else {
+		ui2.rect(main_x + first_width + 9, body_y, main_width - first_width - 9, body_height)
+	}
+	selection := '${app.generation}-${app.selected}'
+	return ui2.screen(workspace_bg, [
+		toolbar(app, width),
+		app.function_panel(ui2.rect(13, body_y, side, body_height)),
+		code_panel('listing-${selection}', 'Disassembly',
+			ui2.rect(main_x, body_y, first_width, first_height), app.listing,
+			if app.listing_note != '' {
+				app.listing_note
+			} else {
+				'Select a function to view its instructions.'
+			}, false),
+		code_panel('code-${selection}', 'Decompiler', second, app.pseudocode,
+			if app.code_note != '' {
+				app.code_note
+			} else {
+				'Select a function to view its pseudocode.'
+			}, true),
+		label(app.status, 14, height - 34, width - 28, 27, 12, muted, false),
+	])
+}

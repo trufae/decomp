@@ -1,0 +1,215 @@
+module main
+
+import json2
+import os
+import strings
+import time
+import ui2
+
+struct ServiceRequest {
+mut:
+	id        int
+	op        string
+	address   string
+	cursor    int
+	limit     int = 5000
+	offset    int
+	max_bytes int = 512 * 1024
+}
+
+struct ServiceReply[T] {
+	id     int
+	ok     bool
+	result T
+	err    ServiceError @[json: 'error']
+}
+
+struct ServiceError {
+	message string
+}
+
+struct ServiceInfo {
+	format       string
+	architecture string
+}
+
+struct ServiceFunctions {
+	functions []Function
+	total     int
+}
+
+struct ServiceText {
+	text      string
+	truncated bool
+}
+
+struct Function {
+	address   string
+	name      string
+	c_name    string
+	demangled string
+}
+
+struct Service {
+	cancel chan bool
+mut:
+	process &os.Process
+	id      int
+	stderr  string
+}
+
+fn (mut service Service) call[T](request ServiceRequest) !T {
+	if !service.process.is_alive() {
+		return error(service.exit_message())
+	}
+	service.id++
+	service.process.stdin_write(json2.encode(ServiceRequest{
+		...request
+		id: service.id
+	}) + '\n')
+	mut line := strings.new_builder(4096)
+	for !cancelled(service.cancel) {
+		service.read_stderr()
+		chunk := service.process.stdout_read()
+		if chunk.len > 0 {
+			line.write_string(chunk)
+			// The client sends one request at a time, so there is one reply line.
+			if chunk.ends_with('\n') {
+				reply := json2.decode[ServiceReply[T]](line.str()) or {
+					return error('Invalid decomp reply for ${request.op}')
+				}
+				if reply.id != service.id {
+					return error('Unexpected reply from decomp')
+				}
+				if !reply.ok {
+					return error(reply.err.message)
+				}
+				return reply.result
+			}
+		} else {
+			if !service.process.is_alive() {
+				return error(service.exit_message())
+			}
+			time.sleep(10 * time.millisecond)
+		}
+	}
+	return error('Analysis cancelled')
+}
+
+fn (mut service Service) read_stderr() {
+	chunk := service.process.stderr_read()
+	if service.stderr.len < 4096 {
+		service.stderr += chunk
+	}
+}
+
+fn (mut service Service) exit_message() string {
+	service.read_stderr()
+	if service.stderr.len > 0 {
+		return service.stderr.trim_space()
+	}
+	return 'decomp exited (status ${service.process.code})'
+}
+
+fn (mut service Service) functions() ![]Function {
+	mut all := []Function{}
+	for {
+		page := service.call[ServiceFunctions](ServiceRequest{ op: 'functions', cursor: all.len })!
+		all << page.functions
+		if all.len >= page.total {
+			return all
+		}
+		if page.functions.len == 0 {
+			return error('decomp returned an incomplete function list')
+		}
+	}
+	return all
+}
+
+fn (mut service Service) function_text(op string, address string) !string {
+	mut out := strings.new_builder(4096)
+	for {
+		page := service.call[ServiceText](ServiceRequest{ op: op, address: address, offset: out.len })!
+		out.write_string(page.text)
+		if !page.truncated {
+			return out.str()
+		}
+		if page.text.len == 0 {
+			return error('decomp returned an incomplete ${op} result')
+		}
+	}
+	return out.str()
+}
+
+enum UpdateKind {
+	opened
+	open_failed
+	disassembly
+	pseudocode
+}
+
+struct Update {
+	kind         UpdateKind
+	format       string
+	architecture string
+	functions    []Function
+	address      string
+	text         string
+	err          string
+}
+
+fn cancelled(cancel chan bool) bool {
+	mut unused := false
+	return cancel.try_pop(mut unused) == .closed
+}
+
+fn publish(cancel chan bool, updates chan Update, update Update) {
+	if !cancelled(cancel) {
+		updates <- update
+		ui2.request_refresh()
+	}
+}
+
+fn (mut service Service) view(op string, kind UpdateKind, address string) Update {
+	text := service.function_text(op, address) or {
+		return Update{ kind: kind, address: address, err: err.msg() }
+	}
+	return Update{ kind: kind, address: address, text: text }
+}
+
+fn analyze_file(cli string, path string, requests chan string, updates chan Update, cancel chan bool) {
+	mut process := os.new_process(cli)
+	process.set_args(['serve', path, '--read-only'])
+	process.set_redirect_stdio()
+	process.create_no_window = true
+	process.run()
+	defer {
+		if process.is_alive() {
+			process.signal_kill()
+		}
+		process.wait()
+		process.close()
+	}
+	mut service := Service{ process: process, cancel: cancel }
+	info := service.call[ServiceInfo](ServiceRequest{ op: 'info' }) or {
+		publish(cancel, updates, Update{ kind: .open_failed, err: err.msg() })
+		return
+	}
+	functions := service.functions() or {
+		publish(cancel, updates, Update{ kind: .open_failed, err: err.msg() })
+		return
+	}
+	publish(cancel, updates, Update{
+		kind:         .opened
+		format:       info.format
+		architecture: info.architecture
+		functions:    functions
+	})
+	for !cancelled(cancel) {
+		address := <-requests or { break }
+		listing := service.view('disasm', .disassembly, address)
+		publish(cancel, updates, listing)
+		pseudocode := service.view('decompile', .pseudocode, address)
+		publish(cancel, updates, pseudocode)
+	}
+}

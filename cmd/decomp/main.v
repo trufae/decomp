@@ -30,7 +30,7 @@ fn parse(argv &[]string) !Args {
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
-		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames']
+		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -95,6 +95,7 @@ fn validate_options(a &Args) ! {
 		'xrefs', 'callers', 'callees' { ['function', 'address', 'json'] }
 		'vtables', 'vcalls' { ['json'] }
 		'bench', 'selfcheck' { ['verify', 'seeds', 'addresses'] }
+		'serve' { ['read-only'] }
 		'project' { ['dir'] }
 		'annotate' { ['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'by', 'note'] }
 		else { []string{} }
@@ -352,8 +353,8 @@ fn run(a &Args) ! {
 			}
 			if failures > 0 { exit(1) }
 		}
-		'serve' { serve(s, false)! }
-		'mcp' { serve(s, true)! }
+		'serve' { serve(s, false, a.has('read-only'))! }
+		'mcp' { serve(s, true, false)! }
 		else {}
 	}
 }

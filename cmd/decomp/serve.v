@@ -42,11 +42,13 @@ struct ToolArgs {
 }
 
 struct ServerState {
+	read_only bool
 mut:
-	session  pipeline.Session
-	prepared pipeline.Prepared
-	texts    map[u64]ResidentText
-	token    u64
+	session        pipeline.Session
+	prepared       pipeline.Prepared
+	prepared_ready bool
+	texts          map[u64]ResidentText
+	token          u64
 }
 
 struct InputLine {
@@ -102,9 +104,14 @@ fn resident_hash(s &pipeline.Session, prepared &pipeline.Prepared, index int) Re
 	return ResidentText{ hash: resident_text_hash(&result.text) }
 }
 
-fn (mut state ServerState) prepare() ! {
+fn (mut state ServerState) prepare_facts() ! {
 	all := []int{len: state.session.program.functions.len, init: index}
 	state.prepared = state.session.prepare(&all)!
+	state.prepared_ready = true
+}
+
+fn (mut state ServerState) prepare() ! {
+	state.prepare_facts()!
 	for index in 0 .. state.session.program.functions.len {
 		address := state.session.program.functions[index].address
 		state.texts[address] = resident_hash(&state.session, &state.prepared, index)
@@ -133,9 +140,9 @@ fn (mut state ServerState) refresh() ! {
 	state.token = next.token
 }
 
-fn serve(session pipeline.Session, mcp bool) ! {
-	mut state := ServerState{ session: session }
-	state.prepare()!
+fn serve(session pipeline.Session, mcp bool, read_only bool) ! {
+	mut state := ServerState{ session: session, read_only: read_only }
+	if !read_only { state.prepare()! }
 	input := os.stdin()
 	for {
 		os.flush()
@@ -195,6 +202,20 @@ fn serve(session pipeline.Session, mcp bool) ! {
 }
 
 fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
+	if state.read_only {
+		match req.op {
+			'annotate', 'project_init', 'reload', 'changes_since' {
+				return error('${req.op} requires a writable resident session')
+			}
+			'help' {
+				return '{"operations":["info","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+			}
+			'decompile', 'strings', 'globals', 'vcalls', 'xrefs' {
+				if !state.prepared_ready { state.prepare_facts()! }
+			}
+			else {}
+		}
+	}
 	if req.op in ['annotate', 'project_init', 'reload'] {
 		return mutate_request(mut state, req, raw)
 	}

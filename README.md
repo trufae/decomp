@@ -70,6 +70,24 @@ both headers beside it. Output is deterministic across worker counts.
 Export workers borrow one immutable session and own their function-local IR and
 text; the writer emits results in address order in bounded batches.
 
+## Desktop workbench
+
+The optional desktop workbench shows a searchable function browser next to the
+disassembly and C-like pseudocode. Type a name or virtual address to filter the
+list. Press Enter to open the first match.
+
+Install ui2 as a V module before building the workbench. [ui2 installation instructions](https://github.com/vlang/ui2#requirements)
+
+```sh
+make ui
+./bin/decomp-ui build/demo
+```
+
+You can also start with an empty window, then choose **Open Binary…** or drop
+an executable onto the window. The app defaults to `main` when discovered.
+Keep `decomp-ui` and `decomp` in the same directory. The GUI talks to the
+ownership-checked CLI over a read-only stdio session.
+
 ## What is implemented
 
 | Area | Current implementation |
@@ -205,6 +223,9 @@ Read operations include `info`, `functions`, `disasm`, `ir`, `decompile`,
 `offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes
 signatures/parameters, callers/callees, strings/globals/classes, assertions,
 diagnostics and verification. `callers` and `callees` are directional queries.
+
+`serve BINARY --read-only` exposes the inspection operations and prepares
+whole-program facts on the first request that needs them.
 
 Project operations are `project_init`, `project_check`, `project_status`,
 `annotate`, `reload`, and `changes_since`. For example:

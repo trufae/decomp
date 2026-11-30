@@ -99,6 +99,26 @@ assert answers[2]['result']['text'] == disasm
 assert answers[3]['ok'] is False
 assert all(row['function'] == named['main']['address'] for row in answers[4]['result']['xrefs'])
 assert all(row['target'] == sum_address for row in answers[5]['result']['xrefs'])
+read_only_requests = [
+    {'id': 'functions', 'op': 'functions', 'limit': 1},
+    {'id': 'disasm', 'op': 'disasm', 'address': sum_address},
+    {'id': 'pseudocode', 'op': 'decompile', 'address': sum_address},
+    {'id': 'pseudocode-again', 'op': 'decompile', 'address': sum_address},
+    {'id': 'reload', 'op': 'reload'},
+    {'id': 'project-init', 'op': 'project_init', 'force': True},
+    {'id': 'help', 'op': 'help'},
+]
+read_only = [json.loads(line) for line in run(
+    'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
+).splitlines()]
+assert [response['id'] for response in read_only] == [request['id'] for request in read_only_requests]
+assert read_only[0]['result']['next'] == 1
+assert read_only[1]['result']['text'] == disasm
+assert read_only[2]['result']['text'] == read_only[3]['result']['text'] == text
+assert all(response['ok'] is False and 'writable' in response['error']['message']
+           for response in read_only[4:6])
+assert 'reload' not in read_only[6]['result']['operations']
+assert not project_dir.exists()
 mcp = run('mcp', fixture, input=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}}) + '\n' + json.dumps({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}) + '\n')
 responses = [json.loads(line) for line in mcp.splitlines()]
 assert responses[0]['result']['serverInfo']['name'] == 'decomp'

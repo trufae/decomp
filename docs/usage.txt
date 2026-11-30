@@ -21,7 +21,7 @@ Commands:
   class         Show recovered classes and bases (--name SUBSTRING, --json)
   bench         Time whole-program decompilation
   selfcheck     Check IR structure and bounded execution comparisons
-  serve         Resident JSON-lines service on stdin/stdout
+  serve         Resident JSON-lines service on stdin/stdout (--read-only)
   mcp           MCP read tools over stdin/stdout
   libsig        build|merge|info|match|archive (libsig --help for options)
   project       init|check|status|compact FILE [--dir PATH]

@@ -1,0 +1,256 @@
+module main
+
+import os
+import ui2
+
+const functions_id = 'function-list'
+const filter_id = 'function-filter'
+const row_height = 44.0
+
+@[heap]
+struct Workbench {
+mut:
+	cli            string
+	path           string
+	format         string
+	architecture   string
+	functions      []Function
+	filter         string
+	matches        []int
+	selected       int = -1
+	requested      string
+	listing_result Update
+	listing        string
+	pseudocode     string
+	listing_note   string
+	code_note      string
+	status         string = 'Open or drop an executable to begin.'
+	scroll         f64
+	visible        ui2.VirtualListRange
+	viewport       f64
+	generation     int
+	requests       chan string = chan string{cap: 1}
+	updates        chan Update = chan Update{cap: 4}
+	cancel         chan bool   = chan bool{}
+}
+
+const workbench = &Workbench{}
+
+fn (mut app Workbench) open(path string) {
+	if !os.is_file(path) {
+		app.status = 'Choose a file to analyze.'
+		return
+	}
+	app.cancel.close()
+	app.requests.close()
+	app.requests = chan string{cap: 1}
+	app.updates = chan Update{cap: 4}
+	app.cancel = chan bool{}
+	app.path = os.abs_path(path)
+	app.generation++
+	app.format = ''
+	app.architecture = ''
+	app.functions = []
+	app.filter = ''
+	app.matches = []
+	app.selected = -1
+	app.requested = ''
+	app.listing_result = Update{}
+	app.listing = ''
+	app.pseudocode = ''
+	app.listing_note = 'Discovering functions…'
+	app.code_note = app.listing_note
+	app.scroll = 0
+	app.status = 'Opening ${os.file_name(app.path)}…'
+	spawn analyze_file(app.cli, app.path, app.requests, app.updates, app.cancel)
+}
+
+fn (mut app Workbench) filter_functions(query string) {
+	app.filter = query
+	needle := query.trim_space().to_lower()
+	app.matches = []int{cap: app.functions.len}
+	for index, function in app.functions {
+		if needle == '' || function.name.to_lower().contains(needle)
+			|| function.demangled.to_lower().contains(needle)
+			|| function.c_name.to_lower().contains(needle) || function.address.contains(needle) {
+			app.matches << index
+		}
+	}
+	app.scroll = 0
+}
+
+fn (mut app Workbench) select_function(index int) {
+	if index == app.selected {
+		return
+	}
+	app.selected = index
+	app.listing = ''
+	app.pseudocode = ''
+	app.listing_note = 'Loading disassembly…'
+	app.code_note = 'Decompiling function…'
+	app.status = 'Analyzing ${app.functions[index].name}…'
+	app.request_selection()
+}
+
+fn (mut app Workbench) request_selection() {
+	if app.requested == '' && app.selected >= 0 {
+		app.requested = app.functions[app.selected].address
+		app.listing_result = Update{}
+		app.requests <- app.requested
+	}
+}
+
+fn (mut app Workbench) collect_updates() {
+	mut update := Update{}
+	for app.updates.try_pop(mut update) == .success {
+		match update.kind {
+			.opened {
+				app.format = update.format
+				app.architecture = update.architecture
+				app.functions = update.functions
+				app.filter_functions(app.filter)
+				if app.functions.len == 0 {
+					app.status = 'No functions discovered for ${app.architecture}.'
+					app.listing_note = app.status
+					app.code_note = app.status
+					continue
+				}
+				mut initial := 0
+				for index, function in app.functions {
+					if function.name in ['main', '_main'] {
+						initial = index
+						break
+					}
+				}
+				app.select_function(initial)
+			}
+			.open_failed {
+				app.status = 'Could not open ${os.file_name(app.path)}.'
+				app.listing_note = update.err
+				app.code_note = 'Open an executable to see pseudocode.'
+			}
+			.disassembly {
+				app.listing_result = update
+				if app.functions[app.selected].address == update.address {
+					app.listing = update.text
+					app.listing_note = update.err
+				}
+			}
+			.pseudocode {
+				app.requested = ''
+				function := app.functions[app.selected]
+				if function.address == update.address {
+					app.listing = app.listing_result.text
+					app.listing_note = app.listing_result.err
+					app.pseudocode = update.text
+					app.code_note = update.err
+					app.status = '${function.name}  ·  ${function.address}'
+				} else {
+					app.request_selection()
+				}
+			}
+		}
+	}
+}
+
+fn open_picker() {
+	mut app := unsafe { workbench }
+	if !ui2.file_dialog_supported() {
+		app.status = 'Drop an executable onto the window or pass its path on the command line.'
+		ui2.refresh()
+		return
+	}
+	paths := ui2.open_file_dialog(title: 'Open executable')
+	if paths.len > 0 {
+		app.open(paths[0])
+		ui2.refresh()
+	}
+}
+
+fn on_event(event string) {
+	mut app := unsafe { workbench }
+	match event {
+		'open' {
+			open_picker()
+			return
+		}
+		filter_id {
+			app.filter_functions(ui2.text(filter_id))
+			ui2.scroll_to_offset(functions_id, 0)
+		}
+		'select-first-match' {
+			if app.matches.len > 0 {
+				app.select_function(app.matches[0])
+			}
+		}
+		else {
+			if !event.starts_with('function:') {
+				return
+			}
+			index := event.all_after(':').int()
+			if index < 0 || index >= app.functions.len {
+				return
+			}
+			app.select_function(index)
+		}
+	}
+	ui2.refresh()
+}
+
+fn on_key(event ui2.KeyEvent) {
+	if event.code == .o && (event.cmd || event.ctrl) {
+		ui2.consume_key()
+		open_picker()
+	}
+}
+
+fn on_drop(event ui2.DropEvent) {
+	if event.paths.len > 0 {
+		mut app := unsafe { workbench }
+		app.open(event.paths[0])
+		ui2.refresh()
+	}
+}
+
+fn on_scroll(id string) {
+	if id != functions_id {
+		return
+	}
+	mut app := unsafe { workbench }
+	app.scroll = ui2.scroll_offset(id)
+	layout := ui2.virtual_list_fixed(app.matches.len, row_height, 0) or { return }
+	next := layout.range(app.viewport, app.scroll, 3)
+	if next.start != app.visible.start || next.end != app.visible.end {
+		ui2.request_refresh()
+	}
+}
+
+fn main() {
+	if os.args.len > 2 {
+		eprintln('Usage: decomp-ui [EXECUTABLE]')
+		exit(2)
+	}
+	if os.args.len == 2 && os.args[1] in ['--help', '-h'] {
+		println('Usage: decomp-ui [EXECUTABLE]')
+		return
+	}
+	$if !windows {
+		os.signal_ignore(.pipe)
+	}
+	mut app := unsafe { workbench }
+	backend := $if windows { 'decomp.exe' } $else { 'decomp' }
+	app.cli = os.join_path(os.dir(os.executable()), backend)
+	if !os.is_file(app.cli) || !os.is_executable(app.cli) {
+		eprintln('decomp-ui: build both executables with make ui and keep them in the same directory.')
+		exit(2)
+	}
+	if os.args.len == 2 {
+		app.open(os.args[1])
+	}
+	ui2.on_key_event(on_key)
+	ui2.on_drop(on_drop)
+	ui2.on_scroll(on_scroll)
+	ui2.run_window('decomp', 1320, 810, build, on_event)
+	app.cancel.close()
+	app.requests.close()
+}
