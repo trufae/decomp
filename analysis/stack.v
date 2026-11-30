@@ -43,8 +43,7 @@ fn flag_writes(f &ir.Function, inst ir.Inst) u64 {
 			if reg >= 16 && reg <= 22 { writes |= u64(1) << reg }
 		}
 	} else if inst.op == .call {
-		if f.calls[int(inst.imm)].writes.len == 0 { return arithmetic_flags & ~direction_flag }
-		for reg in f.calls[int(inst.imm)].writes {
+		for reg in f.calls[int(inst.imm)].written_registers(f.abi) {
 			if reg >= 16 && reg <= 22 { writes |= u64(1) << reg }
 		}
 	}

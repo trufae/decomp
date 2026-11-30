@@ -7,9 +7,12 @@ import ir
 import x86
 
 fn lift_extended(mut f ir.Function, block int, ins &x86.Instruction) bool {
-	// These handlers describe scalar operations only. Atomic/repeated operations
-	// remain explicit unknown effects until their ordering semantics are modelled.
-	if ins.locked || ins.rep || ins.repne { return false }
+	// The source models sequential memory; LOCK preserves these value semantics.
+	if ins.rep || ins.repne { return false }
+	if ins.locked && (ins.mnemonic !in ['xadd', 'cmpxchg', 'bts', 'btr', 'btc']
+		|| ins.visible_count == 0 || ins.operands[0].kind != .memory) {
+		return false
+	}
 	match ins.mnemonic {
 		'div', 'idiv' { return lift_divide(mut f, block, ins) }
 		'bt', 'bts', 'btr', 'btc' { return lift_bit_test(mut f, block, ins) }

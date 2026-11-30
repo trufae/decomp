@@ -28,32 +28,63 @@ pub fn verify(f &Function) ! {
 				return error('v${id}: unsupported width ${inst.bits}')
 			}
 			if inst.note < -1 || inst.note >= f.notes.len { return error('v${id}: invalid note') }
-			if inst.op in [.get_reg, .set_reg] && (inst.reg < 0 || inst.reg >= register_count) {
+			if inst.op in [.entry_reg, .get_reg, .set_reg] && (inst.reg < 0 || inst.reg >= register_count) {
 				return error('v${id}: invalid register ${inst.reg}')
+			}
+			if inst.op == .entry_reg && bid != f.entry {
+				return error('v${id}: entry register must be defined in the entry block')
+			}
+			if inst.op in [.copy_in, .copy_out] {
+				if inst.imm >= u64(f.local_bits.len) || f.local_bits[int(inst.imm)] != inst.bits {
+					return error('v${id}: invalid unthreaded local or width')
+				}
+			}
+			if inst.op == .phi {
+				if inst.imm >= u64(f.phis.len) || f.phis[int(inst.imm)].block != bid {
+					return error('v${id}: invalid phi site')
+				}
+				phi := &f.phis[int(inst.imm)]
+				if phi.inputs.len != cfg.predecessors[bid].len {
+					return error('v${id}: phi does not cover every predecessor')
+				}
+				mut seen := map[int]bool{}
+				for input in phi.inputs {
+					if input.pred !in cfg.predecessors[bid] || input.pred in seen {
+						return error('v${id}: invalid or repeated phi predecessor')
+					}
+					seen[input.pred] = true
+					verify_use(f, &cfg, &owners, &positions, input.value, input.pred, f.blocks[input.pred].instructions.len)!
+					if f.insts[input.value].bits != inst.bits {
+						return error('v${id}: phi input width differs')
+					}
+				}
 			}
 			for j in 0 .. inst.op.arity() {
 				verify_use(f, &cfg, &owners, &positions, inst.operand(j), bid, positions[id])!
+				if f.insts[inst.operand(j)].op == .intrinsic && inst.op != .intrinsic_result {
+					return error('v${id}: intrinsic tuple used without a result projection')
+				}
 			}
 			verify_types(f, id)!
-			if inst.op == .call {
-				if inst.imm >= u64(f.calls.len) { return error('v${id}: invalid call site') }
-				site := &f.calls[int(inst.imm)]
-				if site.indirect >= 0 {
-					verify_use(f, &cfg, &owners, &positions, site.indirect, bid, positions[id])!
+			if inst.op == .intrinsic {
+				if inst.imm >= u64(f.intrinsics.len) {
+					return error('v${id}: invalid intrinsic site')
+				}
+				site := &f.intrinsics[int(inst.imm)]
+				if site.name.len == 0 || inst.bits != 64 {
+					return error('v${id}: malformed intrinsic token')
+				}
+				for bits in site.result_bits {
+					if bits < 1 || bits > 64 {
+						return error('v${id}: unsupported intrinsic result width')
+					}
 				}
 				for arg in site.args {
 					verify_use(f, &cfg, &owners, &positions, arg, bid, positions[id])!
 				}
-				for reg in site.arg_regs {
-					if reg < 0 || reg >= register_count {
-						return error('invalid call argument register')
-					}
-				}
-				for reg in site.writes {
-					if reg < 0 || reg >= register_count {
-						return error('invalid call write register')
-					}
-				}
+			} else if inst.op == .call {
+				if inst.imm >= u64(f.calls.len) { return error('v${id}: invalid call site') }
+				verify_call_site(f, &cfg, &owners, &positions, int(inst.imm), bid, positions[id])!
 			} else if inst.op == .unknown {
 				if inst.imm >= u64(f.effects.len) {
 					return error('v${id}: invalid unknown-effect site')
@@ -75,6 +106,12 @@ pub fn verify(f &Function) ! {
 			return error('block ${bid}: invalid terminator note')
 		}
 		if term.kind == .unset { return error('block ${bid} has no terminator') }
+		if term.site < -1 || (term.site >= 0 && (term.kind != .tail_call || term.site >= f.calls.len)) {
+			return error('block ${bid}: invalid tail-call site')
+		}
+		if term.site >= 0 {
+			verify_call_site(f, &cfg, &owners, &positions, term.site, bid, f.blocks[bid].instructions.len)!
+		}
 		if term.kind in [.jump, .branch] && (term.target < 0 || term.target >= f.blocks.len) {
 			return error('block ${bid}: invalid branch target ${term.target}')
 		}
@@ -95,6 +132,24 @@ pub fn verify(f &Function) ! {
 		if owner < 0 && f.insts[id].op != .nop {
 			return error('v${id}: instruction is not in any block')
 		}
+	}
+}
+
+fn verify_call_site(f &Function, cfg &Cfg, owners &[]int, positions &[]int, index int, block int, position int) ! {
+	site := &f.calls[index]
+	if site.indirect >= 0 { verify_use(f, cfg, owners, positions, site.indirect, block, position)! }
+	for arg in site.args { verify_use(f, cfg, owners, positions, arg, block, position)! }
+	if site.arg_regs.len > 0 && site.args.len != site.arg_regs.len {
+		return error('call snapshot values and registers differ in length')
+	}
+	for reg in site.arg_regs {
+		if reg < 0 || reg >= register_count { return error('invalid call argument register') }
+	}
+	for reg in site.written_registers(f.abi) {
+		if reg < 0 || reg >= register_count { return error('invalid call write register') }
+	}
+	for reg in site.clobbers {
+		if reg in site.writes { return error('call result write and clobber sets overlap') }
 	}
 }
 
@@ -119,11 +174,22 @@ fn verify_types(f &Function, id int) ! {
 	c_bits := if inst.c >= 0 && inst.c < f.insts.len { f.insts[inst.c].bits } else { 0 }
 	mut valid := true
 	match inst.op {
+		.intrinsic_result {
+			valid = inst.a >= 0 && inst.a < f.insts.len && f.insts[inst.a].op == .intrinsic
+			if valid {
+				site_id := f.insts[inst.a].imm
+				valid = site_id < u64(f.intrinsics.len)
+				if valid {
+					site := &f.intrinsics[int(site_id)]
+					valid = inst.imm < u64(site.result_bits.len) && site.result_bits[int(inst.imm)] == inst.bits
+				}
+			}
+		}
 		.add, .sub, .mul, .mul_hi_u, .mul_hi_s, .udiv, .sdiv, .urem, .srem,
 		.band, .bor, .bxor, .umin, .umax, .smin, .smax {
 			valid = a_bits == inst.bits && b_bits == inst.bits
 		}
-		.copy, .neg, .bit_not, .bswap, .ctz, .clz, .popcount, .set_reg {
+		.copy, .copy_out, .neg, .bit_not, .bswap, .ctz, .clz, .popcount, .set_reg {
 			valid = a_bits == inst.bits
 		}
 		.shl, .lshr, .ashr, .rol, .ror { valid = a_bits == inst.bits }
@@ -142,6 +208,10 @@ fn verify_types(f &Function, id int) ! {
 			valid = inst.bits in [32, 64] && a_bits == inst.bits && b_bits == inst.bits
 		}
 		.fsqrt { valid = inst.bits in [32, 64] && a_bits == inst.bits }
+		.ffma {
+			valid = inst.bits in [32, 64] && a_bits == inst.bits && b_bits == inst.bits && c_bits == inst.bits
+		}
+		.fround { valid = inst.bits in [32, 64] && a_bits == inst.bits && inst.imm < 4 }
 		.sitofp, .fconvert, .fptosi_trunc, .fptosi_round {
 			valid = inst.bits in [32, 64] && a_bits in [32, 64]
 		}

@@ -5,11 +5,17 @@ The project is a V translation/adaptation of
 for this port to `b64727aded1f6bcd60d866de425a349978522f7b`.
 The original MIT notice is retained in the repository's `LICENSE`.
 
-The architecture, binary-analysis conventions, explicit unknown semantics,
-project model, C type representation and many instruction/ABI algorithms were
-adapted into native V modules. The CLI's demonstration fixture is copied from
+The image/debug parsers, discovery, SSA and optimizations, frame/interface/type
+analyses, regions, statement lowering, library recognition, names and pipeline
+are native V translations/adaptations. Owned arenas, scalar IDs and borrowed
+inputs adapt Rust's representation to V ownership. No Rust decompiler runtime
+or executable is invoked. The CLI demonstration fixture is copied from
 upstream `crates/fd-cli/tests/project_fixture.c`. Library declaration data is
-preserved under `libdata/data` with its separate attribution notices. The V
+preserved under `libdata/data` with its separate attribution notices. Seven
+upstream MSVC signature databases are retained under `libid/data/msvc`.
+Scalar rewrite and name regression fixtures preserve upstream cases. Native
+Rust/MSVC grammar compatibility fixtures retain their dependencies' MIT notices
+under `thirdparty/licenses`. The V
 module map and substantive differences are documented in `PORTING.md`.
 
 The decoder dependency is Zydis 4.1.1 at
@@ -17,7 +23,8 @@ The decoder dependency is Zydis 4.1.1 at
 `0b2432ced0884fd152b471d97ecf0258ff4d859f`. The generated amalgamation and a small
 adapter live in `thirdparty/zydis`; that directory contains both MIT notices and
 the reproducible generator. All decompiler logic outside instruction decoding
-is implemented in V. The emitted C helper prelude and native C test oracles are
+is implemented in V; scalar fused multiply-add uses the host C math operation
+to preserve single rounding. The emitted C helper prelude and native C/C++ test oracles are
 separate from that production dependency.
 
 The V compiler used to validate ownership support is

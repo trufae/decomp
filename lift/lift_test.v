@@ -64,11 +64,28 @@ fn test_subregister_writes_and_sign_extension() {
 }
 
 fn test_unsupported_instruction_is_an_observable_effect() {
-	f := machine_function([u8(0x0f), 0xa2, 0xc3])! // cpuid
+	// RDPMC remains unsupported. CPUID is now a named processor intrinsic.
+	f := machine_function([u8(0x0f), 0x33, 0xc3])! // rdpmc; ret
 	ir.verify(&f)!
 	assert f.effects.len == 1
-	assert f.effects[0].writes.len > 0
+	assert 0 in f.effects[0].writes && 2 in f.effects[0].writes
 	text := ir.emit(&f)
 	assert text.contains('__unknown(')
-	assert text.contains('cpuid')
+	assert text.contains('rdpmc')
+	mut optimized := f.clone()
+	ir.optimize(mut optimized)!
+	assert optimized.effects.len == 1 && optimized.insts.any(it.op == .unknown)
+	assert ir.emit(&optimized).contains('__unknown(')
+	registers := []u64{len: ir.register_count}
+	memory := map[u64]u8{}
+	if _ := ir.evaluate(&f, &registers, &memory, 100) {
+		assert false, 'ordinary interpretation executed an unsupported instruction'
+	} else {
+		assert err.msg().contains('unknown effect') && err.msg().contains('rdpmc')
+	}
+	if _ := ir.evaluate(&optimized, &registers, &memory, 100) {
+		assert false, 'optimization discarded an observable unknown effect'
+	} else {
+		assert err.msg().contains('unknown effect') && err.msg().contains('rdpmc')
+	}
 }

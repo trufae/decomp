@@ -108,7 +108,7 @@ fn (mut decoder TypeDecoder) parse(code &string, mut cursor TypeCursor, depth in
 			inner := decoder.parse(code, mut cursor, depth + 1)!
 			base := if letter == `^` { qualified_pattern(&inner) } else { inner.pattern.clone() }
 			pattern := base.replace('$', if inner.kind == .array { '(*$)' } else { '*$' })
-			return DataType{ kind: .pointer, bits: 64, spelling: pattern.replace('$', '').trim_space(), size: 8, alignment: 8, const_pointee: letter == `^`, pointee_kind: inner.kind, pointee_bits: inner.bits, pointee_signed: inner.signed, pattern: pattern }
+			return DataType{ kind: .pointer, bits: 64, spelling: pattern.replace('$', '').trim_space(), size: 8, alignment: 8, const_pointee: letter == `^`, pointee_kind: inner.kind, pointee_bits: inner.bits, pointee_signed: inner.signed, pattern: pattern, children: [inner] }
 		}
 		`[` {
 			start := cursor.pos
@@ -138,12 +138,13 @@ fn (mut decoder TypeDecoder) parse(code &string, mut cursor TypeCursor, depth in
 				alignment: inner.alignment
 				count:     count
 				pattern:   pattern
+				children:  [inner]
 			}
 		}
 		`@` {
 			name := type_name(code, mut cursor)!
 			if name.len == 0 { return error('record name is empty') }
-			return DataType{ kind: .record, spelling: name.clone(), pattern: name + ' $' }
+			return DataType{ kind: .record, spelling: name.clone(), record_name: name.clone(), pattern: name + ' $' }
 		}
 		`%` {
 			name := type_name(code, mut cursor)!
@@ -152,6 +153,7 @@ fn (mut decoder TypeDecoder) parse(code &string, mut cursor TypeCursor, depth in
 			cursor.pos++
 			if inner.kind != .integer { return error('enum underlying type is not an integer') }
 			inner.spelling = if name.len == 0 { 'enum' } else { 'enum ' + name }
+			inner.enum_name = name.clone()
 			inner.pattern = inner.spelling + ' $'
 			return inner
 		}
@@ -176,7 +178,9 @@ fn (mut decoder TypeDecoder) parse(code &string, mut cursor TypeCursor, depth in
 		`(` {
 			result := decoder.parse(code, mut cursor, depth + 1)!
 			mut parameters := []string{}
+			mut children := [result.clone()]
 			mut prototyped := true
+			mut variadic := false
 			for {
 				if cursor.pos >= code.len { return error('unterminated function pointer') }
 				byte := (*code)[cursor.pos]
@@ -185,7 +189,12 @@ fn (mut decoder TypeDecoder) parse(code &string, mut cursor TypeCursor, depth in
 					break
 				}
 				if byte in [`.`, `?`] {
-					if byte == `.` { parameters << '...' } else { prototyped = false }
+					if byte == `.` {
+						parameters << '...'
+						variadic = true
+					} else {
+						prototyped = false
+					}
 					cursor.pos++
 					if cursor.pos >= code.len || (*code)[cursor.pos] != `)` {
 						return error('function pointer does not close')
@@ -195,12 +204,13 @@ fn (mut decoder TypeDecoder) parse(code &string, mut cursor TypeCursor, depth in
 				}
 				parameter := decoder.parse(code, mut cursor, depth + 1)!
 				parameters << parameter.spelling.clone()
+				children << parameter
 				if parameters.len > 256 { return error('function pointer has too many parameters') }
 			}
 			if parameters.len == 0 && prototyped { parameters << 'void' }
 			declarator := '(*$)(' + parameters.join(', ') + ')'
 			pattern := result.pattern.replace('$', declarator)
-			return DataType{ kind: .pointer, bits: 64, spelling: pattern.replace('$', '').trim_space(), size: 8, alignment: 8, function_pointer: true, pattern: pattern }
+			return DataType{ kind: .pointer, bits: 64, spelling: pattern.replace('$', '').trim_space(), size: 8, alignment: 8, function_pointer: true, function_prototyped: prototyped, function_variadic: variadic, pattern: pattern, children: children }
 		}
 		else { return scalar_type(decoder.abi, letter) }
 	}

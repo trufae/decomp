@@ -13,10 +13,11 @@ const version = 'decomp 0.1.0'
 
 struct Args {
 mut:
-	command     string
-	file        string
-	positionals []string
-	flags       map[string]string
+	command      string
+	file         string
+	positionals  []string
+	flags        map[string]string
+	libsig_files []string
 }
 
 fn usage() string {
@@ -27,9 +28,9 @@ fn parse(argv &[]string) !Args {
 	if argv.len == 0 { return Args{ command: 'help' } }
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
-		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note']
+		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
-		'delete', 'help']
+		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -49,6 +50,7 @@ fn parse(argv &[]string) !Args {
 					if i >= argv.len { return error('--${key} needs a value') }
 					a.flags[key] = (*argv)[i].clone()
 				}
+				if key == 'libsig' { a.libsig_files << a.flags[key].clone() }
 			} else if key in bool_flags {
 				if arg.contains('=') { return error('--${key} does not take a value') }
 				a.flags[key] = 'true'
@@ -79,17 +81,19 @@ fn validate_options(a &Args) ! {
 	if a.command in ['project', 'annotate'] && a.has('no-project') {
 		return error('--no-project cannot be used with ${a.command}')
 	}
-	common := ['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help']
+	if a.has('no-debug') && a.has('pdb') { return error('--no-debug cannot be used with --pdb') }
+	common := ['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help', 'libsig', 'no-libsig',
+		'libsig-only', 'pdb', 'no-debug', 'no-strnames']
 	extra := match a.command {
 		'info' { ['json'] }
-		'functions', 'imports', 'classes', 'class' { ['json', 'name'] }
+		'functions', 'imports', 'classes', 'class', 'globals' { ['json', 'name'] }
 		'disasm' { ['function', 'address'] }
 		'ir' { ['function', 'address', 'stage', 'addresses'] }
 		'decompile' { ['function', 'address', 'json', 'verify', 'seeds', 'addresses'] }
 		'export' { ['out', 'name', 'single-file', 'verify', 'seeds', 'addresses'] }
 		'strings' { ['grep', 'json'] }
 		'xrefs', 'callers', 'callees' { ['function', 'address', 'json'] }
-		'vtables' { ['json'] }
+		'vtables', 'vcalls' { ['json'] }
 		'bench', 'selfcheck' { ['verify', 'seeds', 'addresses'] }
 		'project' { ['dir'] }
 		'annotate' { ['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'by', 'note'] }
@@ -116,6 +120,14 @@ fn main() {
 		$compile_error('decomp requires V ownership mode; compile with -ownership')
 	}
 	argv := os.args[1..].clone()
+	if argv.len > 0 && argv[0] == 'libsig' {
+		arguments := argv[1..].clone()
+		run_libsig(&arguments) or {
+			eprintln('decomp libsig: ${err.msg()}')
+			exit(2)
+		}
+		return
+	}
 	a := parse(&argv) or {
 		eprintln('decomp: ${err.msg()}')
 		exit(2)
@@ -146,8 +158,8 @@ fn run(a &Args) ! {
 		return
 	}
 	valid := ['info', 'functions', 'imports', 'disasm', 'ir', 'decompile', 'export', 'strings',
-		'xrefs', 'callers', 'callees', 'vtables', 'classes', 'class', 'bench', 'selfcheck', 'serve',
-		'mcp']
+		'globals', 'vcalls', 'xrefs', 'callers', 'callees', 'vtables', 'classes', 'class', 'bench',
+		'selfcheck', 'serve', 'mcp']
 	if a.command !in valid { return error('unknown command ${a.command}; use --help') }
 	mut timer := time.new_stopwatch()
 	jobs := if a.has('jobs') { strconv.atoi(a.option('jobs'))! } else { 0 }
@@ -163,7 +175,7 @@ fn run(a &Args) ! {
 		0
 	}
 	if seeds < 0 || seeds > 1024 { return error('--seeds must be between 0 and 1024') }
-	mut s := pipeline.open(&a.file, &pipeline.Options{ project_dir: a.option('project'), no_project: a.has('no-project'), force: a.has('force'), gap_scan: !a.has('no-gap-scan'), jobs: jobs, verify_runs: seeds, addresses: a.has('addresses') })!
+	mut s := pipeline.open(&a.file, &pipeline.Options{ project_dir: a.option('project'), no_project: a.has('no-project'), force: a.has('force'), gap_scan: !a.has('no-gap-scan'), jobs: jobs, verify_runs: seeds, addresses: a.has('addresses'), libsig: pipeline.LibsigOptions{ off: a.has('no-libsig'), files: a.libsig_files.clone(), only_files: a.has('libsig-only') }, no_debug: a.has('no-debug'), pdb_path: a.option('pdb'), no_string_names: a.has('no-strnames') })!
 	open_ms := timer.elapsed().milliseconds()
 	name := a.option('function')
 	address_text := a.option('address')
@@ -213,7 +225,7 @@ fn run(a &Args) ! {
 				print(ir.dump(&f))
 			} else {
 				result := s.decompile(index)!
-				if a.has('json') { println(json2.encode(result)) } else { print(result.text) }
+				if a.has('json') { println(result.json()) } else { print(result.text) }
 			}
 		}
 		'export' {
@@ -226,9 +238,9 @@ fn run(a &Args) ! {
 		'strings' {
 			filter := a.option('grep')
 			if a.has('json') {
-				println(json2.encode(s.strings(&filter)))
+				println(json2.encode(s.strings(&filter)!))
 			} else {
-				print(s.strings_tsv(&filter))
+				print(s.strings_tsv(&filter)!)
 			}
 		}
 		'xrefs', 'callers', 'callees' {
@@ -238,7 +250,7 @@ fn run(a &Args) ! {
 				return error('${a.command} requires --function or --address')
 			}
 			rows := if a.command == 'xrefs' {
-				s.xrefs(target, index >= 0 || a.has('address'))
+				s.xrefs(target, index >= 0 || a.has('address'))!
 			} else {
 				s.call_refs(target, a.command == 'callers')
 			}
@@ -248,6 +260,31 @@ fn run(a &Args) ! {
 				println('function\tname\taddress\ttarget\tkind\twidth')
 				for r in rows {
 					println('${r.function}\t${r.name}\t${r.address}\t${r.target}\t${r.kind}\t${r.width}')
+				}
+			}
+		}
+		'globals' {
+			filter := a.option('name')
+			data := s.whole_data()!
+			if a.has('json') {
+				println(json2.encode(s.global_rows(&data, &filter)))
+			} else if filter.len == 0 {
+				print(s.globals_tsv(&data))
+			} else {
+				println('address\tname\tsection\tsize\trelro\tkinds\twidths')
+				for row in s.global_rows(&data, &filter) {
+					println('${row.address}\t${row.name}\t${row.section}\t${row.size}\t${row.relro}\t${row.kinds.join('|')}\t${row.widths.map(it.str()).join(',')}')
+				}
+			}
+		}
+		'vcalls' {
+			rows := s.virtual_calls()!
+			if a.has('json') {
+				println(json2.encode(rows))
+			} else {
+				println('function\tsite\tclass_id\toffset\tslot\tresolved\targs')
+				for row in rows {
+					println('${row.function}\t0x${row.site:x}\t${row.class_id}\t${row.offset}\t${row.slot}\t0x${row.resolved:x}\t${row.args}')
 				}
 			}
 		}
@@ -355,9 +392,10 @@ fn run_project(a &Args) ! {
 	match action {
 		'check', 'status' {
 			p.validate(img.abi == .win64)!
-			println('project: ${path}\nverified: ${p.verified}\nrecords: ${p.records.len}\ndiagnostics: ${p.diagnostics.len}')
+			session := pipeline.open(&a.file, &pipeline.Options{ project_dir: path.clone(), force: a.has('force'), gap_scan: !a.has('no-gap-scan'), no_debug: a.has('no-debug'), pdb_path: a.option('pdb'), no_string_names: a.has('no-strnames'), libsig: pipeline.LibsigOptions{ off: a.has('no-libsig'), files: a.libsig_files.clone(), only_files: a.has('libsig-only') } })!
+			println('project: ${path}\nverified: ${p.verified}\nrecords: ${p.records.len}\ndiagnostics: ${p.diagnostics.len + session.program.diagnostics.len}')
 			for d in p.diagnostics { eprintln(d) }
-			if p.diagnostics.len > 0 { exit(1) }
+			for d in session.program.diagnostics { eprintln(d) }
 		}
 		'compact' {
 			if !a.has('force') { p.validate(img.abi == .win64)! }
@@ -385,26 +423,73 @@ fn run_annotate(a &Args) ! {
 		project.append_types_for_abi(&path, &declaration, img.abi == .win64)!
 		return
 	}
-	if a.positionals.len != 3 { return error('annotate requires exactly one address') }
-	address := project.parse_address(&a.positionals[2])!
-	if kind !in ['func', 'line', 'global'] {
-		return error('supported subjects: func, line, global, types')
+	if a.has('decl') { return error('--decl applies only to annotate types') }
+	subject := annotate_subject(a)!
+	mut props := map[string]string{}
+	for key in ['name', 'sig', 'type', 'comment'] {
+		if a.has(key.clone()) { props[key.clone()] = a.option(key.clone()) }
 	}
-	record := project.Annotation{
-		func:    if kind == 'func' { '0x${address:x}' } else { '' }
-		line:    if kind == 'line' {
-			'0x${address:x}'
-		} else {
-			''
+	by := a.option('by')
+	note := a.option('note')
+	record := project.new_annotation(&subject, &props, a.has('delete'), &by, &note)!
+	// Binding needs the decoded image, while storage validation uses the
+	// pending project. Keeping the load independent also permits repairing an
+	// invalid old signature by appending a valid replacement.
+	session := pipeline.open(&a.file, &pipeline.Options{ no_project: true, force: a.has('force'), gap_scan: !a.has('no-gap-scan'), no_debug: a.has('no-debug'), pdb_path: a.option('pdb'), no_string_names: a.has('no-strnames'), libsig: pipeline.LibsigOptions{ off: a.has('no-libsig'), files: a.libsig_files.clone(), only_files: a.has('libsig-only') } })!
+	bound := session.bind_annotation(&record)!
+	project.append_checked(&path, &bound, img.abi == .win64)!
+}
+
+fn annotate_subject(a &Args) !project.Subject {
+	kind := a.positionals[1].clone()
+	if kind in ['func', 'function', 'line', 'global'] {
+		if a.positionals.len != 3 { return error('annotate ${kind} requires one address') }
+		address := project.parse_address(&a.positionals[2])!
+		return project.Subject{
+			kind:    if kind in ['func', 'function'] {
+				project.SubjectKind.func
+			} else if kind == 'line' {
+				project.SubjectKind.line
+			} else {
+				project.SubjectKind.global
+			}
+			address: address
 		}
-		global:  if kind == 'global' { '0x${address:x}' } else { '' }
-		name:    a.option('name')
-		comment: a.option('comment')
-		sig:     a.option('sig')
-		typ:     a.option('type')
-		delete:  a.has('delete')
-		by:      a.option('by')
-		note:    a.option('note')
 	}
-	project.append_checked(&path, &record, img.abi == .win64)!
+	if kind == 'field' {
+		if a.positionals.len != 4 { return error('annotate field requires STRUCT OFFSET') }
+		offset := project.parse_address(&a.positionals[3])!
+		if offset > 0xffffffff { return error('field offset must be below 4 GiB') }
+		return project.Subject{ kind: .field, record: a.positionals[2].clone(), offset: i64(offset) }
+	}
+	if kind in ['param', 'frame', 'local'] {
+		if a.positionals.len != 4 {
+			return error('annotate ${kind} requires FUNCTION and PARAMETER or OFFSET')
+		}
+		function := project.parse_address(&a.positionals[2])!
+		text := &a.positionals[3]
+		if kind == 'param' {
+			index := annotation_parameter(text)!
+			return project.Subject{ kind: .param, address: function, index: index }
+		}
+		offset := annotation_frame(text)!
+		return project.Subject{ kind: .frame, address: function, offset: offset }
+	}
+	return error('supported subjects: func, line, global, param, frame, field, types')
+}
+
+fn annotation_parameter(text &string) !u32 {
+	mut number := text.clone()
+	if number.starts_with('a') { number = number[1..].clone() }
+	index := strconv.parse_uint(number, 10, 32)!
+	if index < 1 || index > 64 { return error('parameter position must be 1..64 (or a1..a64)') }
+	return u32(index)
+}
+
+fn annotation_frame(text &string) !i64 {
+	if text.starts_with('local_') {
+		canonical := '-0x' + (*text)[6..]
+		return project.parse_frame_offset(&canonical)
+	}
+	return project.parse_frame_offset(text)
 }

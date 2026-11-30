@@ -3,13 +3,26 @@ module pipeline
 
 import ir
 
-pub struct Verification {
+pub struct Verification implements IClone {
 pub mut:
-	structural   bool = true
-	runs         int
-	matched      int
-	skipped      int
-	skip_reasons []string
+	structural        bool = true
+	ast_structural    bool = true
+	runs              int
+	matched           int
+	ast_matched       int
+	trace_matched     int
+	trace_limited     int
+	trace_events      u64
+	ast_trace_matched int
+	ast_trace_limited int
+	ast_trace_events  u64
+	frame_matched     int
+	frame_limited     int
+	frame_skipped     int
+	frame_events      int
+	contract_valid    bool = true
+	skipped           int
+	skip_reasons      []string
 }
 
 struct Attempt {
@@ -18,8 +31,13 @@ struct Attempt {
 	error   string
 }
 
-fn attempt(f &ir.Function, registers &[]u64, memory &map[u64]u8) Attempt {
-	result := ir.evaluate(f, registers, memory, 20000) or { return Attempt{ error: err.msg() } }
+fn attempt(f &ir.Function, registers &[]u64, memory &map[u64]u8, immutable &ir.ConstMemory) Attempt {
+	result := ir.evaluate_with_memory(f, registers, memory, 20000, ir.EvalOptions{}, immutable) or { return Attempt{ error: err.msg() } }
+	return Attempt{ success: true, result: result }
+}
+
+fn attempt_ast(ast &ir.AstProgram, registers &[]u64, memory &map[u64]u8, immutable &ir.ConstMemory) Attempt {
+	result := ir.evaluate_ast_with_memory(ast, registers, memory, 100000, immutable) or { return Attempt{ error: err.msg() } }
 	return Attempt{ success: true, result: result }
 }
 
@@ -49,9 +67,41 @@ fn skip_reason(message &string) string {
 // They do not execute the input binary and are not a proof of equivalence.
 // Unmodelled calls/unknown effects are reported as skipped, never as matches.
 pub fn check_equivalence(before &ir.Function, after &ir.Function, runs int) !Verification {
+	immutable := ir.ConstMemory(NoVerificationMemory{})
+	return check_equivalence_with_memory(before, after, runs, &immutable)
+}
+
+struct NoVerificationMemory {}
+
+fn (memory NoVerificationMemory) read_constant(_ u64, _ int) ?u64 { return none }
+
+pub fn check_equivalence_with_memory(before &ir.Function, after &ir.Function, runs int, immutable &ir.ConstMemory) !Verification {
 	ir.verify(before)!
 	ir.verify(after)!
+	ast := ir.lower_ast(after)!
 	mut report := Verification{ runs: runs }
+	trace := ir.check_equivalent(before, after, &ir.EquivOptions{
+		runs:         runs
+		entry_values: {
+			22: u64(0)
+			55: u64(0x1f80)
+			66: u64(0x037f)
+		}
+	}, immutable)!
+	report.trace_matched = trace.runs - trace.step_limited
+	report.trace_limited = trace.step_limited
+	report.trace_events = trace.events
+	statement_trace := ir.check_ast_equivalent(after, &ast, &ir.EquivOptions{
+		runs:         runs
+		entry_values: {
+			22: u64(0)
+			55: u64(0x1f80)
+			66: u64(0x037f)
+		}
+	}, immutable)!
+	report.ast_trace_matched = statement_trace.runs - statement_trace.step_limited
+	report.ast_trace_limited = statement_trace.step_limited
+	report.ast_trace_events = statement_trace.events
 	for seed in 0 .. runs {
 		mut random := RandomState{ state: u64(0x9e3779b97f4a7c15) ^ before.address ^ u64(seed + 1) }
 		mut regs := []u64{len: ir.register_count}
@@ -78,8 +128,19 @@ pub fn check_equivalence(before &ir.Function, after &ir.Function, runs int) !Ver
 				else { random.next() & 15 }
 			}
 		}
-		left := attempt(before, &regs, &memory)
-		right := attempt(after, &regs, &memory)
+		left := attempt(before, &regs, &memory, immutable)
+		right := attempt(after, &regs, &memory, immutable)
+		statements := attempt_ast(&ast, &regs, &memory, immutable)
+		if right.success && statements.success {
+			if right.result.return_value != statements.result.return_value || right.result.stores != statements.result.stores || right.result.memory != statements.result.memory || right.result.registers != statements.result.registers || right.result.undefined_registers != statements.result.undefined_registers {
+				return error('statement equivalence mismatch at 0x${before.address:x}, seed ${seed}')
+			}
+			report.ast_matched++
+		} else if !right.error.contains('step limit') && !statements.error.contains('step limit') {
+			if right.success != statements.success || right.error != statements.error {
+				return error('statement equivalence mismatch at 0x${before.address:x}, seed ${seed}: IR=${right.error}, AST=${statements.error}')
+			}
+		}
 		if left.success && right.success {
 			if left.result.return_value != right.result.return_value || left.result.stores != right.result.stores || left.result.memory != right.result.memory {
 				return error('IR equivalence mismatch at 0x${before.address:x}, seed ${seed}: return value or memory trace changed')

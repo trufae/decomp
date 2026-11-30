@@ -2,6 +2,8 @@
 module pipeline
 
 import discover
+import dataindex
+import debuginfo
 import analysis
 import image
 import ir
@@ -14,30 +16,41 @@ import strings
 
 pub struct Options implements IClone {
 pub:
-	project_dir   string
-	no_project    bool
-	force         bool
-	gap_scan      bool = true
-	extra_entries []u64
-	jobs          int
-	verify_runs   int
-	addresses     bool
+	project_dir     string
+	no_project      bool
+	force           bool
+	gap_scan        bool = true
+	extra_entries   []u64
+	jobs            int
+	verify_runs     int
+	addresses       bool
+	libsig          LibsigOptions
+	no_debug        bool
+	pdb_path        string
+	no_string_names bool
 }
 
 pub struct Session {
 pub:
-	options          Options
-	path             string
-	img              image.Image
-	metadata         metadata.Index
-	summaries        []analysis.Summary
-	jobs             int
-	verify_runs      int
-	addresses        bool
-	types            project.TypeLibrary
-	annotations      map[string]project.Facts
-	library          libdata.Catalogue
-	contract_targets map[u64]int
+	options                Options
+	path                   string
+	img                    image.Image
+	metadata               metadata.Index
+	summaries              []analysis.Summary
+	jobs                   int
+	verify_runs            int
+	addresses              bool
+	types                  project.TypeLibrary
+	annotations            map[string]project.Facts
+	name_replacements      map[u64]NameReplacement
+	library                libdata.Catalogue
+	contract_targets       map[u64]int
+	fp_environment_writers map[u64]string
+	recognition            Recognition
+	has_recognition        bool
+	debug                  debuginfo.Info
+	source_names           metadata.StringNames
+	data_statics           dataindex.Statics
 pub mut:
 	program     discover.Program
 	project     project.Project
@@ -67,79 +80,115 @@ pub:
 	diagnostics        []string
 	structurally_valid bool
 	verification       Verification
+	facts              analysis.Facts
+	description        DecompileDescription
 }
 
 pub fn open(path &string, options &Options) !Session {
-	img := image.open(path.clone())!
-	library := if img.format == .macho {
-		libdata.Catalogue{ abi: .sysv_amd64 }
+	mut img := image.open(path.clone())!
+	debug := if options.no_debug {
+		debuginfo.Info{}
 	} else {
-		libdata.builtin(if img.abi == .win64 { libdata.Abi.win64 } else { libdata.Abi.sysv_amd64 })!
+		debuginfo.load(&img, path, &options.pdb_path)!
 	}
-	mut contract_targets := map[u64]int{}
-	mut noreturn_addresses := map[u64]bool{}
-	for item in img.imports {
-		index := if item.library.len > 0 {
-			library.lookup_index(&item.name, &item.library) or { -1 }
-		} else {
-			-1
-		}
-		for address in [item.stub, item.slot] {
-			if address == 0 { continue }
-			if previous := contract_targets[address] {
-				if previous != index { contract_targets[address] = -1 }
-			} else {
-				contract_targets[address] = index
-			}
+	for function in debug.functions {
+		if img.is_executable(function.address) {
+			img.functions << image.FunctionHint{ address: function.address, size: function.size, name: function.name.clone(), source: debug.source.str() }
 		}
 	}
-	for address, index in contract_targets {
-		if index >= 0 && library.prototypes[index].noreturn { noreturn_addresses[address] = true }
-	}
-	metadata_index := metadata.analyze(&img)
-	mut program := if img.arch == .x86_64 {
-		discover.discover(&img, &discover.Options{ gap_scan: options.gap_scan, extra_entries: options.extra_entries.clone(), noreturn_addresses: noreturn_addresses })!
-	} else {
-		discover.Program{}
-	}
-	mut metadata_names := map[u64]int{}
-	for i, n in metadata_index.names { metadata_names[n.address] = i }
-	for i in 0 .. program.functions.len {
-		address := program.functions[i].address
-		if address in metadata_names && program.functions[i].name.starts_with('sub_') {
-			n := &metadata_index.names[metadata_names[address]]
-			program.functions[i].name = n.full.clone()
-			program.functions[i].source = n.source.clone()
-		}
-		name := metadata.demangle(&program.functions[i].name)
-		program.functions[i].demangled = name.full.clone()
-		program.functions[i].short_name = name.short.clone()
-		program.functions[i].c_name = name.ident.clone()
-	}
-	mut p := project.Project{}
-	mut has_project := false
-	mut annotations := map[string]project.Facts{}
 	project_dir := if options.project_dir.len > 0 {
 		options.project_dir.clone()
 	} else {
 		'${*path}.fdproj'
 	}
+	library := if img.format == .macho {
+		libdata.Catalogue{ abi: .sysv_amd64 }
+	} else {
+		libdata.builtin(if img.abi == .win64 { libdata.Abi.win64 } else { libdata.Abi.sysv_amd64 })!
+	}
+	runtime := runtime_evidence(&img, &library)
+	mut program := if img.arch == .x86_64 {
+		discover.discover(&img, &discover.Options{ gap_scan: options.gap_scan, extra_entries: options.extra_entries.clone(), noreturn_addresses: runtime.noreturn.clone() })!
+	} else {
+		discover.Program{}
+	}
+	mut recognition := Recognition{}
+	mut has_recognition := false
+	mut recognition_messages := []string{}
+	for i in 0 .. program.functions.len {
+		if named := debug.function_at(program.functions[i].address) {
+			if program.functions[i].name.len == 0 || program.functions[i].name.starts_with('sub_') {
+				program.functions[i].name = named.name.clone()
+				program.functions[i].source = debug.source.str()
+			}
+		}
+	}
+	program.diagnostics << debug.notes.clone()
+	signature_project := if options.no_project { '' } else { project_dir.clone() }
+	if found := recognize(&img, &program, &options.libsig, &signature_project, mut recognition_messages, false) {
+		for i in 0 .. program.functions.len {
+			if program.functions[i].name.len > 0 && !program.functions[i].name.starts_with('sub_') {
+				continue
+			}
+			if named := found.name(i) {
+				program.functions[i].name = named.name.clone()
+				program.functions[i].source = 'libsig:${named.library}'
+			}
+		}
+		recognition = found
+		has_recognition = true
+	}
+	program.diagnostics << recognition_messages
+	metadata_index := metadata.analyze_program(&img, &program, &metadata.ClassOptions{})
+	source_names := if options.no_string_names {
+		metadata.StringNames{}
+	} else {
+		metadata.string_names(&img, &program, if img.toolchain.compiler == .msvc {
+			u32(2)
+		} else {
+			u32(1)
+		})
+	}
+	for i in 0 .. program.functions.len {
+		if program.functions[i].name.len == 0 || program.functions[i].name.starts_with('sub_') {
+			if chosen := source_names.choice(i, program.functions[i].address) {
+				program.functions[i].name = chosen.name.clone()
+				program.functions[i].source = '${chosen.source} (likely)'
+			}
+		}
+	}
+	apply_function_names(mut program, &metadata_index, img.format)
+	mut p := project.Project{}
+	mut has_project := false
+	mut annotations := map[string]project.Facts{}
+	mut name_replacements := map[u64]NameReplacement{}
 	if !options.no_project && os.is_dir(project_dir) {
 		p = project.load(&project_dir, &img.data, options.force)!
 		has_project = true
 		annotations = p.effective()
+		program.diagnostics << bind_annotations(&img, &program, &p, mut annotations)
+		name_rules := c_name_rules()
 		for i in 0 .. program.functions.len {
 			facts := annotations['func:0x${program.functions[i].address:x}'].clone()
 			if facts.name.len > 0 {
+				old_source := described_source(&program.functions[i].source) or { 'unknown' }
+				if old_source != 'unknown' || program.functions[i].name != 'sub_${program.functions[i].address:x}' {
+					name_replacements[program.functions[i].address] = NameReplacement{ name: program.functions[i].name.clone(), source: old_source.clone() }
+				}
 				program.functions[i].name = facts.name.clone()
 				program.functions[i].source = 'user'
 				program.functions[i].demangled = facts.name.clone()
 				program.functions[i].short_name = facts.name.clone()
-				program.functions[i].c_name = metadata.identifier(&facts.name)
+				wanted := metadata.identifier(&facts.name)
+				chosen := name_rules.unreserved(&wanted)
+				program.functions[i].c_name = chosen.clone()
+				if chosen != wanted {
+					program.functions[i].diagnostics << 'name presentation: asserted function 0x${program.functions[i].address:x} `${facts.name}` is printed as `${chosen}` because the decompiled text reserves `${wanted}`'
+				}
 			}
 		}
 	}
-	types := project.parse_types(&p.types, img.abi == .win64)!
+	types := p.bound_types(img.abi == .win64)!
 	if has_project { p.validate_with_types(&types)! }
 	mut used := map[string]bool{}
 	for i in 0 .. program.functions.len {
@@ -151,6 +200,9 @@ pub fn open(path &string, options &Options) !Session {
 			suffix++
 		}
 		used[candidate] = true
+		if candidate != base && program.functions[i].source == 'user' {
+			program.functions[i].diagnostics << 'name presentation: asserted function 0x${program.functions[i].address:x} `${program.functions[i].name}` is printed as `${candidate}` to keep a distinct C identifier'
+		}
 		program.functions[i].c_name = candidate
 	}
 	summaries := analysis.summarize(&program, if img.abi == .win64 {
@@ -158,7 +210,8 @@ pub fn open(path &string, options &Options) !Session {
 	} else {
 		ir.Abi.sysv
 	})
-	return Session{ options: options.clone(), path: path.clone(), img: img, metadata: metadata_index, summaries: summaries, jobs: options.jobs, verify_runs: options.verify_runs, addresses: options.addresses, types: types, annotations: annotations, library: library, contract_targets: contract_targets, program: program, project: p, has_project: has_project }
+	data_statics := dataindex.statics(&img)
+	return Session{ data_statics: data_statics, options: options.clone(), path: path.clone(), img: img, metadata: metadata_index, summaries: summaries, jobs: options.jobs, verify_runs: options.verify_runs, addresses: options.addresses, types: types, annotations: annotations, name_replacements: name_replacements, library: library, contract_targets: runtime.contracts.clone(), fp_environment_writers: runtime.fp_writers.clone(), recognition: recognition, has_recognition: has_recognition, debug: debug, source_names: source_names, program: program, project: p, has_project: has_project }
 }
 
 pub fn (s &Session) select(name &string, address u64, has_address bool) !int {
@@ -207,6 +260,12 @@ pub fn (s &Session) info() string {
 	out.writeln('symbols      ${s.img.symbols.len}')
 	out.writeln('hints        ${s.img.functions.len}')
 	out.writeln('functions    ${s.program.functions.len}')
+	if s.debug.source != .none_ {
+		out.writeln('debug        ${s.debug.source}: ${s.debug.functions.len} functions, ${s.debug.data.len} globals (${s.debug.file})')
+	}
+	if s.source_names.stats.path_strings > 0 || s.source_names.registrations.len > 0 {
+		out.writeln('source names ${s.source_names.stats.functions_named} selected, ${s.source_names.stats.functions_with_candidates} with candidates, ${s.source_names.registrations.len} registrations (likely)')
+	}
 	if s.has_project {
 		out.writeln('project      ${s.project.path} (${if s.project.verified {
 			'verified'
@@ -215,6 +274,7 @@ pub fn (s &Session) info() string {
 		}})')
 	}
 	for warning in s.img.warnings { out.writeln('warning      ${warning}') }
+	for note in s.program.diagnostics { out.writeln('diagnostic   ${note}') }
 	return out.str()
 }
 
@@ -238,67 +298,72 @@ pub fn (s &Session) disassemble(index int) !string {
 
 pub fn (s &Session) lifted(index int, optimize bool) !ir.Function {
 	if index < 0 || index >= s.program.functions.len { return error('function index out of range') }
-	mut f := lift.function(&s.img, &s.program, &s.program.functions[index])!
-	ir.verify(&f)!
 	if optimize {
-		s.refine_imports(mut f)
-		analysis.refine_calls(mut f, &s.summaries)
-		ir.optimize(mut f)!
-		analysis.simplify(mut f)!
+		prepared := s.prepare(&[index])!
+		analyzed := s.analyze_function(index, &prepared, true, false)!
+		return analyzed.function.clone()
 	}
+	mut f := lift.function(&s.img, &s.program, &s.program.functions[index])!
+	call_names := s.presentation_names()
+	apply_import_c_names(mut f, &call_names)
+	s.annotate_fp_environment(mut f)
+	ir.verify(&f)!
 	return f
 }
 
 pub fn (s &Session) decompile(index int) !Result {
-	f := s.lifted(index, true)!
-	verification := if s.verify_runs > 0 {
-		before := s.lifted(index, false)!
-		check_equivalence(&before, &f, s.verify_runs)!
-	} else {
-		Verification{}
-	}
+	if index < 0 || index >= s.program.functions.len { return error('function index out of range') }
+	all := []int{len: s.program.functions.len, init: index}
+	prepared := s.prepare(&all)!
+	return s.decompile_prepared(index, &prepared, true)
+}
+
+// Resident sessions retain the immutable whole-program analysis between reads.
+pub fn (s &Session) decompile_using(index int, prepared &Prepared) !Result {
+	if index < 0 || index >= s.program.functions.len { return error('function index out of range') }
+	return s.decompile_prepared(index, prepared, true)
+}
+
+fn (s &Session) decompile_prepared(index int, prepared &Prepared, headers bool) !Result {
+	analyzed := s.analyze_function(index, prepared, true, s.verify_runs > 0)!
+	f := &analyzed.function
+	verification := analyzed.verification.clone()
 	graph := &s.program.functions[index]
+	mut diagnostics := graph.diagnostics.clone()
+	diagnostics << environment_diagnostics(f)
+	diagnostics << s.data_name_diagnostics(index, prepared)
 	mut names := map[int]string{}
 	mut out := strings.new_builder(4096)
 	out.writeln('/* ${graph.name.replace('*/', '* /')} @ 0x${graph.address:x}')
 	out.writeln(' * ${graph.size} bytes, ${graph.blocks.len} blocks, ${graph.instructions.len} instructions; source: ${graph.source}')
 	out.writeln(' * ABI conformance, static code and the default FP environment are assumed.')
+	out.writeln(' * frame: ${analyzed.facts.frame.frame_size} bytes; ${analyzed.facts.frame.slots.len} slots; ${if analyzed.facts.frame.balanced {
+		'balanced'
+	} else {
+		'balance unresolved'
+	}}')
+	out.writeln(' * interface: ${analyzed.facts.interface.params_evidence}; ${analyzed.facts.interface.params.len} parameters; result ${analyzed.facts.interface.result.shape.kind} (${analyzed.facts.interface.result.shape.evidence})')
+	for note in analyzed.facts.frame.diagnostics {
+		out.writeln(' * frame diagnostic: ${note.replace('*/', '* /')}')
+	}
+	for note in analyzed.facts.interface.notes {
+		out.writeln(' * interface diagnostic: ${note.replace('*/', '* /')}')
+	}
+	if analyzed.facts.interface.check.len > 0 {
+		out.writeln(' * contract diagnostic: ${analyzed.facts.interface.check.replace('*/', '* /')}')
+	}
+	s.debug_presentation(graph.address, f.abi, mut names, mut out)
+	s.name_evidence(index, mut out)
+	s.data_header(index, prepared, mut out)
+	out.write_string(s.class_header_lines(graph.address))
 	if s.has_project {
 		facts := s.annotations['func:0x${graph.address:x}'].clone()
 		if facts.sig.len > 0 {
 			out.writeln(' * asserted signature: ${facts.sig.replace('*/', '* /')}')
 			signature := project.validate_signature(&facts.sig, &s.types)!
-			args := ir.argument_registers(f.abi)
-			mut integer_index := 0
-			mut float_index := 0
-			return_type := &signature.types.types[signature.types.strip(signature.return_type_id)]
-			return_supported := return_type.kind in [.void_type, .boolean, .pointer, .enumeration] || (return_type.kind == .integer && return_type.bits <= 64) || (return_type.kind == .floating && return_type.bits in [
-				32,
-				64,
-			])
-			for i, param in signature.params {
-				if !return_supported { break }
-				typ := &signature.types.types[signature.types.strip(param.type_id)]
-				if typ.kind !in [.integer, .boolean, .pointer, .enumeration, .floating] || (typ.kind == .integer && typ.bits > 64) || (typ.kind == .floating && typ.bits !in [
-					32,
-					64,
-				]) {
-					break
-				}
-				if f.abi == .win64 {
-					if i >= 4 { continue }
-					root := if typ.kind == .floating { 70 + 4 * i } else { args[i] }
-					names[root] = param.name.clone()
-				} else if typ.kind == .floating && typ.bits in [32, 64] {
-					if float_index < 8 { names[70 + 4 * float_index] = param.name.clone() }
-					float_index++
-				} else if typ.kind in [.integer, .boolean, .pointer, .enumeration] {
-					if integer_index < args.len { names[args[integer_index]] = param.name.clone() }
-					integer_index++
-				} else {
-					// Aggregate/x87 ABI classification is not inferred from an assertion.
-					break
-				}
+			placed := place_signature(&signature.types, &signature, f.abi)
+			for name in placed.unplaced {
+				out.writeln(' * signature parameter not representable: ${name.replace('*/', '* /')}')
 			}
 		}
 		if facts.comment.len > 0 { out.writeln(' * ${facts.comment.replace('*/', '* /')}') }
@@ -322,10 +387,19 @@ pub fn (s &Session) decompile(index int) !Result {
 			}
 		}
 	}
-	for d in graph.diagnostics { out.writeln(' * diagnostic: ${d.replace('*/', '* /')}') }
+	for d in diagnostics { out.writeln(' * diagnostic: ${d.replace('*/', '* /')}') }
 	out.writeln(' */')
-	out.write_string(ir.emit_with(&f, &ir.Presentation{ parameter_names: names, addresses: s.addresses }))
-	return Result{ address: '0x${graph.address:x}', name: graph.name.clone(), text: out.str(), unknown_effects: f.effects.len, diagnostics: graph.diagnostics.clone(), structurally_valid: true, verification: verification }
+	if headers { out.write_string(prepared.declarations.text) }
+	ast := ir.lower_ast(f) or {
+		out.writeln('/* structured lowering failed: ${err.msg().replace('*/', '* /')}; using checked flat control flow. */')
+		ir.lower_ast_with(f, &ir.RegionOptions{ max_blocks: 0 })!
+	}
+	ir.check_ast(&ast)!
+	presentation := s.presentation(index, &analyzed, prepared, &names)!
+	shown := ir.effective_presentation(&ast.function, &presentation)
+	out.write_string(ir.emit_ast(&ast, &presentation))
+	description := s.describe(index, &analyzed, prepared, &presentation, &shown, &diagnostics)
+	return Result{ address: '0x${graph.address:x}', name: graph.name.clone(), text: out.str(), unknown_effects: f.effects.len, diagnostics: diagnostics, structurally_valid: true, verification: verification, facts: analyzed.facts.clone(), description: description }
 }
 
 fn export_filename(graph &discover.Function) string {
@@ -349,11 +423,16 @@ pub fn (s &Session) export(path &string, filter &string, single_file bool) !int 
 		selected << i
 	}
 	prelude_path := os.join_path(if single_file { os.dir(*path) } else { path.clone() }, 'fd_prelude.h')
+	types_path := os.join_path(if single_file { os.dir(*path) } else { path.clone() }, 'types.h')
+	if os.real_path(types_path) == input_path || (single_file && os.real_path(types_path) == output_path) {
+		return error('types output collides with input or combined output')
+	}
 	if os.real_path(prelude_path) == input_path || (single_file && os.real_path(prelude_path) == output_path) {
 		return error('prelude output collides with input or combined output')
 	}
 	if !single_file {
-		for name in ['index.tsv', 'strings.tsv'] {
+		for name in ['index.tsv', 'strings.tsv', 'globals.tsv', 'xrefs.tsv', 'vcalls.tsv', 'classes.tsv',
+			'methods.tsv', 'types.h'] {
 			if os.real_path(os.join_path(*path, name)) == input_path {
 				return error('${name} output collides with input')
 			}
@@ -367,11 +446,12 @@ pub fn (s &Session) export(path &string, filter &string, single_file bool) !int 
 	}
 	mut combined := if single_file { os.create(*path)! } else { os.File{} }
 	defer { if single_file { combined.close() } }
-	if single_file { combined.writeln('#include "fd_prelude.h"\n')! }
+	if single_file { combined.writeln('#include "fd_prelude.h"\n#include "types.h"\n')! }
+	prepared := s.prepare(&selected)!
 	for start := 0; start < selected.len; start += 64 {
 		end := if start + 64 < selected.len { start + 64 } else { selected.len }
 		batch := selected[start..end].clone()
-		results := s.decompile_many(&batch, s.jobs)
+		results := s.decompile_many_prepared(&batch, s.jobs, &prepared, false)
 		for outcome in results {
 			if outcome.error.len > 0 {
 				return error('0x${s.program.functions[outcome.index].address:x}: ${outcome.error}')
@@ -381,19 +461,25 @@ pub fn (s &Session) export(path &string, filter &string, single_file bool) !int 
 			if single_file {
 				combined.writeln(outcome.result.text)!
 			} else {
-				os.write_file(os.join_path(*path, 'functions', file), outcome.result.text)!
+				os.write_file(os.join_path(*path, 'functions', file), '#include "../fd_prelude.h"\n#include "../types.h"\n' + outcome.result.text)!
 			}
 			index.writeln('0x${f.address:x}\t${f.size}\t${f.instructions.len}\t${f.name}\tfunctions/${file}\t${outcome.result.unknown_effects}')
 			count++
 		}
 	}
+	os.write_file(types_path, prepared.declarations.text)!
 	if single_file {
 		os.write_file(prelude_path, ir.prelude())!
 	} else {
 		os.write_file(os.join_path(*path, 'index.tsv'), index.str())!
 		os.write_file(prelude_path, ir.prelude())!
 		empty := ''
-		os.write_file(os.join_path(*path, 'strings.tsv'), s.strings_tsv(&empty))!
+		os.write_file(os.join_path(*path, 'strings.tsv'), s.string_rows_tsv(&prepared.data, &empty))!
+		os.write_file(os.join_path(*path, 'globals.tsv'), s.globals_tsv(&prepared.data))!
+		os.write_file(os.join_path(*path, 'xrefs.tsv'), s.data_xrefs_tsv(&prepared.data))!
+		os.write_file(os.join_path(*path, 'vcalls.tsv'), s.vcalls_tsv(&prepared.virtuals))!
+		os.write_file(os.join_path(*path, 'classes.tsv'), s.classes_tsv())!
+		os.write_file(os.join_path(*path, 'methods.tsv'), s.methods_tsv())!
 	}
 	return count
 }

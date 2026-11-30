@@ -18,6 +18,10 @@ pub fn builtin(abi Abi) !Catalogue {
 		Source{ name: 'data/mingw/dlls.txt', text: $embed_file('data/mingw/dlls.txt').to_string() },
 		Source{ name: 'data/open-decomp/cxx.txt', text: $embed_file('data/open-decomp/cxx.txt').to_string() },
 		Source{ name: 'data/open-decomp/curated.txt', text: $embed_file('data/open-decomp/curated.txt').to_string() },
+		Source{ name: 'data/open-decomp/types-sysv-amd64.txt', text: $embed_file('data/open-decomp/types-sysv-amd64.txt').to_string() },
+		Source{ name: 'data/open-decomp/types-darwin-arm64.txt', text: $embed_file('data/open-decomp/types-darwin-arm64.txt').to_string() },
+		Source{ name: 'data/open-decomp/types-win64.txt', text: $embed_file('data/open-decomp/types-win64.txt').to_string() },
+		Source{ name: 'data/open-decomp/constants.txt', text: $embed_file('data/open-decomp/constants.txt').to_string() },
 		Source{ name: 'data/open-decomp/fp-env-writers.txt', text: $embed_file('data/open-decomp/fp-env-writers.txt').to_string() },
 		Source{ name: 'data/noreturn.txt', text: $embed_file('data/noreturn.txt').to_string() },
 	]

@@ -33,6 +33,32 @@ fn test_call_discovers_callee_and_retains_fallthrough() {
 	assert p.functions[0].instructions.len == 2
 }
 
+fn test_direct_tail_wrapper_is_not_an_indirect_import_thunk() {
+	mut code := []u8{len: 22, init: 0xcc}
+	for i, byte in [u8(0xbf), 1, 0, 0, 0, 0xe9, 6, 0, 0, 0] { code[i] = byte }
+	for i, byte in [u8(0xff), 0x25, 0xea, 0x0f, 0, 0] { code[16 + i] = byte }
+	img := image.Image{
+		data:         code
+		arch:         .x86_64
+		format:       .elf
+		abi:          .sysv
+		entry:        0x1000
+		mappings:     [image.Mapping{ va: 0x1000, size: 22, file_size: 22, readable: true, executable: true }]
+		imports:      [image.Import{ name: 'fprintf', library: 'libc.so.6', slot: 0x2000, stub: 0x1010 }]
+		import_stubs: {
+			u64(0x1010): u64(0x2000)
+		}
+	}
+	p := discover(&img, &Options{ gap_scan: false, pointer_scan: false })!
+	wrapper := p.find_address(0x1000) or { panic('wrapper missing') }
+	stub := p.find_address(0x1010) or { panic('stub missing') }
+	assert !p.functions[wrapper].import_thunk
+	assert p.functions[wrapper].calls[0].target == 0x1010
+	assert !p.functions[wrapper].calls[0].indirect
+	assert p.functions[stub].import_thunk
+	assert p.functions[stub].calls[0].slot == 0x2000
+}
+
 fn test_invalid_bytes_and_indirect_jump_remain_visible() {
 	img := graph_image([u8(0x0f)])
 	p := discover(&img, &Options{ gap_scan: false, pointer_scan: false })!
@@ -40,8 +66,10 @@ fn test_invalid_bytes_and_indirect_jump_remain_visible() {
 	assert p.functions[0].diagnostics.len > 0
 	indirect := graph_image([u8(0xff), 0xe0])
 	q := discover(&indirect, &Options{ gap_scan: false, pointer_scan: false })!
-	assert q.functions[0].blocks[0].end == .indirect_jump
+	// A pointer-shaped jump with the frame released is an indirect tail call.
+	assert q.functions[0].blocks[0].end == .tail_call
 	assert q.functions[0].blocks[0].edges.len == 0
+	assert !q.functions[0].noreturn
 }
 
 fn test_noreturn_decoration_preserves_symbol_spelling() {

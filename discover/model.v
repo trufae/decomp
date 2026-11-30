@@ -15,33 +15,44 @@ pub enum End {
 	invalid
 }
 
-pub struct Edge {
+pub struct Edge implements IClone {
 pub:
 	target u64
 	kind   string
 }
 
-pub struct Block {
-pub:
+pub struct Block implements IClone {
+pub mut:
 	address      u64
 	end_address  u64
 	instructions []int
 	edges        []Edge
 	end          End
+	// A nonnegative index identifies the proof in Function.tables. End stays
+	// indirect_jump so older consumers retain a conservative dynamic fallback.
+	table        int = -1
+	stack_depth  i32 = unknown_depth
+	trap_returns bool
+	unknown_flow bool
+	dangling     bool
 }
 
-pub struct Call {
-pub:
-	caller   u64
-	address  u64
-	target   u64
-	slot     u64
-	name     string
-	indirect bool
-	tail     bool
+pub struct Call implements IClone {
+pub mut:
+	caller          u64
+	address         u64
+	target          u64
+	slot            u64
+	name            string
+	indirect        bool
+	tail            bool
+	noreturn        bool
+	import_index    int = -1
+	argument_origin u64
+	heuristic       bool
 }
 
-pub struct Reference {
+pub struct Reference implements IClone {
 pub:
 	function u64
 	address  u64
@@ -51,28 +62,50 @@ pub:
 }
 
 // A graph owns its instruction and block arenas; subsequent stages borrow it.
-pub struct Function {
+pub struct Function implements IClone {
 pub mut:
-	address      u64
-	size         u64
-	name         string
-	source       string
-	demangled    string
-	short_name   string
-	c_name       string
-	instructions []x86.Instruction
-	blocks       []Block
-	calls        []Call
-	references   []Reference
-	diagnostics  []string
-	import_thunk bool
-	noreturn     bool
+	address               u64
+	size                  u64
+	name                  string
+	source                string
+	demangled             string
+	short_name            string
+	c_name                string
+	instructions          []x86.Instruction
+	blocks                []Block
+	calls                 []Call
+	references            []Reference
+	diagnostics           []string
+	import_thunk          bool
+	noreturn              bool
+	tables                []JumpTable
+	exits                 []Exit
+	blocked               []u64
+	tail_targets          []u64
+	evidence              Evidence
+	confidence            Confidence
+	stage                 int = 1
+	invalid               bool
+	unknown_flow          bool
+	suspicious            bool
+	dangling              bool
+	overlap               bool
+	underflow             bool
+	tables_off            bool
+	unresolved_table_like int
+	unresolved_other      int
+	thunk                 Thunk
+	funclet_parent        u64
+	funclet_kind          string
 }
 
 pub struct Program {
 pub mut:
-	functions   []Function
-	diagnostics []string
+	functions    []Function
+	diagnostics  []string
+	stats        Stats
+	call_edges   []CallEdge
+	import_sites []ImportSite
 }
 
 pub struct Options {
@@ -83,6 +116,10 @@ pub:
 	gap_scan           bool = true
 	max_instructions   int  = 100000
 	noreturn_addresses map[u64]bool
+	debug_entries      []u64
+	unproven_tables    bool = true
+	// Explicit executable data ranges supplied by the loader or the caller.
+	data_ranges []CodeRange
 }
 
 pub fn (p &Program) find_address(address u64) ?int {

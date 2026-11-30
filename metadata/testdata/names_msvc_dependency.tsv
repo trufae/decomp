@@ -1,0 +1,487 @@
+?f@@YAHQBH@Z	int __cdecl f(int const * const)
+?f@@YA_WQB_W@Z	wchar_t __cdecl f(wchar_t const * const)
+?f@@YA_UQB_U@Z	char32_t __cdecl f(char32_t const * const)
+?f@@YA_SQB_S@Z	char16_t __cdecl f(char16_t const * const)
+?g@@YAHQAY0EA@$$CBH@Z	int __cdecl g(int const (* const)[64])
+??0Klass@std@@AEAA@AEBV01@@Z	private: __cdecl std::Klass::Klass(class std::Klass const &)
+??0?$Klass@V?$Mass@_N@@@std@@QEAA@AEBV01@@Z	public: __cdecl std::Klass<class Mass<bool> >::Klass<class Mass<bool> >(class std::Klass<class Mass<bool> > const &)
+??$load@M@UnsharedOps@js@@SAMV?$SharedMem@PAM@@@Z	public: static float __cdecl js::UnsharedOps::load<float>(class SharedMem<float *>)
+?cached@?1??GetLong@BinaryPath@mozilla@@SA?AW4nsresult@@QA_W@Z@4_NA	bool `public: static enum nsresult __cdecl mozilla::BinaryPath::GetLong(wchar_t * const)'::`2'::cached
+??0?$A@_K@B@@QAE@$$QAV01@@Z	public: __thiscall B::A<uint64_t>::A<uint64_t>(class B::A<uint64_t> &&)
+??_7nsI@@6B@	const nsI::`vftable'
+??_7W@?A@@6B@	const `anonymous namespace'::W::`vftable'
+??_7?$RunnableMethodImpl@PEAVLazyIdleThread@mozilla@@P812@EAAXXZ$0A@$0A@$$V@detail@mozilla@@6BnsIRunnable@@@	const mozilla::detail::RunnableMethodImpl<class mozilla::LazyIdleThread *,void (__cdecl mozilla::LazyIdleThread::*)(void),0,0>::`vftable'{for `nsIRunnable'}
+??1?$ns@$$CBVtxXP@@@@QAE@XZ	public: __thiscall ns<class txXP const>::~ns<class txXP const>(void)
+??_I@YGXPAXIIP6EX0@Z@Z	void __stdcall `vector destructor iterator'(void *,unsigned int,unsigned int,void (__thiscall *)(void *))
+??_GnsWindowsShellService@@EAEPAXI@Z	private: virtual void * __thiscall nsWindowsShellService::`scalar deleting destructor'(unsigned int)
+??1?$nsAutoPtr@$$CBVtxXPathNode@@@@QAE@XZ	public: __thiscall nsAutoPtr<class txXPathNode const>::~nsAutoPtr<class txXPathNode const>(void)
+??_EPrintfTarget@mozilla@@MAEPAXI@Z	protected: virtual void * __thiscall mozilla::PrintfTarget::`vector deleting destructor'(unsigned int)
+??_GDynamicFrameEventFilter@?A0xcdaa5fa8@@AAEPAXI@Z	private: void * __thiscall `anonymous namespace'::DynamicFrameEventFilter::`scalar deleting destructor'(unsigned int)
+?Release@ContentSignatureVerifier@@WBA@AGKXZ	[thunk]: public: virtual unsigned long __stdcall ContentSignatureVerifier::Release(void)
+??$new_@VWatchpointMap@js@@$$V@?$MallocProvider@UZone@JS@@@js@@QAEPAVWatchpointMap@1@XZ	public: class js::WatchpointMap * __thiscall js::MallocProvider<struct JS::Zone>::new_<class js::WatchpointMap>(void)
+??$templ_fun_with_ty_pack@$$V@@YAXXZ	void __cdecl templ_fun_with_ty_pack<>(void)
+??4?$RefPtr@VnsRange@@@@QAEAAV0@$$T@Z	public: class RefPtr<class nsRange> & __thiscall RefPtr<class nsRange>::operator=(std::nullptr_t)
+??1?$function@$$A6AXXZ@std@@QAE@XZ	public: __thiscall std::function<void __cdecl (void)>::~function<void __cdecl (void)>(void)
+??B?$function@$$A6AXXZ@std@@QBE_NXZ	public: bool __thiscall std::function<void __cdecl (void)>::operator bool(void) const
+??$?RA6AXXZ$$V@SkOnce@@QAEXA6AXXZ@Z	public: void __thiscall SkOnce::operator()<void (__cdecl &)(void)>(void (__cdecl &)(void))
+?foo@A@PR19361@@QIHAEXXZ	public: void __thiscall PR19361::A::foo(void) __restrict &&
+??$GenericCreateConstructor@$1?construct@SetObject@js@@CA_NPEAUJSContext@@IPEATValue@JS@@@Z$0A@$0A@$0A@@js@@YAPEAVJSObject@@PEAUJSContext@@W4JSProtoKey@@@Z	class JSObject * __cdecl js::GenericCreateConstructor<bool (__cdecl js::SetObject::construct::*)(struct JSContext *,unsigned int,union JS::Value *),0,0,0>(struct JSContext *,enum JSProtoKey)
+??$emplace_hint@AEBUpiecewise_construct_t@std@@V?$tuple@AEBH@2@V?$tuple@$$V@2@@?$_Tree@V?$_Tmap_traits@HUPayload@RtpUtility@webrtc@@U?$less@H@std@@V?$allocator@U?$pair@$$CBHUPayload@RtpUtility@webrtc@@@std@@@5@$0A@@std@@@std@@QEAA?AV?$_Tree_iterator@V?$_Tree_val@U?$_Tree_simple_types@U?$pair@$$CBHUPayload@RtpUtility@webrtc@@@std@@@std@@@std@@@1@V?$_Tree_const_iterator@V?$_Tree_val@U?$_Tree_simple_types@U?$pair@$$CBHUPayload@RtpUtility@webrtc@@@std@@@std@@@std@@@1@AEBUpiecewise_construct_t@1@$$QEAV?$tuple@AEBH@1@$$QEAV?$tuple@$$V@1@@Z	public: class std::_Tree_iterator<class std::_Tree_val<struct std::_Tree_simple_types<struct std::pair<int const,struct webrtc::RtpUtility::Payload> > > > __cdecl std::_Tree<class std::_Tmap_traits<int,struct webrtc::RtpUtility::Payload,struct std::less<int>,class std::allocator<struct std::pair<int const,struct webrtc::RtpUtility::Payload> >,0> >::emplace_hint<struct std::piecewise_construct_t const &,class std::tuple<int const &>,class std::tuple<> >(class std::_Tree_const_iterator<class std::_Tree_val<struct std::_Tree_simple_types<struct std::pair<int const,struct webrtc::RtpUtility::Payload> > > >,struct std::piecewise_construct_t const &,class std::tuple<int const &> &&,class std::tuple<> &&)
+?_OptionsStorage@?1??__local_stdio_scanf_options@@9@9	`__local_stdio_scanf_options'::`2'::_OptionsStorage
+??_9nsDocument@@$BDMI@AE	[thunk]: __thiscall nsDocument::`vcall'{968,{flat}}
+??_R0?AUCollationCacheEntry@icu_61@@@8	struct icu_61::CollationCacheEntry::`RTTI Type Descriptor'
+??_R0?AV?$KxTree@V?$KxSpe@DI@@I@@@8	class KxTree<class KxSpe<char,unsigned int>,unsigned int>::`RTTI Type Descriptor'
+??_R2A@@8	A::`RTTI Base Class Array'
+??_R3UO@i@@8	i::UO::`RTTI Class Hierarchy Descriptor'
+??_R1A@?0A@EA@U@i@@8	i::U::`RTTI Base Class Descriptor at (0,-1,0,64)'
+?getFactory@SkImageShader@@UBEP6A?AV?$sk_sp@VSkFlattenable@@@@AAVSkReadBuffer@@@ZXZ	public: virtual class sk_sp<class SkFlattenable> (__cdecl * __thiscall SkImageShader::getFactory(void) const)(class SkReadBuffer &)
+?Present1@?QIDXGISwapChain4@@CDXGISwapChain@@UAGJIIPBUDXGI_PRESENT_PARAMETERS@@@Z	public: virtual long __stdcall CDXGISwapChain::[IDXGISwapChain4]::Present1(unsigned int,unsigned int,struct DXGI_PRESENT_PARAMETERS const *)
+??@8ba8d245c9eca390356129098dbe9f73@	??@8ba8d245c9eca390356129098dbe9f73@
+??_C@_01CNACBAHC@?$PP?$AA@	`string'
+??_C@_01DEBJCBDD@?$PO?$AA@	`string'
+??_C@_01BPDEHCPA@?$PN?$AA@	`string'
+??_C@_01GCPEDLB@?$PM?$AA@	`string'
+??_C@_01EJGONFHG@?$PL?$AA@	`string'
+??_C@_01FAHFOEDH@?z?$AA@	`string'
+??_C@_01HLFILHPE@?y?$AA@	`string'
+??_C@_01GCEDIGLF@?x?$AA@	`string'
+??_C@_01OFNLJKHK@?w?$AA@	`string'
+??_C@_01PMMAKLDL@?v?$AA@	`string'
+??_C@_01NHONPIPI@?u?$AA@	`string'
+??_C@_01MOPGMJLJ@?t?$AA@	`string'
+??_C@_01IBLHFPHO@?s?$AA@	`string'
+??_C@_01JIKMGODP@?r?$AA@	`string'
+??_C@_01LDIBDNPM@?q?$AA@	`string'
+??_C@_01KKJKAMLN@?p?$AA@	`string'
+??_C@_01GHMAACCD@?o?$AA@	`string'
+??_C@_01HONLDDGC@?n?$AA@	`string'
+??_C@_01FFPGGAKB@?m?$AA@	`string'
+??_C@_01EMONFBOA@?l?$AA@	`string'
+??_C@_01DKMMHCH@?k?$AA@	`string'
+??_C@_01BKLHPGGG@?j?$AA@	`string'
+??_C@_01DBJKKFKF@?i?$AA@	`string'
+??_C@_01CIIBJEOE@?h?$AA@	`string'
+??_C@_01KPBJIICL@?g?$AA@	`string'
+??_C@_01LGACLJGK@?f?$AA@	`string'
+??_C@_01JNCPOKKJ@?e?$AA@	`string'
+??_C@_01IEDENLOI@?d?$AA@	`string'
+??_C@_01MLHFENCP@?c?$AA@	`string'
+??_C@_01NCGOHMGO@?b?$AA@	`string'
+??_C@_01PJEDCPKN@?a?$AA@	`string'
+??_C@_01OAFIBOOM@?$OA?$AA@	`string'
+??_C@_01LIIGDENA@?$NP?$AA@	`string'
+??_C@_01KBJNAFJB@?$NO?$AA@	`string'
+??_C@_01IKLAFGFC@?$NN?$AA@	`string'
+??_C@_01JDKLGHBD@?$NM?$AA@	`string'
+??_C@_01NMOKPBNE@?$NL?$AA@	`string'
+??_C@_01MFPBMAJF@?Z?$AA@	`string'
+??_C@_01OONMJDFG@?Y?$AA@	`string'
+??_C@_01PHMHKCBH@?X?$AA@	`string'
+??_C@_01HAFPLONI@?W?$AA@	`string'
+??_C@_01GJEEIPJJ@?V?$AA@	`string'
+??_C@_01ECGJNMFK@?U?$AA@	`string'
+??_C@_01FLHCONBL@?T?$AA@	`string'
+??_C@_01BEDDHLNM@?S?$AA@	`string'
+??_C@_01NCIEKJN@?R?$AA@	`string'
+??_C@_01CGAFBJFO@?Q?$AA@	`string'
+??_C@_01DPBOCIBP@?P?$AA@	`string'
+??_C@_01PCEECGIB@?O?$AA@	`string'
+??_C@_01OLFPBHMA@?N?$AA@	`string'
+??_C@_01MAHCEEAD@?M?$AA@	`string'
+??_C@_01NJGJHFEC@?L?$AA@	`string'
+??_C@_01JGCIODIF@?K?$AA@	`string'
+??_C@_01IPDDNCME@?J?$AA@	`string'
+??_C@_01KEBOIBAH@?I?$AA@	`string'
+??_C@_01LNAFLAEG@?H?$AA@	`string'
+??_C@_01DKJNKMIJ@?G?$AA@	`string'
+??_C@_01CDIGJNMI@?F?$AA@	`string'
+??_C@_01IKLMOAL@?E?$AA@	`string'
+??_C@_01BBLAPPEK@?D?$AA@	`string'
+??_C@_01FOPBGJIN@?C?$AA@	`string'
+??_C@_01EHOKFIMM@?B?$AA@	`string'
+??_C@_01GMMHALAP@?A?$AA@	`string'
+??_C@_01HFNMDKEO@?$MA?$AA@	`string'
+??_C@_01NNHLFPHH@?$LP?$AA@	`string'
+??_C@_01MEGAGODG@?$LO?$AA@	`string'
+??_C@_01OPENDNPF@?$LN?$AA@	`string'
+??_C@_01PGFGAMLE@?$LM?$AA@	`string'
+??_C@_01LJBHJKHD@?$LL?$AA@	`string'
+??_C@_01KAAMKLDC@?$LK?$AA@	`string'
+??_C@_01ILCBPIPB@?$LJ?$AA@	`string'
+??_C@_01JCDKMJLA@?$LI?$AA@	`string'
+??_C@_01BFKCNFHP@?$LH?$AA@	`string'
+??_C@_01MLJOEDO@?$LG?$AA@	`string'
+??_C@_01CHJELHPN@?$LF?$AA@	`string'
+??_C@_01DOIPIGLM@?$LE?$AA@	`string'
+??_C@_01HBMOBAHL@?$LD?$AA@	`string'
+??_C@_01GINFCBDK@?$LC?$AA@	`string'
+??_C@_01EDPIHCPJ@?$LB?$AA@	`string'
+??_C@_01FKODEDLI@?$LA?$AA@	`string'
+??_C@_01JHLJENCG@?$KP?$AA@	`string'
+??_C@_01IOKCHMGH@?$KO?$AA@	`string'
+??_C@_01KFIPCPKE@?$KN?$AA@	`string'
+??_C@_01LMJEBOOF@?$KM?$AA@	`string'
+??_C@_01PDNFIICC@?$KL?$AA@	`string'
+??_C@_01OKMOLJGD@?$KK?$AA@	`string'
+??_C@_01MBODOKKA@?$KJ?$AA@	`string'
+??_C@_01NIPINLOB@?$KI?$AA@	`string'
+??_C@_01FPGAMHCO@?$KH?$AA@	`string'
+??_C@_01EGHLPGGP@?$KG?$AA@	`string'
+??_C@_01GNFGKFKM@?$KF?$AA@	`string'
+??_C@_01HEENJEON@?$KE?$AA@	`string'
+??_C@_01DLAMACCK@?$KD?$AA@	`string'
+??_C@_01CCBHDDGL@?$KC?$AA@	`string'
+??_C@_01JDKGAKI@?$KB?$AA@	`string'
+??_C@_01BACBFBOJ@?$KA?$AA@	`string'
+??_C@_01EIPPHLNF@?$JP?$AA@	`string'
+??_C@_01FBOEEKJE@?$JO?$AA@	`string'
+??_C@_01HKMJBJFH@?$JN?$AA@	`string'
+??_C@_01GDNCCIBG@?$JM?$AA@	`string'
+??_C@_01CMJDLONB@?$JL?$AA@	`string'
+??_C@_01DFIIIPJA@?$JK?$AA@	`string'
+??_C@_01BOKFNMFD@?$JJ?$AA@	`string'
+??_C@_01HLOONBC@?$JI?$AA@	`string'
+??_C@_01IACGPBNN@?$JH?$AA@	`string'
+??_C@_01JJDNMAJM@?$JG?$AA@	`string'
+??_C@_01LCBAJDFP@?$JF?$AA@	`string'
+??_C@_01KLALKCBO@?$JE?$AA@	`string'
+??_C@_01OEEKDENJ@?$JD?$AA@	`string'
+??_C@_01PNFBAFJI@?$JC?$AA@	`string'
+??_C@_01NGHMFGFL@?$JB?$AA@	`string'
+??_C@_01MPGHGHBK@?$JA?$AA@	`string'
+??_C@_01CDNGJIE@?$IP?$AA@	`string'
+??_C@_01BLCGFIMF@?$IO?$AA@	`string'
+??_C@_01DAALALAG@?$IN?$AA@	`string'
+??_C@_01CJBADKEH@?$IM?$AA@	`string'
+??_C@_01GGFBKMIA@?$IL?$AA@	`string'
+??_C@_01HPEKJNMB@?$IK?$AA@	`string'
+??_C@_01FEGHMOAC@?$IJ?$AA@	`string'
+??_C@_01ENHMPPED@?$II?$AA@	`string'
+??_C@_01MKOEODIM@?$IH?$AA@	`string'
+??_C@_01NDPPNCMN@?$IG?$AA@	`string'
+??_C@_01PINCIBAO@?$IF?$AA@	`string'
+??_C@_01OBMJLAEP@?$IE?$AA@	`string'
+??_C@_01KOIICGII@?$ID?$AA@	`string'
+??_C@_01LHJDBHMJ@?$IC?$AA@	`string'
+??_C@_01JMLOEEAK@?$IB?$AA@	`string'
+??_C@_01IFKFHFEL@?$IA?$AA@	`string'
+??_C@_01BGIBIIDJ@?$HP?$AA@	`string'
+??_C@_01PJKLJHI@?$HO?$AA@	`string'
+??_C@_01CELHOKLL@?$HN?$AA@	`string'
+??_C@_01DNKMNLPK@?$HM?$AA@	`string'
+??_C@_01HCONENDN@?$HL?$AA@	`string'
+??_C@_01GLPGHMHM@z?$AA@	`string'
+??_C@_01EANLCPLP@y?$AA@	`string'
+??_C@_01FJMABOPO@x?$AA@	`string'
+??_C@_01NOFIACDB@w?$AA@	`string'
+??_C@_01MHEDDDHA@v?$AA@	`string'
+??_C@_01OMGOGALD@u?$AA@	`string'
+??_C@_01PFHFFBPC@t?$AA@	`string'
+??_C@_01LKDEMHDF@s?$AA@	`string'
+??_C@_01KDCPPGHE@r?$AA@	`string'
+??_C@_01IIACKFLH@q?$AA@	`string'
+??_C@_01JBBJJEPG@p?$AA@	`string'
+??_C@_01FMEDJKGI@o?$AA@	`string'
+??_C@_01EFFIKLCJ@n?$AA@	`string'
+??_C@_01GOHFPIOK@m?$AA@	`string'
+??_C@_01HHGOMJKL@l?$AA@	`string'
+??_C@_01DICPFPGM@k?$AA@	`string'
+??_C@_01CBDEGOCN@j?$AA@	`string'
+??_C@_01KBJDNOO@i?$AA@	`string'
+??_C@_01BDACAMKP@h?$AA@	`string'
+??_C@_01JEJKBAGA@g?$AA@	`string'
+??_C@_01INIBCBCB@f?$AA@	`string'
+??_C@_01KGKMHCOC@e?$AA@	`string'
+??_C@_01LPLHEDKD@d?$AA@	`string'
+??_C@_01PAPGNFGE@c?$AA@	`string'
+??_C@_01OJONOECF@b?$AA@	`string'
+??_C@_01MCMALHOG@a?$AA@	`string'
+??_C@_01NLNLIGKH@?$GA?$AA@	`string'
+??_C@_01IDAFKMJL@_?$AA@	`string'
+??_C@_01JKBOJNNK@?$FO?$AA@	`string'
+??_C@_01LBDDMOBJ@?$FN?$AA@	`string'
+??_C@_01KICIPPFI@?2?$AA@	`string'
+??_C@_01OHGJGJJP@?$FL?$AA@	`string'
+??_C@_01POHCFINO@Z?$AA@	`string'
+??_C@_01NFFPALBN@Y?$AA@	`string'
+??_C@_01MMEEDKFM@X?$AA@	`string'
+??_C@_01ELNMCGJD@W?$AA@	`string'
+??_C@_01FCMHBHNC@V?$AA@	`string'
+??_C@_01HJOKEEBB@U?$AA@	`string'
+??_C@_01GAPBHFFA@T?$AA@	`string'
+??_C@_01CPLAODJH@S?$AA@	`string'
+??_C@_01DGKLNCNG@R?$AA@	`string'
+??_C@_01BNIGIBBF@Q?$AA@	`string'
+??_C@_01EJNLAFE@P?$AA@	`string'
+??_C@_01MJMHLOMK@O?$AA@	`string'
+??_C@_01NANMIPIL@N?$AA@	`string'
+??_C@_01PLPBNMEI@M?$AA@	`string'
+??_C@_01OCOKONAJ@L?$AA@	`string'
+??_C@_01KNKLHLMO@K?$AA@	`string'
+??_C@_01LELAEKIP@J?$AA@	`string'
+??_C@_01JPJNBJEM@I?$AA@	`string'
+??_C@_01IGIGCIAN@H?$AA@	`string'
+??_C@_01BBODEMC@G?$AA@	`string'
+??_C@_01BIAFAFID@F?$AA@	`string'
+??_C@_01DDCIFGEA@E?$AA@	`string'
+??_C@_01CKDDGHAB@D?$AA@	`string'
+??_C@_01GFHCPBMG@C?$AA@	`string'
+??_C@_01HMGJMAIH@B?$AA@	`string'
+??_C@_01FHEEJDEE@A?$AA@	`string'
+??_C@_01EOFPKCAF@?$EA?$AA@	`string'
+??_C@_01OGPIMHDM@?$DP?$AA@	`string'
+??_C@_01PPODPGHN@?$DO?$AA@	`string'
+??_C@_01NEMOKFLO@?$DN?$AA@	`string'
+??_C@_01MNNFJEPP@?$DM?$AA@	`string'
+??_C@_01ICJEACDI@?$DL?$AA@	`string'
+??_C@_01JLIPDDHJ@?3?$AA@	`string'
+??_C@_01LAKCGALK@9?$AA@	`string'
+??_C@_01KJLJFBPL@8?$AA@	`string'
+??_C@_01COCBENDE@7?$AA@	`string'
+??_C@_01DHDKHMHF@6?$AA@	`string'
+??_C@_01BMBHCPLG@5?$AA@	`string'
+??_C@_01FAMBOPH@4?$AA@	`string'
+??_C@_01EKENIIDA@3?$AA@	`string'
+??_C@_01FDFGLJHB@2?$AA@	`string'
+??_C@_01HIHLOKLC@1?$AA@	`string'
+??_C@_01GBGANLPD@0?$AA@	`string'
+??_C@_01KMDKNFGN@?1?$AA@	`string'
+??_C@_01LFCBOECM@?4?$AA@	`string'
+??_C@_01JOAMLHOP@?9?$AA@	`string'
+??_C@_01IHBHIGKO@?0?$AA@	`string'
+??_C@_01MIFGBAGJ@?$CL?$AA@	`string'
+??_C@_01NBENCBCI@?$CK?$AA@	`string'
+??_C@_01PKGAHCOL@?$CJ?$AA@	`string'
+??_C@_01ODHLEDKK@?$CI?$AA@	`string'
+??_C@_01GEODFPGF@?8?$AA@	`string'
+??_C@_01HNPIGOCE@?$CG?$AA@	`string'
+??_C@_01FGNFDNOH@?$CF?$AA@	`string'
+??_C@_01EPMOAMKG@$?$AA@	`string'
+??_C@_01IPJKGB@?$CD?$AA@	`string'
+??_C@_01BJJEKLCA@?$CC?$AA@	`string'
+??_C@_01DCLJPIOD@?$CB?$AA@	`string'
+??_C@_01CLKCMJKC@?5?$AA@	`string'
+??_C@_01HDHMODJO@?$BP?$AA@	`string'
+??_C@_01GKGHNCNP@?$BO?$AA@	`string'
+??_C@_01EBEKIBBM@?$BN?$AA@	`string'
+??_C@_01FIFBLAFN@?$BM?$AA@	`string'
+??_C@_01BHBACGJK@?$BL?$AA@	`string'
+??_C@_01OALBHNL@?$BK?$AA@	`string'
+??_C@_01CFCGEEBI@?$BJ?$AA@	`string'
+??_C@_01DMDNHFFJ@?$BI?$AA@	`string'
+??_C@_01LLKFGJJG@?$BH?$AA@	`string'
+??_C@_01KCLOFINH@?$BG?$AA@	`string'
+??_C@_01IJJDALBE@?$BF?$AA@	`string'
+??_C@_01JAIIDKFF@?$BE?$AA@	`string'
+??_C@_01NPMJKMJC@?$BD?$AA@	`string'
+??_C@_01MGNCJNND@?$BC?$AA@	`string'
+??_C@_01ONPPMOBA@?$BB?$AA@	`string'
+??_C@_01PEOEPPFB@?$BA?$AA@	`string'
+??_C@_01DJLOPBMP@?$AP?$AA@	`string'
+??_C@_01CAKFMAIO@?$AO?$AA@	`string'
+??_C@_01LIIJDEN@?$AN?$AA@	`string'
+??_C@_01BCJDKCAM@?$AM?$AA@	`string'
+??_C@_01FNNCDEML@?$AL?$AA@	`string'
+??_C@_01EEMJAFIK@?6?$AA@	`string'
+??_C@_01GPOEFGEJ@?7?$AA@	`string'
+??_C@_01HGPPGHAI@?$AI?$AA@	`string'
+??_C@_01PBGHHLMH@?$AH?$AA@	`string'
+??_C@_01OIHMEKIG@?$AG?$AA@	`string'
+??_C@_01MDFBBJEF@?$AF?$AA@	`string'
+??_C@_01NKEKCIAE@?$AE?$AA@	`string'
+??_C@_01JFALLOMD@?$AD?$AA@	`string'
+??_C@_01IMBAIPIC@?$AC?$AA@	`string'
+??_C@_01KHDNNMEB@?$AB?$AA@	`string'
+??_C@_01LOCGONAA@?$AA?$AA@	`string'
+??_C@_13KDLDGPGJ@?$AA?7?$AA?$AA@	`string'
+??_C@_13LBAGMAIH@?$AA?6?$AA?$AA@	`string'
+??_C@_13JLKKHOC@?$AA?$AL?$AA?$AA@	`string'
+??_C@_13HOIJIPNN@?$AA?5?$AA?$AA@	`string'
+??_C@_13MGDFOILI@?$AA?$CB?$AA?$AA@	`string'
+??_C@_13NEIAEHFG@?$AA?$CC?$AA?$AA@	`string'
+??_C@_13GMDMCADD@?$AA?$CD?$AA?$AA@	`string'
+??_C@_13PBOLBIIK@?$AA$?$AA?$AA@	`string'
+??_C@_13EJFHHPOP@?$AA?$CF?$AA?$AA@	`string'
+??_C@_13FLOCNAAB@?$AA?$CG?$AA?$AA@	`string'
+??_C@_13ODFOLHGE@?$AA?8?$AA?$AA@	`string'
+??_C@_13LLDNKHDC@?$AA?$CI?$AA?$AA@	`string'
+??_C@_13DIBMAFH@?$AA?$CJ?$AA?$AA@	`string'
+??_C@_13BBDEGPLJ@?$AA?$CK?$AA?$AA@	`string'
+??_C@_13KJIIAINM@?$AA?$CL?$AA?$AA@	`string'
+??_C@_13DEFPDAGF@?$AA?0?$AA?$AA@	`string'
+??_C@_13IMODFHAA@?$AA?9?$AA?$AA@	`string'
+??_C@_13JOFGPIOO@?$AA?4?$AA?$AA@	`string'
+??_C@_13CGOKJPIL@?$AA?1?$AA?$AA@	`string'
+??_C@_13COJANIEC@?$AA0?$AA?$AA@	`string'
+??_C@_13JGCMLPCH@?$AA1?$AA?$AA@	`string'
+??_C@_13IEJJBAMJ@?$AA2?$AA?$AA@	`string'
+??_C@_13DMCFHHKM@?$AA3?$AA?$AA@	`string'
+??_C@_13KBPCEPBF@?$AA4?$AA?$AA@	`string'
+??_C@_13BJEOCIHA@?$AA5?$AA?$AA@	`string'
+??_C@_13LPLIHJO@?$AA6?$AA?$AA@	`string'
+??_C@_13LDEHOAPL@?$AA7?$AA?$AA@	`string'
+??_C@_13OLCEPAKN@?$AA8?$AA?$AA@	`string'
+??_C@_13FDJIJHMI@?$AA9?$AA?$AA@	`string'
+??_C@_13EBCNDICG@?$AA?3?$AA?$AA@	`string'
+??_C@_13PJJBFPED@?$AA?$DL?$AA?$AA@	`string'
+??_C@_13GEEGGHPK@?$AA?$DM?$AA?$AA@	`string'
+??_C@_13NMPKAAJP@?$AA?$DN?$AA?$AA@	`string'
+??_C@_13MOEPKPHB@?$AA?$DO?$AA?$AA@	`string'
+??_C@_13HGPDMIBE@?$AA?$DP?$AA?$AA@	`string'
+??_C@_13EFKPHINO@?$AA?$EA?$AA?$AA@	`string'
+??_C@_13PNBDBPLL@?$AAA?$AA?$AA@	`string'
+??_C@_13OPKGLAFF@?$AAB?$AA?$AA@	`string'
+??_C@_13FHBKNHDA@?$AAC?$AA?$AA@	`string'
+??_C@_13MKMNOPIJ@?$AAD?$AA?$AA@	`string'
+??_C@_13HCHBIIOM@?$AAE?$AA?$AA@	`string'
+??_C@_13GAMECHAC@?$AAF?$AA?$AA@	`string'
+??_C@_13NIHIEAGH@?$AAG?$AA?$AA@	`string'
+??_C@_13IABLFADB@?$AAH?$AA?$AA@	`string'
+??_C@_13DIKHDHFE@?$AAI?$AA?$AA@	`string'
+??_C@_13CKBCJILK@?$AAJ?$AA?$AA@	`string'
+??_C@_13JCKOPPNP@?$AAK?$AA?$AA@	`string'
+??_C@_13PHJMHGG@?$AAL?$AA?$AA@	`string'
+??_C@_13LHMFKAAD@?$AAM?$AA?$AA@	`string'
+??_C@_13KFHAAPON@?$AAN?$AA?$AA@	`string'
+??_C@_13BNMMGIII@?$AAO?$AA?$AA@	`string'
+??_C@_13BFLGCPEB@?$AAP?$AA?$AA@	`string'
+??_C@_13KNAKEICE@?$AAQ?$AA?$AA@	`string'
+??_C@_13LPLPOHMK@?$AAR?$AA?$AA@	`string'
+??_C@_13HADIAKP@?$AAS?$AA?$AA@	`string'
+??_C@_13JKNELIBG@?$AAT?$AA?$AA@	`string'
+??_C@_13CCGINPHD@?$AAU?$AA?$AA@	`string'
+??_C@_13DANNHAJN@?$AAV?$AA?$AA@	`string'
+??_C@_13IIGBBHPI@?$AAW?$AA?$AA@	`string'
+??_C@_13NAACAHKO@?$AAX?$AA?$AA@	`string'
+??_C@_13GILOGAML@?$AAY?$AA?$AA@	`string'
+??_C@_13HKALMPCF@?$AAZ?$AA?$AA@	`string'
+??_C@_13MCLHKIEA@?$AA?$FL?$AA?$AA@	`string'
+??_C@_13FPGAJAPJ@?$AA?2?$AA?$AA@	`string'
+??_C@_13OHNMPHJM@?$AA?$FN?$AA?$AA@	`string'
+??_C@_13PFGJFIHC@?$AA?$FO?$AA?$AA@	`string'
+??_C@_13ENNFDPBH@?$AA_?$AA?$AA@	`string'
+??_C@_13OFJNNHOA@?$AA?$GA?$AA?$AA@	`string'
+??_C@_13FNCBLAIF@?$AAa?$AA?$AA@	`string'
+??_C@_13EPJEBPGL@?$AAb?$AA?$AA@	`string'
+??_C@_13PHCIHIAO@?$AAc?$AA?$AA@	`string'
+??_C@_13GKPPEALH@?$AAd?$AA?$AA@	`string'
+??_C@_13NCEDCHNC@?$AAe?$AA?$AA@	`string'
+??_C@_13MAPGIIDM@?$AAf?$AA?$AA@	`string'
+??_C@_13HIEKOPFJ@?$AAg?$AA?$AA@	`string'
+??_C@_13CACJPPAP@?$AAh?$AA?$AA@	`string'
+??_C@_13JIJFJIGK@?$AAi?$AA?$AA@	`string'
+??_C@_13IKCADHIE@?$AAj?$AA?$AA@	`string'
+??_C@_13DCJMFAOB@?$AAk?$AA?$AA@	`string'
+??_C@_13KPELGIFI@?$AAl?$AA?$AA@	`string'
+??_C@_13BHPHAPDN@?$AAm?$AA?$AA@	`string'
+??_C@_13FECKAND@?$AAn?$AA?$AA@	`string'
+??_C@_13LNPOMHLG@?$AAo?$AA?$AA@	`string'
+??_C@_13LFIEIAHP@?$AAp?$AA?$AA@	`string'
+??_C@_13NDIOHBK@?$AAq?$AA?$AA@	`string'
+??_C@_13BPINEIPE@?$AAr?$AA?$AA@	`string'
+??_C@_13KHDBCPJB@?$AAs?$AA?$AA@	`string'
+??_C@_13DKOGBHCI@?$AAt?$AA?$AA@	`string'
+??_C@_13ICFKHAEN@?$AAu?$AA?$AA@	`string'
+??_C@_13JAOPNPKD@?$AAv?$AA?$AA@	`string'
+??_C@_13CIFDLIMG@?$AAw?$AA?$AA@	`string'
+??_C@_13HADAKIJA@?$AAx?$AA?$AA@	`string'
+??_C@_13MIIMMPPF@?$AAy?$AA?$AA@	`string'
+??_C@_13NKDJGABL@?$AAz?$AA?$AA@	`string'
+??_C@_13GCIFAHHO@?$AA?$HL?$AA?$AA@	`string'
+??_C@_13PPFCDPMH@?$AA?$HM?$AA?$AA@	`string'
+??_C@_13EHOOFIKC@?$AA?$HN?$AA?$AA@	`string'
+??_C@_13FFFLPHEM@?$AA?$HO?$AA?$AA@	`string'
+??_C@_0CF@LABBIIMO@012345678901234567890123456789AB@	`string'
+??_C@_1EK@KFPEBLPK@?$AA0?$AA1?$AA2?$AA3?$AA4?$AA5?$AA6?$AA7?$AA8?$AA9?$AA0?$AA1?$AA2?$AA3?$AA4?$AA5?$AA6?$AA7?$AA8?$AA9?$AA0?$AA1?$AA2?$AA3?$AA4?$AA5?$AA6?$AA7?$AA8?$AA9?$AAA?$AAB@	`string'
+??_C@_13IIHIAFKH@?W?$PP?$AA?$AA@	`string'
+??_C@_02PCEFGMJL@hi?$AA@	`string'
+??_C@_05OMLEGLOC@h?$AAi?$AA?$AA?$AA@	`string'
+??_C@_0M@GFNAJIPG@h?$AA?$AA?$AAi?$AA?$AA?$AA?$AA?$AA?$AA?$AA@	`string'
+?x@@3HA	int x
+?x@@3PEAHEA	int *x
+?x@@3PEAPEAHEA	int * *x
+?x@@3PEAY02HEA	int (*x)[3]
+?x@@3PEAY124HEA	int (*x)[3][5]
+?x@@3PEAY02$$CBHEA	int const (*x)[3]
+?x@@3PEAEEA	unsigned char *x
+?x@@3PEAY1NKM@5HEA	int (*x)[3500][6]
+?x@@YAXMH@Z	void __cdecl x(float,int)
+?x@@YAXMH@Z	void __cdecl x(float,int)
+?x@@3P6AHMNH@ZEA	int (__cdecl *x)(float,double,int)
+?x@@3P6AHP6AHM@ZN@ZEA	int (__cdecl *x)(int (__cdecl *)(float),double)
+?x@@3P6AHP6AHM@Z0@ZEA	int (__cdecl *x)(int (__cdecl *)(float),int (__cdecl *)(float))
+?x@ns@@3HA	int ns::x
+?x@@3PEBHEB	int const *x
+?x@@3QEAHEB	int * const x
+?x@@3QEBHEB	int const * const x
+?x@@3AEBHEB	int const & x
+?x@@3PEAUty@@EA	struct ty *x
+?x@@3PEATty@@EA	union ty *x
+?x@@3PEAUty@@EA	struct ty *x
+?x@@3PEAW4ty@@EA	enum ty *x
+?x@@3PEAVty@@EA	class ty *x
+?x@@3PEAV?$tmpl@H@@EA	class tmpl<int> *x
+?x@@3PEAU?$tmpl@H@@EA	struct tmpl<int> *x
+?x@@3PEAT?$tmpl@H@@EA	union tmpl<int> *x
+?instance@@3Vklass@@A	class klass instance
+?instance$initializer$@@3P6AXXZEA	void (__cdecl *instance$initializer$)(void)
+??0klass@@QEAA@XZ	public: __cdecl klass::klass(void)
+??1klass@@QEAA@XZ	public: __cdecl klass::~klass(void)
+?x@@YAHPEAVklass@@AEAV1@@Z	int __cdecl x(class klass *,class klass &)
+?x@ns@@3PEAV?$klass@HH@1@EA	class ns::klass<int,int> *ns::x
+?fn@?$klass@H@ns@@QEBAIXZ	public: unsigned int __cdecl ns::klass<int>::fn(void) const
+??4klass@@QEAAAEBV0@AEBV0@@Z	public: class klass const & __cdecl klass::operator=(class klass const &)
+??7klass@@QEAA_NXZ	public: bool __cdecl klass::operator!(void)
+??8klass@@QEAA_NAEBV0@@Z	public: bool __cdecl klass::operator==(class klass const &)
+??9klass@@QEAA_NAEBV0@@Z	public: bool __cdecl klass::operator!=(class klass const &)
+??Aklass@@QEAAH_K@Z	public: int __cdecl klass::operator[](uint64_t)
+??Cklass@@QEAAHXZ	public: int __cdecl klass::operator->(void)
+??Dklass@@QEAAHXZ	public: int __cdecl klass::operator*(void)
+??Eklass@@QEAAHXZ	public: int __cdecl klass::operator++(void)
+??Eklass@@QEAAHH@Z	public: int __cdecl klass::operator++(int)
+??Fklass@@QEAAHXZ	public: int __cdecl klass::operator--(void)
+??Fklass@@QEAAHH@Z	public: int __cdecl klass::operator--(int)
+??Hklass@@QEAAHH@Z	public: int __cdecl klass::operator+(int)
+??Gklass@@QEAAHH@Z	public: int __cdecl klass::operator-(int)
+??Iklass@@QEAAHH@Z	public: int __cdecl klass::operator&(int)
+??Jklass@@QEAAHH@Z	public: int __cdecl klass::operator->*(int)
+??Kklass@@QEAAHH@Z	public: int __cdecl klass::operator/(int)
+??Mklass@@QEAAHH@Z	public: int __cdecl klass::operator<(int)
+??Nklass@@QEAAHH@Z	public: int __cdecl klass::operator<=(int)
+??Oklass@@QEAAHH@Z	public: int __cdecl klass::operator>(int)
+??Pklass@@QEAAHH@Z	public: int __cdecl klass::operator>=(int)
+??Qklass@@QEAAHH@Z	public: int __cdecl klass::operator,(int)
+??Rklass@@QEAAHH@Z	public: int __cdecl klass::operator()(int)
+??Sklass@@QEAAHXZ	public: int __cdecl klass::operator~(void)
+??Tklass@@QEAAHH@Z	public: int __cdecl klass::operator^(int)
+??Uklass@@QEAAHH@Z	public: int __cdecl klass::operator|(int)
+??Vklass@@QEAAHH@Z	public: int __cdecl klass::operator&&(int)
+??Wklass@@QEAAHH@Z	public: int __cdecl klass::operator||(int)
+??Xklass@@QEAAHH@Z	public: int __cdecl klass::operator*=(int)
+??Yklass@@QEAAHH@Z	public: int __cdecl klass::operator+=(int)
+??Zklass@@QEAAHH@Z	public: int __cdecl klass::operator-=(int)
+??_0klass@@QEAAHH@Z	public: int __cdecl klass::operator/=(int)
+??_1klass@@QEAAHH@Z	public: int __cdecl klass::operator%=(int)
+??_2klass@@QEAAHH@Z	public: int __cdecl klass::operator>>=(int)
+??_3klass@@QEAAHH@Z	public: int __cdecl klass::operator<<=(int)
+??_6klass@@QEAAHH@Z	public: int __cdecl klass::operator^=(int)
+??6@YAAEBVklass@@AEBV0@H@Z	class klass const & __cdecl operator<<(class klass const &,int)
+??5@YAAEBVklass@@AEBV0@_K@Z	class klass const & __cdecl operator>>(class klass const &,uint64_t)
+??2@YAPEAX_KAEAVklass@@@Z	void * __cdecl operator new(uint64_t,class klass &)
+??_U@YAPEAX_KAEAVklass@@@Z	void * __cdecl operator new[](uint64_t,class klass &)
+??3@YAXPEAXAEAVklass@@@Z	void __cdecl operator delete(void *,class klass &)
+??_V@YAXPEAXAEAVklass@@@Z	void __cdecl operator delete[](void *,class klass &)
+?DispatchToCallback@?$I@U?$Y@$S@y@x@@$$V@y@x@@QEAAXV?$C@$$A6AXXZ@base@@@Z	public: void __cdecl x::y::I<struct x::y::Y<> >::DispatchToCallback(class base::C<void __cdecl (void)>)
+?DispatchToCallback@?$I@U?$Y@$$Z@y@x@@$$V@y@x@@QEAAXV?$C@$$A6AXXZ@base@@@Z	public: void __cdecl x::y::I<struct x::y::Y<> >::DispatchToCallback(class base::C<void __cdecl (void)>)
+??$func@H$$ZH@@YAHAEBU?$Foo@H@@0@Z	int __cdecl func<int,int>(struct Foo<int> const &,struct Foo<int> const &)
+??$func@HH$$Z@@YAHAEBU?$Foo@H@@0@Z	int __cdecl func<int,int>(struct Foo<int> const &,struct Foo<int> const &)
+??$templ_fun_with_pack@$S@@YAXXZ	void __cdecl templ_fun_with_pack<>(void)
+??$templ_fun_with_ty_pack@$$$V@@YAXXZ	void __cdecl templ_fun_with_ty_pack<>(void)
+??$templ_fun_with_ty_pack@$$V@@YAXXZ	void __cdecl templ_fun_with_ty_pack<>(void)
+??__FFLASH_TEMP_FILENAME@sandboxing@mozilla@@YAXXZ	void __cdecl mozilla::sandboxing::FLASH_TEMP_FILENAME::`dynamic atexit destructor'(void)
+??__J?1??f@@YAAAUS@@XZ@5BB@	`struct S & __cdecl f(void)'::`2'::`local static thread guard'{17}
+??__J?@??f@@YAAAUS@@XZ@5BB@	`struct S & __cdecl f(void)'::`0'::`local static thread guard'{17}
+??__J?A@??f@@YAAAUS@@XZ@5BB@	`struct S & __cdecl f(void)'::`anonymous namespace'::`local static thread guard'{17}
+??__J?B@??f@@YAAAUS@@XZ@5BB@	`struct S & __cdecl f(void)'::`1'::`local static thread guard'{17}
+??__J?@??f@@YAAAUS@@XZ@5BB@	`struct S & __cdecl f(void)'::`0'::`local static thread guard'{17}
+??$TypedThrowBadVariantAccess@AEBV?$IdType@VGpuDiskCacheDawnWebGPU@gpu@@H$0?IAAAAAAA@$00$S@base@@@variant_internal@absl@@YAAEBV?$IdType@VGpuDiskCacheDawnWebGPU@gpu@@H$0?IAAAAAAA@$00$S@base@@XZ	class base::IdType<class gpu::GpuDiskCacheDawnWebGPU,int,-2147483648,1> const & __cdecl absl::variant_internal::TypedThrowBadVariantAccess<class base::IdType<class gpu::GpuDiskCacheDawnWebGPU,int,-2147483648,1> const &>(void)

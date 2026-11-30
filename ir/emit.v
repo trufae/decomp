@@ -3,11 +3,30 @@ module ir
 
 import strings
 
-pub struct Presentation {
-pub:
+pub struct Presentation implements IClone {
+pub mut:
 	function_name   string
 	parameter_names map[int]string
 	addresses       bool
+	has_interface   bool
+	params          []PresentedParameter
+	variadic        bool
+	result          TypeHint
+	result_reg      int = -1
+	result_regs     []int
+	result_likely   bool
+	value_types     map[int]TypeHint
+	structures      []PresentedStruct
+	stack_inputs    map[int]int
+	calls           map[int]PresentedCall
+	constants       map[int]string
+	named_constants map[string]u64
+	globals         []PresentedGlobal
+	frame_aliases   []PresentedFrameAlias
+	frame_values    map[int]int
+	enums           []PresentedEnum
+	enum_inputs     map[int]int
+	vcalls          map[int]PresentedVcall
 }
 
 // emit prints C-like pseudocode. Labels retain every CFG edge that has not been
@@ -19,8 +38,35 @@ pub fn emit(f &Function) string {
 // emit_with applies asserted names only at display boundaries. It never changes
 // operand widths, register identities, control flow, or machine semantics.
 pub fn emit_with(f &Function, presentation &Presentation) string {
-	verify(f) or { return '/* invalid IR: ${err.msg()} */\n' }
+	ast := lower_ast(f) or { return '/* invalid statement tree: ${err.msg()} */\n' }
+	return emit_ast(&ast, presentation)
+}
+
+// Prints the same checked statement tree that evaluate_ast executes.
+pub fn emit_ast(ast &AstProgram, supplied &Presentation) string {
+	check_ast(ast) or { return '/* invalid statement tree: ${err.msg()} */\n' }
+	f := &ast.function
+	mut presentation := normalized_presentation(f, supplied)
+	withdrawn := protect_likely(f, mut presentation)
 	mut out := strings.new_builder(f.insts.len * 32 + 256)
+	if withdrawn.hidden.len > 0 {
+		out.writeln('/* Withdrew ${withdrawn.calls.len} likely call lists${if withdrawn.result {
+			' and the likely result'
+		} else {
+			''
+		}} to retain computation. */')
+	}
+	emit_structures(mut out, &presentation)
+	emit_named_constants(mut out, &presentation)
+	for global in presentation.globals {
+		suffix := if global.size > 0 { '[${global.size}]' } else { '' }
+		declaration := if global.declarator.len > 0 {
+			global.declarator.clone()
+		} else {
+			'${global.typ} ${identifier(&global.name)}${suffix}'
+		}
+		out.writeln('extern ${declaration};')
+	}
 	name := if presentation.function_name.len > 0 {
 		identifier(&presentation.function_name)
 	} else {
@@ -30,43 +76,21 @@ pub fn emit_with(f &Function, presentation &Presentation) string {
 	if f.effects.len > 0 {
 		out.writeln('// Incomplete semantics: unsupported instructions are explicit unknown effects.')
 	}
-	out.writeln('// likely: argument list and return type inferred from the calling convention')
-	mut params := []string{}
-	mut arg_names := []string{}
-	for i, reg in f.params {
-		mut candidate := 'a${i + 1}'
-		if chosen := presentation.parameter_names[reg] {
-			if chosen.len > 0 { candidate = identifier(&chosen) }
-		}
-		if parameter_name_reserved(&candidate) { candidate = 'arg_${candidate}' }
-		base := candidate.clone()
-		mut suffix := 2
-		for (candidate in arg_names) {
-			candidate = '${base}_${suffix}'
-			suffix++
-		}
-		params << 'uint64_t ${candidate}'
-		arg_names << candidate
+	if !presentation.has_interface {
+		out.writeln('// likely: argument list and return type inferred from the calling convention')
 	}
-	param_text := if params.len == 0 { 'void' } else { params.join(', ') }
-	out.writeln('${c_type(f.result_bits)} ${name}(${param_text})')
+	out.writeln(signature(f, &presentation))
 	out.writeln('{')
 	call_observed := referenced_call_registers(f)
 	mut registers := []bool{len: register_count}
-	mut uses := []int{len: f.insts.len}
+	if presentation.frame_aliases.len > 0 { registers[4] = true }
 	for inst in f.insts {
 		if inst.op == .nop { continue }
-		if inst.op in [.get_reg, .set_reg] { registers[inst.reg] = true }
-		for j in 0 .. inst.op.arity() { uses[inst.operand(j)]++ }
+		if inst.op in [.get_reg, .set_reg, .entry_reg] { registers[inst.reg] = true }
 		if inst.op == .call {
-			for id in f.calls[int(inst.imm)].args { uses[id]++ }
-			if f.calls[int(inst.imm)].indirect >= 0 { uses[f.calls[int(inst.imm)].indirect]++ }
-			writes := if f.calls[int(inst.imm)].writes.len > 0 {
-				f.calls[int(inst.imm)].writes.clone()
-			} else {
-				caller_saved_registers(f.abi)
+			for reg in f.calls[int(inst.imm)].written_registers(f.abi) {
+				if call_observed[reg] { registers[reg] = true }
 			}
-			for reg in writes { if call_observed[reg] { registers[reg] = true } }
 		}
 		if inst.op == .unknown {
 			for reg in f.effects[int(inst.imm)].reads { registers[reg] = true }
@@ -74,111 +98,62 @@ pub fn emit_with(f &Function, presentation &Presentation) string {
 		}
 	}
 	for block in f.blocks {
-		if block.term.cond >= 0 { uses[block.term.cond]++ }
-		if block.term.value >= 0 { uses[block.term.value]++ }
 		if block.term.kind == .ret && block.term.value < 0 { registers[0] = true }
 	}
-	mut inline_value := []bool{len: f.insts.len}
-	mut expression_depth := []int{len: f.insts.len}
+	for reg in presentation.result_regs {
+		if reg >= 0 && reg < registers.len { registers[reg] = true }
+	}
+	inline_value := presentation_inline(f, &presentation)
+	for local, bits in f.local_bits { out.writeln('    ${c_type(bits)} local_${local};') }
 	for id, inst in f.insts {
-		mut depth := 1
-		for j in 0 .. inst.op.arity() {
-			operand := inst.operand(j)
-			if operand >= id {
-				depth = 100
-				break
-			}
-			if expression_depth[operand] + 1 > depth { depth = expression_depth[operand] + 1 }
-		}
-		inline_value[id] = inst.op == .constant || (inst.op.is_pure() && inst.op != .undef && !inst.op.may_trap() && uses[id] == 1 && depth <= 24)
-		expression_depth[id] = if inline_value[id] { depth } else { 0 }
 		if inst.op.has_value() && inst.op != .nop && !inline_value[id] {
-			out.writeln('    uint64_t v${id};')
+			typ := if hint := presentation.value_types[id] {
+				hint.declaration()
+			} else {
+				c_type(inst.bits)
+			}
+			out.writeln('    ${typ} v${id};')
 		}
 	}
 	for reg, used in registers {
 		if !used { continue }
 		state_suffix := if register_bits(reg) > 64 { register_bits(reg).str() } else { '' }
 		mut value := '__entry_register${state_suffix}("${register_name(reg)}")'
-		for i, param in f.params {
-			if param == reg {
-				value = arg_names[i].clone()
+		for param in presentation.params {
+			if !param.stack && param.reg == reg {
+				value = hint_to_bits(&param.typ, &param.name)
 				break
 			}
 		}
 		out.writeln('    ${register_type(reg)} ${register_name(reg)} = ${value};')
 	}
-	if registers.any(it) || f.live_instructions() > 0 { out.writeln('') }
-	if f.entry != 0 { out.writeln('    goto loc_${f.blocks[f.entry].address:x};') }
-	for region in structure(f) {
-		bid := region.head
-		out.writeln('loc_${f.blocks[bid].address:x}:')
-		condition_block := if region.kind == .do_while { region.first } else { bid }
-		condition_id := f.blocks[condition_block].term.cond
-		raw_condition := if condition_id >= 0 {
-			expression(f, condition_id, &inline_value, 0)
+	mut entry_snapshots := []bool{len: register_count}
+	for inst in f.insts {
+		if inst.op == .entry_reg && !entry_snapshots[inst.reg] {
+			entry_snapshots[inst.reg] = true
+			out.writeln('    const ${register_type(inst.reg)} entry_${register_name(inst.reg)} = ${register_name(inst.reg)};')
+		}
+	}
+	if presentation.frame_aliases.len > 0 && !entry_snapshots[4] {
+		out.writeln('    const uint64_t entry_rsp = rsp;')
+	}
+	for alias in presentation.frame_aliases {
+		delta := if alias.offset < 0 {
+			' - 0x${u64(0) - u64(alias.offset):x}ULL'
+		} else if alias.offset > 0 {
+			' + 0x${alias.offset:x}ULL'
 		} else {
 			''
 		}
-		condition := if region.invert { '!(${raw_condition})' } else { raw_condition.clone() }
-		match region.kind {
-			.plain {
-				emit_body(mut out, f, bid, &inline_value, '    ', presentation.addresses, &call_observed)
-				emit_term(mut out, f, bid, &inline_value, '    ', presentation.addresses)
-			}
-			.diamond, .conditional_return {
-				emit_body(mut out, f, bid, &inline_value, '    ', presentation.addresses, &call_observed)
-				emit_source_address(mut out, f.blocks[bid].term.address, presentation.addresses, '    ')
-				out.writeln('    if (${condition}) {')
-				emit_body(mut out, f, region.first, &inline_value, '        ', presentation.addresses, &call_observed)
-				if f.blocks[region.first].term.kind == .ret {
-					emit_term(mut out, f, region.first, &inline_value, '        ', presentation.addresses)
-				} else {
-					emit_source_address(mut out, f.blocks[region.first].term.address, presentation.addresses, '        ')
-				}
-				if region.kind == .diamond {
-					out.writeln('    } else {')
-					emit_body(mut out, f, region.second, &inline_value, '        ', presentation.addresses, &call_observed)
-					if f.blocks[region.second].term.kind == .ret {
-						emit_term(mut out, f, region.second, &inline_value, '        ', presentation.addresses)
-					} else {
-						emit_source_address(mut out, f.blocks[region.second].term.address, presentation.addresses, '        ')
-					}
-				}
-				out.writeln('    }')
-				if region.exit >= 0 {
-					out.writeln('    goto loc_${f.blocks[region.exit].address:x};')
-				}
-			}
-			.while_loop {
-				out.writeln('    while (1) {')
-				emit_body(mut out, f, bid, &inline_value, '        ', presentation.addresses, &call_observed)
-				emit_source_address(mut out, f.blocks[bid].term.address, presentation.addresses, '        ')
-				out.writeln('        if (!(${condition})) break;')
-				emit_body(mut out, f, region.first, &inline_value, '        ', presentation.addresses, &call_observed)
-				emit_source_address(mut out, f.blocks[region.first].term.address, presentation.addresses, '        ')
-				out.writeln('    }')
-				out.writeln('    goto loc_${f.blocks[region.exit].address:x};')
-			}
-			.self_loop, .do_while {
-				out.writeln('    do {')
-				emit_body(mut out, f, bid, &inline_value, '        ', presentation.addresses, &call_observed)
-				if region.kind == .do_while {
-					emit_source_address(mut out, f.blocks[bid].term.address, presentation.addresses, '        ')
-					emit_body(mut out, f, region.first, &inline_value, '        ', presentation.addresses, &call_observed)
-				}
-				emit_source_address(mut out, f.blocks[condition_block].term.address, presentation.addresses, '        ')
-				out.writeln('    } while (${condition});')
-				out.writeln('    goto loc_${f.blocks[region.exit].address:x};')
-			}
-			.infinite_loop {
-				out.writeln('    for (;;) {')
-				emit_body(mut out, f, bid, &inline_value, '        ', presentation.addresses, &call_observed)
-				emit_source_address(mut out, f.blocks[bid].term.address, presentation.addresses, '        ')
-				out.writeln('    }')
-			}
-		}
-		out.writeln('')
+		out.writeln('    uint8_t *const ${alias.name} = (uint8_t *)(uintptr_t)(entry_rsp${delta}); /* asserted frame name */')
+	}
+	if registers.any(it) || f.live_instructions() > 0 { out.writeln('') }
+	tree := &ast.regions
+	mut scopes := []int{}
+	emit_region_body(mut out, f, tree, tree.root, &inline_value, '    ', &presentation, &call_observed, mut scopes)
+	if tree.unreachable >= 0 {
+		out.writeln('    // Blocks unreachable from the function entry.')
+		emit_region_body(mut out, f, tree, tree.unreachable, &inline_value, '    ', &presentation, &call_observed, mut scopes)
 	}
 	out.writeln('}')
 	return out.str()
@@ -208,24 +183,43 @@ fn emit_source_address(mut out strings.Builder, address u64, enabled bool, inden
 	if enabled && address != 0 { out.writeln('${indent}// 0x${address:x}') }
 }
 
-fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, addresses bool, call_observed &[]bool) {
+fn call_target_text(f &Function, key int, site &CallSite, target int, inline_value &[]bool, presentation &Presentation) string {
+	if named := presented_callee(f, key, target, inline_value, presentation) {
+		return named.text.clone()
+	}
+	if site.indirect >= 0 || (site.target == 0 && target >= 0) {
+		return '((uint64_t (*)())(uintptr_t)(${expression(f, target, inline_value, 0, presentation)}))'
+	}
+	if site.name.len > 0 { return identifier(&site.name) }
+	return 'sub_${site.target:x}'
+}
+
+fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation, call_observed &[]bool) {
 	for id in f.blocks[bid].instructions {
 		inst := f.insts[id]
 		if inst.op == .nop || inline_value[id] { continue }
-		emit_source_address(mut out, inst.address, addresses, indent)
+		emit_source_address(mut out, inst.address, presentation.addresses, indent)
 		if inst.note >= 0 { out.writeln('${indent}// ${comment_text(&f.notes[inst.note])}') }
 		match inst.op {
+			.copy_out {
+				a := expression(f, inst.a, inline_value, 0, presentation)
+				out.writeln('${indent}local_${inst.imm} = ${truncate_expr(&a, inst.bits)};')
+			}
 			.set_reg {
-				a := expression(f, inst.a, inline_value, 0)
+				a := expression(f, inst.a, inline_value, 0, presentation)
 				out.writeln('${indent}${register_name(inst.reg)} = ${truncate_expr(&a, inst.bits)};')
 			}
 			.store {
-				a := expression(f, inst.a, inline_value, 0)
-				b := expression(f, inst.b, inline_value, 0)
-				out.writeln('${indent}__store${inst.bits}(${a}, ${b});')
+				a := expression(f, inst.a, inline_value, 0, presentation)
+				b := enum_store(f, inst.a, inst.bits, inst.b, presentation) or { expression(f, inst.b, inline_value, 0, presentation) }
+				if field := presented_field(f, inst.a, inst.bits, inline_value, presentation) {
+					out.writeln('${indent}${field.value} = ${hint_from_bits(&field.typ, &b)};')
+				} else {
+					out.writeln('${indent}__store${inst.bits}(${a}, ${b});')
+				}
 			}
 			.trap_if {
-				a := expression(f, inst.a, inline_value, 0)
+				a := expression(f, inst.a, inline_value, 0, presentation)
 				out.writeln('${indent}if (${a}) __trap("explicit machine trap");')
 			}
 			.unknown {
@@ -249,64 +243,110 @@ fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool
 			.call {
 				site := &f.calls[int(inst.imm)]
 				mut call_args := []string{}
-				for value in site.args { call_args << expression(f, value, inline_value, 0) }
-				callee := if site.indirect >= 0 {
-					'(*${expression(f, site.indirect, inline_value, 0)})'
-				} else if site.name.len > 0 {
-					identifier(&site.name)
+				if shown := presentation.calls[id] {
+					call_args = shown_call_arguments(f, id, &shown, inline_value, presentation)
 				} else {
-					'sub_${site.target:x}'
+					for value in site.args {
+						call_args << expression(f, value, inline_value, 0, presentation)
+					}
 				}
+				callee := call_target_text(f, id, site, site.indirect, inline_value, presentation)
 				mark := if site.likely { ' /* likely arguments */' } else { '' }
-				out.writeln('${indent}v${id} = ${callee}(${call_args.join(', ')});${mark}')
-				writes := if site.writes.len > 0 {
-					site.writes.clone()
+				shown := presentation.calls[id].clone()
+				result_reg := if id in presentation.calls { shown.result_reg } else { 0 }
+				call_text := '${callee}(${call_args.join(', ')})'
+				if shown.result.kind == .void_ {
+					out.writeln('${indent}${call_text};${mark}')
 				} else {
-					caller_saved_registers(f.abi)
+					out.writeln('${indent}uint64_t call_result_${id} = ${hint_to_bits(&shown.result, &call_text)};${mark}')
 				}
+				if result_reg == 0 && shown.result.kind != .void_ {
+					out.writeln('${indent}v${id} = call_result_${id};')
+				} else {
+					out.writeln('${indent}v${id} = __call_result("rax");')
+				}
+				writes := site.written_registers(f.abi)
 				for reg in writes {
 					if !call_observed[reg] { continue }
-					if reg == 0 {
-						out.writeln('${indent}rax = v${id};')
+					if reg == result_reg && shown.result.kind != .void_ {
+						out.writeln('${indent}${register_name(reg)} = call_result_${id};')
 					} else {
-						state_suffix := if register_bits(reg) > 64 {
+						suffix := if register_bits(reg) > 64 {
 							register_bits(reg).str()
 						} else {
 							''
 						}
-						out.writeln('${indent}${register_name(reg)} = __clobbered_register${state_suffix}("${register_name(reg)}");')
+						helper := if reg in site.clobbers {
+							'__clobbered_register'
+						} else {
+							'__call_result'
+						}
+						out.writeln('${indent}${register_name(reg)} = ${helper}${suffix}("${register_name(reg)}");')
 					}
 				}
 			}
 			else {
-				out.writeln('${indent}v${id} = ${instruction_expr(f, id, inline_value, 0)};')
+				value := instruction_expr(f, id, inline_value, 0, presentation)
+				out.writeln('${indent}${assign_variable(id, &value, presentation)};')
 			}
 		}
 	}
 }
 
-fn emit_term(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, addresses bool) {
+fn emit_term(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation) {
 	term := f.blocks[bid].term
-	emit_source_address(mut out, term.address, addresses, indent)
+	emit_source_address(mut out, term.address, presentation.addresses, indent)
 	if term.note >= 0 { out.writeln('${indent}// ${comment_text(&f.notes[term.note])}') }
 	match term.kind {
 		.jump { out.writeln('${indent}goto loc_${f.blocks[term.target].address:x};') }
 		.branch {
-			condition := expression(f, term.cond, inline_value, 0)
+			condition := expression(f, term.cond, inline_value, 0, presentation)
 			out.writeln('${indent}if (${condition}) goto loc_${f.blocks[term.target].address:x};')
 			out.writeln('${indent}goto loc_${f.blocks[term.other].address:x};')
 		}
 		.ret {
-			value := if term.value >= 0 {
-				expression(f, term.value, inline_value, 0)
+			if presentation.result_regs.len > 1 {
+				mut values := []string{}
+				for reg in presentation.result_regs {
+					value := if reg >= 0 && reg < f.blocks[bid].register_out.len {
+						f.blocks[bid].register_out[reg]
+					} else {
+						-1
+					}
+					values << if value >= 0 {
+						expression(f, value, inline_value, 0, presentation)
+					} else {
+						register_name(reg)
+					}
+				}
+				out.writeln('${indent}return fd_make_result(${values[0]}, ${values[1]});')
+				return
+			}
+			if presentation.has_interface && presentation.result.kind == .void_ {
+				out.writeln('${indent}return;')
+				return
+			}
+			result_id := if presentation.result_reg >= 0 && presentation.result_reg < f.blocks[bid].register_out.len {
+				f.blocks[bid].register_out[presentation.result_reg]
+			} else {
+				-1
+			}
+			value := if result_id >= 0 {
+				expression(f, result_id, inline_value, 0, presentation)
+			} else if term.value >= 0 {
+				expression(f, term.value, inline_value, 0, presentation)
 			} else {
 				'rax'
 			}
-			out.writeln('${indent}return ${value};')
+			out.writeln('${indent}return ${hint_from_bits(&presentation.result, &value)};')
 		}
 		.tail_call {
+			if term.site >= 0 && term.site < f.calls.len {
+				emit_known_tail(mut out, f, bid, inline_value, indent, presentation)
+				return
+			}
 			callee := if term.value >= 0 {
-				'(*${expression(f, term.value, inline_value, 0)})'
+				'(*${expression(f, term.value, inline_value, 0, presentation)})'
 			} else {
 				'sub_${term.target_address:x}'
 			}
@@ -314,7 +354,7 @@ fn emit_term(mut out strings.Builder, f &Function, bid int, inline_value &[]bool
 		}
 		.indirect_jump {
 			value := if term.value >= 0 {
-				expression(f, term.value, inline_value, 0)
+				expression(f, term.value, inline_value, 0, presentation)
 			} else {
 				'__unknown_target()'
 			}
@@ -327,27 +367,100 @@ fn emit_term(mut out strings.Builder, f &Function, bid int, inline_value &[]bool
 	}
 }
 
-fn expression(f &Function, id int, inline_value &[]bool, depth int) string {
-	if id < 0 || id >= f.insts.len { return '__invalid_value()' }
-	if inline_value[id] && depth < 128 { return instruction_expr(f, id, inline_value, depth + 1) }
-	return 'v${id}'
+// Keep the owning call strings in one scope. In particular, a site's resolved
+// callee and the unresolved fallback must not share cleanup at an early return.
+fn emit_known_tail(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation) {
+	term := f.blocks[bid].term
+	site := &f.calls[term.site]
+	mut args := []string{}
+	if displayed := presentation.calls[-1 - bid] {
+		args = shown_call_arguments(f, -1 - bid, &displayed, inline_value, presentation)
+	} else {
+		for value in site.args { args << expression(f, value, inline_value, 0, presentation) }
+	}
+	callee := call_target_text(f, -1 - bid, site, term.value, inline_value, presentation)
+	call := '${callee}(${args.join(', ')})'
+	shown := presentation.calls[-1 - bid].clone()
+	if presentation.result_regs.len > 1 {
+		if shown.result.kind == .void_ {
+			out.writeln('${indent}${call};')
+		} else {
+			out.writeln('${indent}uint64_t tail_result_${bid} = ${hint_to_bits(&shown.result, &call)};')
+		}
+		mut values := []string{}
+		for reg in presentation.result_regs {
+			values << if shown.result.kind != .void_ && reg == shown.result_reg {
+				'tail_result_${bid}'
+			} else {
+				'__call_result("${register_name(reg)}")'
+			}
+		}
+		out.writeln('${indent}return fd_make_result(${values[0]}, ${values[1]}); // tail call')
+	} else if presentation.has_interface && presentation.result.kind == .void_ {
+		out.writeln('${indent}${call}; return; // tail call')
+	} else {
+		raw := hint_to_bits(&shown.result, &call)
+		out.writeln('${indent}return ${hint_from_bits(&presentation.result, &raw)}; // tail call')
+	}
 }
 
-fn instruction_expr(f &Function, id int, inline_value &[]bool, depth int) string {
+fn expression(f &Function, id int, inline_value &[]bool, depth int, presentation &Presentation) string {
+	if id < 0 || id >= f.insts.len { return '__invalid_value()' }
+	if inline_value[id] && depth < 128 {
+		return instruction_expr(f, id, inline_value, depth + 1, presentation)
+	}
+	return variable_raw(id, presentation)
+}
+
+fn instruction_expr(f &Function, id int, inline_value &[]bool, depth int, presentation &Presentation) string {
 	inst := f.insts[id]
-	a := if inst.a >= 0 { expression(f, inst.a, inline_value, depth + 1) } else { '' }
-	b := if inst.b >= 0 { expression(f, inst.b, inline_value, depth + 1) } else { '' }
-	c := if inst.c >= 0 { expression(f, inst.c, inline_value, depth + 1) } else { '' }
+	if alias := presentation.frame_values[id] {
+		if alias >= 0 && alias < presentation.frame_aliases.len {
+			return '(uint64_t)(uintptr_t)${presentation.frame_aliases[alias].name}'
+		}
+	}
+	if parameter := presentation.stack_inputs[id] {
+		if parameter >= 0 && parameter < presentation.params.len {
+			param := &presentation.params[parameter]
+			return hint_to_bits(&param.typ, &param.name)
+		}
+	}
+	mut a := if inst.a >= 0 {
+		expression(f, inst.a, inline_value, depth + 1, presentation)
+	} else {
+		''
+	}
+	mut b := if inst.b >= 0 {
+		expression(f, inst.b, inline_value, depth + 1, presentation)
+	} else {
+		''
+	}
+	if inst.op in [.eq, .ne] {
+		if f.insts[inst.b].op == .constant {
+			if named := enum_constant(f, inst.a, f.insts[inst.b].imm & width_mask(f.insts[inst.b].bits), presentation) {
+				b = named.clone()
+			}
+		}
+		if f.insts[inst.a].op == .constant {
+			if named := enum_constant(f, inst.b, f.insts[inst.a].imm & width_mask(f.insts[inst.a].bits), presentation) {
+				a = named.clone()
+			}
+		}
+	}
+	c := if inst.c >= 0 { expression(f, inst.c, inline_value, depth + 1, presentation) } else { '' }
 	a_bits := if inst.a >= 0 { f.insts[inst.a].bits } else { inst.bits }
 	b_bits := if inst.b >= 0 { f.insts[inst.b].bits } else { inst.bits }
 	mut text := ''
 	match inst.op {
 		.constant {
+			if named := presentation.constants[id] { return named.clone() }
 			value := inst.imm & width_mask(inst.bits)
 			return if value <= 9 { '${value}ULL' } else { '0x${value:x}ULL' }
 		}
 		.undef { return '__undef(0x${inst.address:x}ULL)' }
 		.get_reg { text = register_name(inst.reg) }
+		.entry_reg { text = 'entry_${register_name(inst.reg)}' }
+		.copy_in { text = 'local_${inst.imm}' }
 		.copy, .zext, .trunc { text = a.clone() }
 		.sext { text = '(uint64_t)__sign_extend(${a}, ${a_bits})' }
 		.add { text = '(${a} + ${b})' }
@@ -369,7 +482,17 @@ fn instruction_expr(f &Function, id int, inline_value &[]bool, depth int) string
 		.sgt { text = '(__sign_extend(${a}, ${a_bits}) > __sign_extend(${b}, ${a_bits}))' }
 		.sge { text = '(__sign_extend(${a}, ${a_bits}) >= __sign_extend(${b}, ${a_bits}))' }
 		.select { text = '(${a} ? ${b} : ${c})' }
-		.load { return '__load${inst.bits}(${a})' }
+		.load {
+			if inst.bits == 64 {
+				if pointer := presented_vtable_read(f, inst.a, inline_value, presentation) {
+					return pointer.clone()
+				}
+			}
+			if field := presented_field(f, inst.a, inst.bits, inline_value, presentation) {
+				return hint_to_bits(&field.typ, &field.value)
+			}
+			return '__load${inst.bits}(${a})'
+		}
 		.extract { text = '(${a} >> ${inst.imm})' }
 		.insert { text = '__insert(${a}, ${b}, ${inst.imm}, ${b_bits})' }
 		.concat { text = '((${a} << ${b_bits}) | ${b})' }
@@ -380,11 +503,23 @@ fn instruction_expr(f &Function, id int, inline_value &[]bool, depth int) string
 			text = '__${inst.op}(${a}, ${b}, ${c}, ${a_bits})'
 		}
 		.fsqrt { text = '__fsqrt(${a}, ${inst.bits})' }
+		.ffma { text = '__ffma(${a}, ${b}, ${c}, ${inst.bits})' }
+		.fround { text = '__fround(${a}, ${inst.bits}, ${inst.imm})' }
 		.sitofp, .fconvert, .fptosi_trunc, .fptosi_round {
 			text = '__${inst.op}(${a}, ${a_bits}, ${inst.bits})'
 		}
 		.feq, .flt, .fle, .funordered { text = '__${inst.op}(${a}, ${b}, ${a_bits})' }
 		.parity { text = '__parity8(${a})' }
+		.intrinsic {
+			site := &f.intrinsics[int(inst.imm)]
+			mut args := []string{}
+			for value in site.args {
+				args << expression(f, value, inline_value, depth + 1, presentation)
+			}
+			extra := if args.len > 0 { ', ' + args.join(', ') } else { '' }
+			return '__intrinsic("${escape_string(&site.name)}", ${int(site.pure)}, ${site.result_bits.len}, ${site.args.len}${extra})'
+		}
+		.intrinsic_result { text = '__intrinsic_result(${a}, ${inst.imm}, ${inst.bits})' }
 		.bswap, .ctz, .clz, .popcount { text = '__${inst.op}(${a}, ${a_bits})' }
 		else { text = '__${inst.op}(${a}, ${b}, ${inst.bits})' }
 	}
@@ -417,6 +552,7 @@ pub fn identifier(text &string) string {
 }
 
 fn parameter_name_reserved(name &string) bool {
+	if name.starts_with('entry_') || name.starts_with('local_') { return true }
 	if *name in ['auto', 'break', 'case', 'char', 'const', 'continue', 'default', 'do', 'double',
 		'else', 'enum', 'extern', 'float', 'for', 'goto', 'if', 'inline', 'int', 'long', 'register',
 		'restrict', 'return', 'short', 'signed', 'sizeof', 'static', 'struct', 'switch', 'typedef',
@@ -475,5 +611,5 @@ pub fn format_ir(f &Function) string {
 // prelude documents the external operations in the pseudocode. They model the
 // target's memory and machine state; output is intentionally not a runnable C ABI.
 pub fn prelude() string {
-	return $embed_file('prelude.h').to_string()
+	return $embed_file('prelude.h').to_string() + '\n' + virtual_call_prelude()
 }

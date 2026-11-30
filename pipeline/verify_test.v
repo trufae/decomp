@@ -17,11 +17,12 @@ fn test_conservative_poison_is_skipped_but_known_mismatches_fail() {
 	check := check_equivalence(&f, &after, 3)!
 	assert check.matched == 0
 	assert check.skipped == 3
+	assert check.trace_matched == 3 && check.ast_trace_matched == 3
 	assert check.skip_reasons == ['undefined machine value']
 	after.insts[result].imm = 9
 	if _ := check_equivalence(&f, &after, 1) {
 		assert false
 	} else {
-		assert err.msg().contains('return value or memory trace changed')
+		assert err.msg().contains('different return values')
 	}
 }

@@ -52,6 +52,8 @@ pub fn eval_scalar(op Op, bits int, a u64, b u64, c u64, a_bits int, b_bits int,
 			}
 		}
 		.fadd, .fsub, .fmul, .fdiv, .fsqrt { value = eval_float(op, bits, a, b)! }
+		.ffma { value = eval_float_fma(bits, a, b, c)! }
+		.fround { value = eval_float_round(bits, a, int(imm))! }
 		.feq, .flt, .fle, .funordered { value = eval_float(op, a_bits, a, b)! }
 		.sitofp, .fconvert, .fptosi_trunc, .fptosi_round {
 			value = eval_float_convert(op, bits, a, a_bits)!
@@ -213,8 +215,36 @@ pub:
 
 // evaluate executes register-form or simplified IR. Unknown effects, undefined
 // inputs and external calls return errors; the interpreter never guesses them.
+pub struct EvalOptions {
+pub:
+	seed           u64 = 1
+	unknown_memory bool
+	sample_undef   bool
+	model_effects  bool
+	scribble       bool
+	scribble_skip  [register_count]bool
+	// Restore explicitly seeded immutable bytes after each modelled effect.
+	restore_initial_memory bool
+}
+
 pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int) !EvalResult {
+	return evaluate_with(f, registers, memory, max_steps, EvalOptions{})
+}
+
+pub fn evaluate_with(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int, options EvalOptions) !EvalResult {
+	immutable := ConstMemory(EmptyConstMemory{})
+	return evaluate_with_memory(f, registers, memory, max_steps, options, &immutable)
+}
+
+// evaluate_with_memory consults immutable loader-final bytes only when the
+// explicit mutable memory map has no byte at the address.
+pub fn evaluate_with_memory(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int, options EvalOptions, immutable &ConstMemory) !EvalResult {
 	verify(f)!
+	mut trace := EvalTrace{}
+	return evaluate_recorded(f, registers, memory, max_steps, options, immutable, mut trace)
+}
+
+fn evaluate_recorded(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int, options EvalOptions, immutable &ConstMemory, mut trace EvalTrace) !EvalResult {
 	mut regs := (*registers).clone()
 	if regs.len < register_count { regs << []u64{len: register_count - regs.len} }
 	mut mem := (*memory).clone()
@@ -223,15 +253,48 @@ pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int
 	mut poison := []bool{len: f.insts.len}
 	mut reg_poison := []bool{len: regs.len}
 	mut stores := []StoreEvent{}
+	mut local_values := []u64{len: f.local_bits.len}
+	mut local_defined := []bool{len: f.local_bits.len}
+	mut local_poison := []bool{len: f.local_bits.len}
+	mut intrinsic_results := [][]u64{len: f.insts.len}
 	mut block := f.entry
+	mut predecessor := -1
 	mut steps := 0
 	for {
 		if steps >= max_steps { return error('interpreter step limit exceeded') }
+		// Phi assignments are simultaneous. A loop may exchange two values;
+		// writing one before reading the other would destroy the old iteration.
+		mut phi_ids := []int{}
+		mut phi_values := []u64{}
+		mut phi_poison := []bool{}
 		for id in f.blocks[block].instructions {
-			steps++
-			if steps > max_steps { return error('interpreter step limit exceeded') }
 			inst := f.insts[id]
-			if inst.op == .nop { continue }
+			if inst.op != .phi { continue }
+			mut incoming := -1
+			for input in f.phis[int(inst.imm)].inputs {
+				if input.pred == predecessor {
+					incoming = input.value
+					break
+				}
+			}
+			if incoming < 0 || !defined[incoming] {
+				return error('phi v${id} has no defined incoming value from block ${predecessor}')
+			}
+			phi_ids << id
+			phi_values << values[incoming]
+			phi_poison << poison[incoming]
+		}
+		for i, id in phi_ids {
+			values[id] = phi_values[i]
+			poison[id] = phi_poison[i]
+			defined[id] = true
+		}
+		for id in f.blocks[block].instructions {
+			inst := f.insts[id]
+			if inst.op in [.nop, .phi] { continue }
+			steps++
+			trace.steps = steps
+			if steps > max_steps { return error('interpreter step limit exceeded') }
 			for j in 0 .. inst.op.arity() {
 				operand := inst.operand(j)
 				if !defined[operand] { return error('value ${operand} is undefined on this path') }
@@ -245,6 +308,27 @@ pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int
 			poison[id] = false
 			match inst.op {
 				.constant { values[id] = inst.imm & width_mask(inst.bits) }
+				.entry_reg {
+					values[id] = (if inst.reg < registers.len {
+						(*registers)[inst.reg]
+					} else {
+						u64(0)
+					}) & width_mask(inst.bits)
+				}
+				.copy_in {
+					local := int(inst.imm)
+					if !local_defined[local] {
+						return error('unthreaded local ${local} is undefined')
+					}
+					values[id] = local_values[local]
+					poison[id] = local_poison[local]
+				}
+				.copy_out {
+					local := int(inst.imm)
+					local_values[local] = a
+					local_poison[local] = pa
+					local_defined[local] = true
+				}
 				.get_reg {
 					values[id] = regs[inst.reg] & width_mask(inst.bits)
 					poison[id] = reg_poison[inst.reg]
@@ -256,8 +340,26 @@ pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int
 				.load {
 					if pa { return error('undefined value used as a load address') }
 					mut value := u64(0)
+					// A relocation-resolved pointer may only be available as one
+					// exact-width read. Explicit stores still override individual bytes.
+					mut fixed_value := u64(0)
+					mut fixed_whole := false
+					if fixed := immutable.read_constant(a, inst.bits) {
+						fixed_value = fixed
+						fixed_whole = true
+					}
 					for j in 0 .. (inst.bits + 7) / 8 {
-						byte := mem[a + u64(j)] or { return error('unmapped read at 0x${(a + u64(j)):x}') }
+						byte := mem[a + u64(j)] or {
+							if fixed_whole {
+								u8(fixed_value >> (8 * j))
+							} else if fixed := immutable.read_constant(a + u64(j), 8) {
+								u8(fixed)
+							} else if options.unknown_memory {
+								u8(oracle_mix(options.seed ^ (a + u64(j))))
+							} else {
+								return error('unmapped read at 0x${(a + u64(j)):x}')
+							}
+						}
 						value |= u64(byte) << (8 * j)
 					}
 					values[id] = value & width_mask(inst.bits)
@@ -266,14 +368,61 @@ pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int
 					if pa || pb { return error('undefined value used by a store') }
 					for j in 0 .. (inst.bits + 7) / 8 { mem[a + u64(j)] = u8(b >> (8 * j)) }
 					stores << StoreEvent{a, b & width_mask(inst.bits), inst.bits}
+					if trace.enabled {
+						trace.events << EvalEvent{ kind: .store, address: inst.address, target: a, value: b & width_mask(inst.bits), bits: inst.bits }
+					}
 				}
 				.trap_if {
 					if pa { return error('undefined trap condition') }
 					if a != 0 { return error('explicit trap at 0x${inst.address:x}') }
 				}
-				.undef { poison[id] = true }
-				.unknown { return error('unknown effect: ${f.effects[int(inst.imm)].name}') }
-				.call { return error('external calls need a call model') }
+				.undef {
+					if options.sample_undef {
+						key := if inst.undef_kind == .clobber {
+							u64(inst.reg + 1) ^ u64(0x40e37ad85d137ad9)
+						} else {
+							inst.address ^ u64(inst.undef_kind)
+						}
+						values[id] = oracle_mix(options.seed ^ key) & width_mask(inst.bits)
+					} else {
+						poison[id] = true
+					}
+				}
+				.unknown {
+					if !options.model_effects {
+						return error('unknown effect: ${f.effects[int(inst.imm)].name}')
+					}
+					site := &f.effects[int(inst.imm)]
+					event := unknown_event(f, site, &regs, &values, &defined, &poison, &reg_poison, inst.address)!
+					clobbers := []int{}
+					oracle_effect(&event, &site.writes, &clobbers, site.writes_memory, options, immutable, memory, mut trace, mut regs, mut reg_poison, mut mem)
+				}
+				.call {
+					if !options.model_effects { return error('external calls need a call model') }
+					site := &f.calls[int(inst.imm)]
+					event := call_event(f, site, &values, &defined, &poison, inst.address)!
+					writes := site.written_registers(f.abi)
+					oracle_effect(&event, &writes, &site.clobbers, site.writes_memory, options, immutable, memory, mut trace, mut regs, mut reg_poison, mut mem)
+					values[id] = regs[0] & width_mask(inst.bits)
+					if site.no_return { return error('call does not return') }
+				}
+				.intrinsic {
+					site := &f.intrinsics[int(inst.imm)]
+					mut args := []u64{cap: site.args.len}
+					for arg in site.args {
+						if !defined[arg] || poison[arg] {
+							return error('intrinsic operand is undefined')
+						}
+						args << values[arg]
+					}
+					intrinsic_results[id] = intrinsic_values(site, &args, inst.address, options, mut trace)!
+				}
+				.intrinsic_result {
+					if int(inst.imm) >= intrinsic_results[inst.a].len {
+						return error('intrinsic result is undefined')
+					}
+					values[id] = intrinsic_results[inst.a][int(inst.imm)] & width_mask(inst.bits)
+				}
 				else {
 					a_bits := if inst.a >= 0 { f.insts[inst.a].bits } else { inst.bits }
 					b_bits := if inst.b >= 0 { f.insts[inst.b].bits } else { inst.bits }
@@ -294,10 +443,14 @@ pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int
 		}
 		term := f.blocks[block].term
 		match term.kind {
-			.jump { block = term.target }
+			.jump {
+				predecessor = block
+				block = term.target
+			}
 			.branch {
 				if !defined[term.cond] { return error('branch condition is undefined') }
 				if poison[term.cond] { return error('branch consumes an undefined value') }
+				predecessor = block
 				block = if values[term.cond] & 1 != 0 { term.target } else { term.other }
 			}
 			.ret {
@@ -308,11 +461,39 @@ pub fn evaluate(f &Function, registers &[]u64, memory &map[u64]u8, max_steps int
 					return error('return consumes an undefined value')
 				}
 				value := if term.value >= 0 { values[term.value] } else { regs[0] }
+				if trace.enabled {
+					trace.events << end_event(f, block, .return_event, 0, value, &regs, &values, &defined, &poison, &reg_poison)!
+				}
 				return EvalResult{value, regs, reg_poison, mem, steps, stores}
+			}
+			.tail_call, .indirect_jump {
+				if !options.model_effects { return error('cannot execute ${term.kind} terminator') }
+				if term.value >= 0 && (!defined[term.value] || poison[term.value]) {
+					return error('exit target is undefined')
+				}
+				target := if term.value >= 0 { values[term.value] } else { term.target_address }
+				kind := if term.kind == .tail_call {
+					EvalEventKind.tail_call
+				} else {
+					EvalEventKind.indirect_jump
+				}
+				if trace.enabled {
+					trace.events << end_event(f, block, kind, target, 0, &regs, &values, &defined, &poison, &reg_poison)!
+				}
+				return EvalResult{0, regs, reg_poison, mem, steps, stores}
 			}
 			else { return error('cannot execute ${term.kind} terminator') }
 		}
 		steps++
+		trace.steps = steps
 	}
 	return error('no return reached')
+}
+
+// Stable hash oracle used by equivalence checking and synthetic memory.
+fn oracle_mix(value u64) u64 {
+	mut z := value
+	z = (z ^ (z >> 30)) * u64(0xbf58476d1ce4e5b9)
+	z = (z ^ (z >> 27)) * u64(0x94d049bb133111eb)
+	return z ^ (z >> 31)
 }

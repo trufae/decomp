@@ -9,8 +9,8 @@ needed.
 
 The upstream reference is commit
 [`b64727aded1f6bcd60d866de425a349978522f7b`](https://github.com/DimitriFourny/fast-decomp/tree/b64727aded1f6bcd60d866de425a349978522f7b).
-This port has its own IR and conservative output pipeline. Its current coverage
-and the upstream features still to be ported are listed in
+The port implements SSA, whole-program analysis and a checked statement AST.
+The mapping to all 18 upstream crates and remaining differences are listed in
 [PORTING.md](docs/PORTING.md). Upstream performance numbers and corpus results do
 not describe this implementation.
 
@@ -63,9 +63,10 @@ not file offsets and are not adjusted for a running process's ASLR slide. Names
 can be original symbols, demangled names, generated C identifiers, or project
 names. Ambiguous names require an address.
 
-An export directory contains `functions/*.c`, `index.tsv`, `strings.tsv`, and
-`fd_prelude.h`. `--single-file --out build/all.c` writes one combined file and
-the helper prelude beside it. Output is deterministic across worker counts.
+An export directory contains `functions/*.c`, `fd_prelude.h`, `types.h`, and
+`index.tsv`, `strings.tsv`, `globals.tsv`, `xrefs.tsv`, `vcalls.tsv`, `classes.tsv`,
+and `methods.tsv`. `--single-file --out build/all.c` writes one combined file and
+both headers beside it. Output is deterministic across worker counts.
 Export workers borrow one immutable session and own their function-local IR and
 text; the writer emits results in address order in bounded batches.
 
@@ -73,16 +74,18 @@ text; the writer emits results in address order in bounded batches.
 
 | Area | Current implementation |
 | --- | --- |
-| Images | Checked ELF64, PE64, and Mach-O/fat loading; sections/mappings, symbols, imports/exports, relocations, and function hints |
-| Discovery | Entry points, symbols, unwind/function tables, direct calls, import stubs, conservative pointer/prologue seeds, and recursive CFG recovery |
-| Switches | Absolute pointer and common signed relative jump-table patterns, with comparisons against the actual runtime target and an explicit unresolved fallback |
-| Instructions | Integer arithmetic and flags, stack operations, bit manipulation, double-width division, and supported SSE/AVX moves, arithmetic, comparisons, shuffles, and conversions |
-| IR | Owned arenas, scalar bitvectors/vector lanes, CFG and dominance verification, bounded interpretation, local propagation/folding, dead-value removal, and conservative stack forwarding |
-| Output | Simple structured branches and loops, labels/gotos for remaining control flow, explicit loads/stores, calls, traps, and unknown effects |
-| Names and classes | Itanium/MSVC/Rust name handling, Itanium/MSVC RTTI and class hierarchies, vtables, and conservative pointer-run evidence |
-| Library interfaces | Preserved upstream declaration catalogues, library-aware lookup, imported prototypes, and conservative fixed-arity scalar argument selection |
-| Projects | Binary identity checks, append-only function/global/line annotations, C declarations and layout, signature validation, retraction, and provenance-preserving compaction |
-| Automation | Command-line JSON, a resident JSON-lines service with project edits/reload, and MCP read tools over stdio |
+| Images | Checked ELF64/PE64/Mach-O/fat, immutable/RELRO reads, relocations, actual PLT targets, symbols/imports/exports, unwind, LSDA/SEH/EH3/EH4 and funclets |
+| Debug data | Native DWARF 2–5 and PDB/MSF/CodeView readers, validated identities, ranges, names, types and signatures |
+| Discovery | Staged recovery, boundaries and stack depth, direct/tail/import calls, thunks, guarded jump-table proofs and bounded fallbacks |
+| Instructions | Integer/flag operations, scalar extensions, REP strings, SSE/AVX lanes, conversions/shuffles and explicit intrinsic effects |
+| SSA and optimization | Global SSA, phi simplification, unthreading, known bits, width narrowing, arithmetic/magic-division rewrites, immutable folding, CSE/DCE and checked control recovery |
+| Analysis | Frame lattice, escape/liveness, slot promotion, canaries, balance, stack/register parameters, variadics and returns; SCC summaries, caller demand, type unification and class flow |
+| Output | Region forest, loops/switches/short circuits, phi destruction, local coalescing, independent statement AST, typed fields/locals/globals, enums/constants, virtual calls and explicit fallback |
+| Names and classes | Native Itanium/MSVC/Rust legacy/v0 grammars, overload identifiers, runtime-string naming, RTTI, inheritance, vtables and constructor/destructor evidence |
+| Library data | Platform prototypes, record layouts, constants/flag sets, contextual argument formatting, allocator/noreturn/FP evidence and runtime helper contracts |
+| Library recognition | Native `.libsig` format, code/data/call-context matching, archive/PDB-backed build/merge/truth tools and bundled MSVC databases |
+| Projects | Binary/fingerprint binding, function/global/line/parameter/frame/field assertions, C declarations and ABI layouts, validation, retraction and provenance-preserving compaction |
+| Automation | Structured decompilation JSON, resident prepared facts with project edits/change generations, and MCP read tools over stdio |
 
 The precise instruction families and operand limitations are in
 [SUPPORTED_INSTRUCTIONS.md](SUPPORTED_INSTRUCTIONS.md). The image reader can
@@ -113,8 +116,11 @@ calling convention. The default GC is part of the supported runtime setup.
 
 A project defaults to `BINARY.fdproj`. `--project DIR` selects another project;
 `--no-project` ignores it. A project is bound to the executable's complete
-SHA-256 and size. `--force` explicitly permits applying assertions to a different
-binary and leaves that binding marked unverified.
+SHA-256, size and upstream quick hash. Older native metadata without a quick hash
+still checks SHA-256. `--force` permits applying assertions to another binary
+and marks the binding unverified. Function assertions also carry code size and
+a relocation-insensitive fingerprint. Invalid subjects are withheld; fingerprint
+mismatches warn while retaining address-bound assertions.
 
 ```sh
 ./bin/decomp project init build/demo
@@ -143,19 +149,46 @@ signed 64-bit arithmetic and reject overflow.
 
 An asserted signature supplies parameter display names when its ABI placement
 is understood; it never truncates a machine value to a narrower asserted type.
-Line comments and global assertions are included with their addresses in the
-function header. Field rewriting, local-variable annotations, and complete
-typed expression recovery are not yet ported. Unsupported annotation keys are
-rejected. Invalid declarations/signatures are checked before a write.
+Parameter, frame-local and field assertions guide display names and typed
+expressions. Line comments and global assertions retain their addresses.
+Machine-derived read/write contracts remain separate from project assertions.
+Unsupported annotation keys are rejected; invalid subjects, declarations and
+signatures are checked before a write. For example:
+
+```sh
+./bin/decomp annotate build/demo param 0xADDRESS a1 --name list
+./bin/decomp annotate build/demo frame 0xADDRESS local_20 --name temporary
+./bin/decomp annotate build/demo field node 0 --name key --type int32_t
+```
 
 `--delete` retracts the supplied properties. With no supplied property it
 retracts all properties of that subject. Records retain per-property `by` and
 `note` provenance through compaction. Projects use a versioned native format;
 an upstream Rust project's metadata file is not assumed compatible.
 
+## Library recognition and debug input
+
+Bundled signatures load by default. `--libsig FILE` adds a database,
+`--libsig-only` selects only supplied databases, and `--no-libsig` disables
+recognition. `--pdb FILE` selects a PDB, `--no-debug` disables debug input, and
+`--no-strnames` disables runtime-string naming.
+
+```sh
+./bin/decomp libsig info libid/data/msvc/msvc-vc-14.38.libsig
+./bin/decomp libsig match build/demo --list
+./bin/decomp libsig build build/demo --all-symbols --library demo -o build/demo.libsig
+./bin/decomp libsig merge -o build/combined.libsig build/demo.libsig
+./bin/decomp libsig --help
+```
+
+Construction also supports archive membership and PDB module provenance.
+`libsig match --truth FILE.pdb` compares recognition against PDB truth.
+Recognized types require agreement with actual parameter shapes; they do not
+replace machine contracts.
+
 ## Resident service
 
-`serve` loads the image once, accepts one JSON request per line on stdin, and
+`serve` retains the image and prepared facts, accepts one JSON request per line on stdin, and
 writes one JSON response per line on stdout:
 
 ```sh
@@ -167,9 +200,11 @@ printf '%s\n' \
 ```
 
 Read operations include `info`, `functions`, `disasm`, `ir`, `decompile`,
-`imports`, `strings`, `xrefs`, `callers`, `callees`, `classes`, `class`, and `vtables`.
+`imports`, `strings`, `globals`, `vcalls`, `xrefs`, `callers`, `callees`, `classes`, `class`, and `vtables`.
 `functions` supports `cursor`/`limit`; text operations support
-`offset`/`max_bytes`. `callers` and `callees` are direct, directional queries.
+`offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes
+signatures/parameters, callers/callees, strings/globals/classes, assertions,
+diagnostics and verification. `callers` and `callees` are directional queries.
 
 Project operations are `project_init`, `project_check`, `project_status`,
 `annotate`, `reload`, and `changes_since`. For example:
@@ -179,12 +214,12 @@ Project operations are `project_init`, `project_check`, `project_status`,
 ```
 
 `annotate` accepts exactly one `record`, `records`, or `types`; `dry_run` validates
-without writing. A successful write reloads the session and increments its
-change token. `changes_since` conservatively returns all functions that may
-have changed after a reload, rather than claiming exact incremental dependency
-tracking. A failed validation leaves the token and files unchanged. This is a
-supported subset of the upstream service, not a byte-compatible implementation
-of every upstream operation.
+without writing. Updates build validated replacement state, refresh retained
+facts, compare emitted-text hashes and advance the generation token.
+`changes_since` reports functions whose output changed since a token; unchanged
+reloads advance the token without false changes. Failed validation leaves
+files and token unchanged. Refresh currently reanalyzes the whole program;
+upstream dependency-driven incremental performance is not reproduced.
 
 `./bin/decomp mcp BINARY` exposes the read tools using JSON-RPC over stdio and
 the MCP `2024-11-05` protocol. It reports tools through `tools/list` and accepts
@@ -198,27 +233,29 @@ make test
 ./bin/decomp selfcheck build/demo --jobs 4 --seeds 4
 ```
 
-Every lifted function and optimized result is structurally checked. `--verify`
-and `selfcheck` additionally compare bounded executions of the lifted and
-simplified IR on deterministic input states. They compare the return value,
-defined non-status registers, memory, and the ordered store trace. Arithmetic
-status flags are not ABI results; DF remains observable. A comparison requiring
-an external call model, unavailable memory, unknown instructions, undefined
-values, or a longer execution budget is explicitly reported as **skipped**.
+SSA, dominance, CFGs, regions and statement assignment are structurally checked.
+`--verify` and `selfcheck` compare lifted versus optimized IR and optimized IR
+versus an independently executed statement AST. Ordered traces include calls,
+intrinsics, unknown effects, stores, returns and traps; seeded models compare
+external effects. Separate concrete samples report unavailable memory, missing
+external models, undefined values, unsupported semantics and exhausted budgets
+as **skipped**. Arithmetic status flags are not ABI results; DF remains observable.
 
 JSON results use `structurally_valid` and a separate `verification` object with
-`runs`, `matched`, `skipped`, and `skip_reasons`. A skipped sample is not a passing
-execution comparison. These checks are useful bug detectors; they are not a
-proof, and they do not validate the full printed statement tree against an
-independent interpreter.
+`runs`, `matched`, `skipped`, and `skip_reasons`, together with distinct effect-trace,
+AST and frame statistics. Limited traces and skipped samples are not complete
+matches. These are bounded differential checks, not proofs of arbitrary output.
 
 The test suite includes loader corruption checks, real compiled/stripped ELF
 and C++ RTTI fixtures, ownership move rejection, C type/layout checks, CFG and
-jump-table regressions, IR tests, deterministic parallel output, project edits,
-and MCP/session integration. Native x86 differential tests currently cover
-**2,676 input cases across 151 selected instruction forms**, checked both before
-and after optimization. Native suites skip forms unsupported by the host CPU;
-their exact coverage is documented with the instruction table.
+jump-table regressions, upstream scalar rewrite cases, generated CFGs through
+each stage, independently executed ASTs, emitted-C compilation/execution,
+deterministic parallel output, all project subjects, library-signature commands
+and MCP/session integration. Native x86 suites compare before/after optimization
+against the CPU and report host-feature skips; exact coverage is documented in
+the instruction table. Every V test compiles with `-ownership`; the runner also
+rejects allocator diagnostics even on exit status 0. The upstream 29-binary
+corpus has not been run, and no full output or performance parity is claimed.
 
 ## License and attribution
 

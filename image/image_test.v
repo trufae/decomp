@@ -268,7 +268,7 @@ fn test_elf_version_identity_binds_imports_without_changing_names() {
 	assert versions.of_symbol(&img, 0) == none
 	assert versions.of_symbol(&img, 3) == none
 	assert versions.of_symbol(&img, 5) == none
-	elf_relocations(mut img, 0x1300, 48, table, &versions, 0, 0) or { panic(err) }
+	elf_relocations(mut img, 0x1300, 48, table, &versions) or { panic(err) }
 	assert img.imports.len == 2
 	assert img.imports[0].name == 'malloc'
 	assert img.imports[0].library == 'libc.so.6'

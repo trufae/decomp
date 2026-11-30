@@ -1,72 +1,386 @@
+// Copyright (c) 2026 Dimitri Fourny and contributors.
 // SPDX-License-Identifier: MIT
+// SSA simplification driver, adapted from fd-opt/src/simplify/mod.rs.
 module ir
 
-// optimize keeps register writes, loads, calls, unknown effects and possible
-// arithmetic traps observable. It forwards values within blocks, folds through
-// the interpreter's arithmetic, simplifies identities, and removes dead pure IR.
-// Cross-block register state remains explicit until a merge is proved.
+pub enum RuleKind {
+	const_fold
+	algebra
+	width
+	compare
+	select
+	division
+	cse
+	dce
+	parameter
+	control_flow
+	trap
+	call
+}
+
+pub struct SimplifyStats {
+pub mut:
+	rounds            int
+	visits            u64
+	control_flow_runs int
+	parameter_runs    int
+	cse_runs          int
+	fired             [12]u64
+	loads_folded      int
+	calls_made_direct int
+}
+
+pub interface ConstMemory {
+	read_constant(address u64, bits int) ?u64
+}
+
+struct EmptyConstMemory {}
+
+fn (memory EmptyConstMemory) read_constant(address u64, bits int) ?u64 { return none }
+
+// optimize builds global SSA, simplifies to a fixed point, and preserves every
+// observable register write, memory effect and possible arithmetic trap.
 pub fn optimize(mut f Function) ! {
+	memory := ConstMemory(EmptyConstMemory{})
+	optimize_with(mut f, &memory)!
+}
+
+// optimize_with additionally folds loads whose final runtime bytes are proved
+// immutable by memory. The same facts make indirect call targets direct.
+pub fn optimize_with(mut f Function, memory &ConstMemory) !SimplifyStats {
+	entry_values := map[int]u64{}
+	return optimize_with_entry_values(mut f, memory, &entry_values)
+}
+
+// A pipeline may supply entry facts guaranteed by its calling convention.
+// They apply only to initial register reads: explicit writes still take effect.
+// The generic optimizer leaves initial state unconstrained for machine tests.
+pub fn optimize_with_entry_values(mut f Function, memory &ConstMemory, entry_values &map[int]u64) !SimplifyStats {
 	verify(f)!
-	forward_registers(mut f)
-	mut changed := true
-	for changed {
-		changed = false
-		for id in 0 .. f.insts.len {
+	if f.form == .registers {
+		forward_registers(mut f)
+		build_ssa_with(mut f, entry_values)!
+	}
+	mut stats := SimplifyStats{}
+	mut clock := new_simplify_clock(f)
+	mut cfg := control_flow(f)
+	for {
+		stats.rounds++
+		if stats.rounds > 1024 { return error('optimizer did not converge') }
+		before := clock.edits
+		if clock.cfg_dirty {
+			stats.control_flow_runs++
+			if simplify_control_flow(mut f) {
+				stats.fired[int(RuleKind.control_flow)]++
+				clock.observe(f)
+			}
+			resolve_all_copies(mut f)
+			clock.observe(f)
+			cfg = control_flow(f)
+			clock.cfg_dirty = false
+		}
+		mut users := f.value_uses()
+		mut counts := users.map(it.len)
+		mut queued := []bool{len: f.insts.len}
+		mut work := clock.seed(f, &cfg, stats.rounds == 1)
+		for id in work { queued[id] = true }
+		for work.len > 0 {
+			id := work.pop()
+			queued[id] = false
 			if f.insts[id].op == .nop { continue }
-			mut inst := f.insts[id]
-			if inst.op == .constant { inst.imm &= width_mask(inst.bits) }
-			if inst.a >= 0 { inst.a = resolve_copy(f, inst.a) }
-			if inst.b >= 0 { inst.b = resolve_copy(f, inst.b) }
-			if inst.c >= 0 { inst.c = resolve_copy(f, inst.c) }
-			if inst.op.is_pure() && !inst.op.is_float() && inst.op !in [.constant, .undef] {
-				mut all_constants := inst.op.arity() > 0
-				for j in 0 .. inst.op.arity() {
-					if f.insts[inst.operand(j)].op != .constant { all_constants = false }
-				}
-				if all_constants {
-					a := if inst.a >= 0 { f.insts[inst.a].imm } else { u64(0) }
-					b := if inst.b >= 0 { f.insts[inst.b].imm } else { u64(0) }
-					c := if inst.c >= 0 { f.insts[inst.c].imm } else { u64(0) }
-					a_bits := if inst.a >= 0 { f.insts[inst.a].bits } else { inst.bits }
-					b_bits := if inst.b >= 0 { f.insts[inst.b].bits } else { inst.bits }
-					if value := eval_scalar(inst.op, inst.bits, a, b, c, a_bits, b_bits, inst.imm) {
-						inst = as_constant(inst, value)
+			stats.visits++
+			clock.stamp[id] = clock.edits
+			before_len := f.insts.len
+			old := f.insts[id]
+			old_operands := f.value_operands(id)
+			mut current := old
+			if current.a >= 0 { current.a = f.resolve_value(current.a) }
+			if current.b >= 0 { current.b = f.resolve_value(current.b) }
+			if current.c >= 0 { current.c = f.resolve_value(current.c) }
+			f.insts[id] = current
+			rewritten, kind := simplify_one(mut f, id, &counts)
+			f.insts[id] = rewritten
+			if rewritten != old {
+				clock.edits++
+				clock.touch(id)
+				clock.cse_clean = false
+				stats.fired[int(kind)]++
+				for operand in old_operands {
+					index := users[operand].index(id)
+					if index >= 0 {
+						users[operand].delete(index)
+						counts[operand]--
 					}
-				} else {
-					inst = simplify_identity(f, inst)
 				}
 			}
-			if inst != f.insts[id] {
-				f.insts[id] = inst
-				changed = true
+			for f.insts.len > users.len {
+				users << []int{}
+				counts << 0
+				queued << false
+				clock.epoch << clock.edits
+				clock.stamp << 0
+			}
+			if rewritten != old {
+				for operand in f.value_operands(id) {
+					users[operand] << id
+					counts[operand]++
+				}
+				for user in users[id] {
+					if user >= 0 {
+						clock.touch(user)
+						if !queued[user] {
+							work << user
+							queued[user] = true
+						}
+					}
+				}
+				for operand in old_operands {
+					if counts[operand] == 0 || (counts[operand] == 1 && use_sensitive(f.insts[operand].op)) {
+						clock.touch(operand)
+						if !queued[operand] {
+							work << operand
+							queued[operand] = true
+						}
+						for user in users[operand] {
+							if user >= 0 && !queued[user] {
+								clock.touch(user)
+								work << user
+								queued[user] = true
+							}
+						}
+					}
+				}
+				if !queued[id] {
+					work << id
+					queued[id] = true
+				}
+			}
+			for new_id in before_len .. f.insts.len {
+				clock.edits++
+				clock.touch(new_id)
+				for operand in f.value_operands(new_id) {
+					users[operand] << new_id
+					counts[operand]++
+				}
+				if !queued[new_id] {
+					work << new_id
+					queued[new_id] = true
+				}
 			}
 		}
-	}
-	for bid in 0 .. f.blocks.len {
-		mut term := f.blocks[bid].term
-		if term.cond >= 0 { term.cond = resolve_copy(f, term.cond) }
-		if term.value >= 0 { term.value = resolve_copy(f, term.value) }
-		if term.kind == .branch && f.insts[term.cond].op == .constant {
-			term.target = if f.insts[term.cond].imm & 1 != 0 { term.target } else { term.other }
-			term.kind = .jump
-			term.cond = -1
-			term.other = -1
+		resolve_all_copies(mut f)
+		clock.observe(f)
+		if clock.memory_at != clock.edits {
+			if fold_constant_memory(mut f, memory, mut stats) { clock.observe(f) }
+			if prune_clobbered_call_reads(mut f) {
+				stats.fired[int(RuleKind.call)]++
+				clock.observe(f)
+			}
+			clock.memory_at = clock.edits
 		}
-		f.blocks[bid].term = term
-	}
-	for sid in 0 .. f.calls.len {
-		for ai in 0 .. f.calls[sid].args.len {
-			old := f.calls[sid].args[ai]
-			f.calls[sid].args[ai] = resolve_copy(f, old)
+		if clock.params_dirty {
+			stats.parameter_runs++
+			if simplify_phis(mut f) {
+				stats.fired[int(RuleKind.parameter)]++
+				resolve_all_copies(mut f)
+				clock.observe(f)
+			}
+			clock.params_dirty = false
 		}
-		if f.calls[sid].indirect >= 0 {
-			old := f.calls[sid].indirect
-			f.calls[sid].indirect = resolve_copy(f, old)
+		if clock.sink_at != clock.edits {
+			sink_started := clock.edits
+			if sink_conditions(mut f) {
+				stats.fired[int(RuleKind.compare)]++
+				resolve_all_copies(mut f)
+				clock.observe(f)
+			}
+			if narrow_phi_webs(mut f) {
+				stats.fired[int(RuleKind.width)]++
+				resolve_all_copies(mut f)
+				clock.observe(f)
+			}
+			clock.sink_at = sink_started
 		}
+		if clock.cse_at != clock.edits {
+			if !clock.cse_clean || clock.cfg_dirty {
+				stats.cse_runs++
+				eliminated := common_subexpressions(mut f)
+				if eliminated > 0 {
+					stats.fired[int(RuleKind.cse)] += u64(eliminated)
+					resolve_all_copies(mut f)
+					clock.observe(f)
+				}
+			}
+			clock.cse_clean = true
+			clock.cse_at = clock.edits
+		}
+		if clock.dce_at != clock.edits {
+			dce_started := clock.edits
+			live_before := live_instruction_count(f)
+			remove_safe_dead_divisions(mut f)
+			remove_dead_values(mut f)
+			dead := live_before - live_instruction_count(f)
+			if dead > 0 {
+				stats.fired[int(RuleKind.dce)] += u64(dead)
+				clock.observe(f)
+			}
+			clock.dce_at = dce_started
+		}
+		if clock.edits == before { break }
 	}
-	remove_dead_values(mut f)
 	f.infer_parameters()
 	verify(f)!
+	return stats
+}
+
+fn live_instruction_count(f &Function) int {
+	mut count := 0
+	for i in f.insts { if i.op != .nop { count++ } }
+	return count
+}
+
+fn fold_pure(f &Function, id int) Inst {
+	i := f.insts[id]
+	if !i.op.is_pure() || i.op.is_float() || i.op.arity() == 0 { return i }
+	mut constants := true
+	for j in 0 .. i.op.arity() { if f.insts[i.operand(j)].op != .constant { constants = false } }
+	if constants {
+		a := if i.a >= 0 { f.insts[i.a].imm } else { u64(0) }
+		b := if i.b >= 0 { f.insts[i.b].imm } else { u64(0) }
+		c := if i.c >= 0 { f.insts[i.c].imm } else { u64(0) }
+		a_bits := if i.a >= 0 { f.insts[i.a].bits } else { i.bits }
+		b_bits := if i.b >= 0 { f.insts[i.b].bits } else { i.bits }
+		if value := eval_scalar(i.op, i.bits, a, b, c, a_bits, b_bits, i.imm) {
+			return as_constant(i, value)
+		}
+	}
+	if i.op in [.band, .bor, .bxor, .shl, .lshr, .ashr, .mul] {
+		if f.insts[i.a].op == .constant || f.insts[i.b].op == .constant {
+			if value := known_bits(f, id).constant() { return as_constant(i, value) }
+		}
+	}
+	return i
+}
+
+fn simplify_one(mut f Function, id int, uses &[]int) (Inst, RuleKind) {
+	i := f.insts[id]
+	if i.op == .intrinsic_result {
+		token := f.insts[i.a]
+		site := &f.intrinsics[int(token.imm)]
+		mut args := []u64{cap: site.args.len}
+		for value in site.args {
+			if f.insts[value].op != .constant { return i, .const_fold }
+			args << f.insts[value].imm
+		}
+		if site.pure {
+			if results := eval_intrinsic(&site.name, &args) {
+				if i.imm < u64(results.len) {
+					return as_constant(i, results[int(i.imm)]), .const_fold
+				}
+			}
+		}
+		return i, .const_fold
+	}
+	if i.op == .constant { return as_constant(i, i.imm), .const_fold }
+	if !i.op.is_pure() || i.op in [.undef, .entry_reg, .phi, .copy] { return i, .algebra }
+	folded := fold_pure(f, id)
+	if folded != i { return folded, .const_fold }
+	mut rewritten := i
+	mut kind := RuleKind.algebra
+	match i.op {
+		.add, .sub, .mul, .mul_hi_u, .mul_hi_s, .neg, .bit_not, .band, .bor, .bxor {
+			rewritten = simplify_arithmetic(mut f, id, uses)
+		}
+		.shl, .lshr, .ashr, .rol, .ror, .bswap { rewritten = simplify_shift(mut f, id) }
+		.zext, .sext, .trunc, .extract, .insert, .concat {
+			rewritten = simplify_width(mut f, id, uses)
+			kind = .width
+		}
+		.eq, .ne, .ult, .ule, .ugt, .uge, .slt, .sle, .sgt, .sge, .add_carry, .add_overflow,
+		.sub_borrow, .sub_overflow {
+			rewritten = simplify_comparison(mut f, id)
+			kind = .compare
+		}
+		.select {
+			rewritten = simplify_select(mut f, id)
+			kind = .select
+		}
+		.udiv, .sdiv, .urem, .srem, .udiv_wide, .sdiv_wide, .urem_wide, .srem_wide {
+			rewritten = simplify_division(mut f, id)
+			kind = .division
+		}
+		else { rewritten = simplify_identity(f, i) }
+	}
+	if rewritten != i { return rewritten, kind }
+	if i.bits == 1 {
+		rewritten = simplify_condition(mut f, id)
+		if rewritten != i { return rewritten, .compare }
+	}
+	if i.op in [.add, .sub, .ashr] {
+		rewritten = simplify_power_division(mut f, id)
+		if rewritten != i { return rewritten, .division }
+	}
+	if i.op in [.add, .sub, .ashr, .lshr, .trunc, .extract, .mul_hi_u] {
+		rewritten = simplify_magic_division(mut f, id)
+		if rewritten != i { return rewritten, .division }
+	}
+	return i, kind
+}
+
+fn fold_constant_memory(mut f Function, memory &ConstMemory, mut stats SimplifyStats) bool {
+	mut changed := false
+	for id in 0 .. f.insts.len {
+		i := f.insts[id]
+		if i.op != .load || i.bits % 8 != 0 { continue }
+		address := konst(f, i.a) or { continue }
+		value := memory.read_constant(address, i.bits) or { continue }
+		f.insts[id] = as_constant(i, value)
+		stats.loads_folded++
+		stats.fired[int(RuleKind.const_fold)]++
+		changed = true
+	}
+	for sid in 0 .. f.calls.len {
+		if f.calls[sid].target != 0 || f.calls[sid].indirect < 0 { continue }
+		value := f.resolve_value(f.calls[sid].indirect)
+		if f.insts[value].bits != 64 { continue }
+		target := konst(f, value) or { continue }
+		f.calls[sid].target = target
+		f.calls[sid].indirect = -1
+		stats.calls_made_direct++
+		changed = true
+	}
+	return changed
+}
+
+fn prune_clobbered_call_reads(mut f Function) bool {
+	mut changed := false
+	for sid in 0 .. f.calls.len {
+		if f.calls[sid].args.len != f.calls[sid].arg_regs.len { continue }
+		mut args := []int{}
+		mut regs := []int{}
+		for j, value in f.calls[sid].args {
+			i := f.insts[value]
+			reg := f.calls[sid].arg_regs[j]
+			if i.op == .undef && i.undef_kind == .clobber && i.reg == reg {
+				changed = true
+				continue
+			}
+			args << value
+			regs << reg
+		}
+		f.calls[sid].args = args
+		f.calls[sid].arg_regs = regs
+	}
+	return changed
+}
+
+fn remove_safe_dead_divisions(mut f Function) {
+	users := f.value_uses()
+	for id in 0 .. f.insts.len {
+		if users[id].len == 0 && (division_cannot_trap(f, id) || repeated_division_trap(f, id)) {
+			f.insts[id].op = .nop
+		}
+	}
 }
 
 fn resolve_copy(f &Function, value int) int {
@@ -103,11 +417,7 @@ fn forward_registers(mut f Function) {
 				for reg in 0 .. register_count { writes[reg] = -1 }
 			} else if inst.op == .call {
 				// A missing write summary means the calling convention's volatile set.
-				if f.calls[int(inst.imm)].writes.len > 0 {
-					for reg in f.calls[int(inst.imm)].writes { values[reg] = -1 }
-				} else {
-					for reg in caller_saved_registers(f.abi) { values[reg] = -1 }
-				}
+				for reg in f.calls[int(inst.imm)].written_registers(f.abi) { values[reg] = -1 }
 				for reg in 0 .. register_count { writes[reg] = -1 }
 			} else if inst.op.may_trap() {
 				for reg in 0 .. register_count { writes[reg] = -1 }
@@ -171,26 +481,51 @@ fn remove_dead_values(mut f Function) {
 	mut needed := []bool{len: f.insts.len}
 	mut pending := []int{}
 	for id, inst in f.insts {
-		if inst.op != .nop && ((!inst.op.is_pure() && inst.op != .get_reg) || inst.op.may_trap()) {
+		if inst.op != .nop && ((!f.instruction_is_pure(id) && inst.op != .get_reg) || f.instruction_may_trap(id)) {
 			pending << id
 		}
 	}
 	for block in f.blocks {
+		if block.term.kind == .tail_call {
+			for value in block.register_out { if value >= 0 { pending << value } }
+		}
+		if block.term.kind == .tail_call && block.term.site >= 0 {
+			pending << f.calls[block.term.site].args
+			if f.calls[block.term.site].indirect >= 0 {
+				pending << f.calls[block.term.site].indirect
+			}
+		}
 		if block.term.cond >= 0 { pending << block.term.cond }
 		if block.term.value >= 0 { pending << block.term.value }
+		if block.term.kind !in [.jump, .branch, .unreachable] && block.register_out.len > 4 && block.register_out[4] >= 0 {
+			pending << block.register_out[4]
+		}
 	}
 	for pending.len > 0 {
 		id := pending.pop()
 		if needed[id] { continue }
 		needed[id] = true
 		inst := f.insts[id]
-		for j in 0 .. inst.op.arity() { pending << inst.operand(j) }
-		if inst.op == .call {
-			for arg in f.calls[int(inst.imm)].args { pending << arg }
-			if f.calls[int(inst.imm)].indirect >= 0 { pending << f.calls[int(inst.imm)].indirect }
-		}
+		for operand in f.value_operands(id) { pending << operand }
 	}
 	for id in 0 .. f.insts.len {
 		if !needed[id] { f.insts[id].op = .nop }
+	}
+	// Analysis snapshots are metadata, except actual effect inputs. A value
+	// removed as dead no longer supplies a proof about a register's contents.
+	for bid in 0 .. f.blocks.len {
+		for reg, value in f.blocks[bid].register_out {
+			if value >= 0 && f.insts[value].op == .nop { f.blocks[bid].register_out[reg] = -1 }
+		}
+	}
+	for sid in 0 .. f.calls.len {
+		for reg, value in f.calls[sid].state {
+			if value >= 0 && f.insts[value].op == .nop { f.calls[sid].state[reg] = -1 }
+		}
+	}
+	for sid in 0 .. f.effects.len {
+		for reg, value in f.effects[sid].state {
+			if value >= 0 && f.insts[value].op == .nop { f.effects[sid].state[reg] = -1 }
+		}
 	}
 }

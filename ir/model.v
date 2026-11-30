@@ -10,11 +10,27 @@ pub enum Abi {
 
 pub const register_count = 134
 
+pub enum Form {
+	registers
+	ssa
+	unthreaded
+}
+
+pub enum UndefKind {
+	arbitrary
+	uninitialized
+	clobber
+}
+
 pub enum Op {
 	nop
 	constant
 	undef
 	copy
+	entry_reg
+	phi
+	copy_in
+	copy_out
 	get_reg
 	set_reg
 	add
@@ -35,6 +51,8 @@ pub enum Op {
 	fmul
 	fdiv
 	fsqrt
+	ffma
+	fround
 	feq
 	flt
 	fle
@@ -81,6 +99,8 @@ pub enum Op {
 	load
 	store
 	call
+	intrinsic
+	intrinsic_result
 	unknown
 	trap_if
 	bswap
@@ -95,15 +115,16 @@ pub enum Op {
 // imm is a constant, extract/insert offset, or call/effect site index.
 pub struct Inst {
 pub mut:
-	op      Op
-	bits    int = 64
-	a       int = -1
-	b       int = -1
-	c       int = -1
-	imm     u64
-	reg     int = -1
-	address u64
-	note    int = -1
+	op         Op
+	bits       int = 64
+	a          int = -1
+	b          int = -1
+	c          int = -1
+	imm        u64
+	reg        int = -1
+	address    u64
+	note       int = -1
+	undef_kind UndefKind
 }
 
 pub enum TermKind {
@@ -126,6 +147,7 @@ pub mut:
 	target         int = -1
 	other          int = -1
 	target_address u64
+	site           int = -1
 	address        u64
 	note           int = -1
 }
@@ -135,6 +157,20 @@ pub mut:
 	address      u64
 	instructions []int
 	term         Term
+	// SSA values of machine registers at the block's exit; -1 means unavailable.
+	register_out []int
+}
+
+pub struct PhiInput {
+pub:
+	pred  int
+	value int
+}
+
+pub struct Phi implements IClone {
+pub mut:
+	block  int
+	inputs []PhiInput
 }
 
 pub struct CallSite implements IClone {
@@ -146,7 +182,27 @@ pub mut:
 	args     []int
 	arg_regs []int
 	writes   []int
-	likely   bool = true
+	clobbers []int
+	// A known empty effect set means the callee preserves every machine register.
+	// Without a contract, an empty writes list expands to the ABI defaults.
+	effects_known bool
+	no_return     bool
+	reads_memory  bool = true
+	writes_memory bool = true
+	likely        bool = true
+	// Register snapshot immediately before the call, indexed by register root.
+	state []int
+}
+
+// written_registers includes result writes and unconstrained clobbers. An
+// absent contract uses the ABI's volatile set; a known empty contract preserves.
+pub fn (site &CallSite) written_registers(abi Abi) []int {
+	if !site.effects_known && site.writes.len == 0 && site.clobbers.len == 0 {
+		return caller_saved_registers(abi)
+	}
+	mut result := site.writes.clone()
+	for reg in site.clobbers { if reg !in result { result << reg } }
+	return result
 }
 
 // Unknown instructions remain explicit effects. The decoder supplies the smallest
@@ -158,6 +214,17 @@ pub mut:
 	writes        []int
 	reads_memory  bool
 	writes_memory bool
+	state         []int
+}
+
+// Named opaque operations preserve explicit arguments and result types. Wide
+// machine values use low-to-high scalar limbs, as the rest of this IR does.
+pub struct IntrinsicSite implements IClone {
+pub mut:
+	name        string
+	args        []int
+	result_bits []int
+	pure        bool
 }
 
 pub struct Function implements IClone {
@@ -171,8 +238,12 @@ pub mut:
 	notes       []string
 	calls       []CallSite
 	effects     []EffectSite
+	intrinsics  []IntrinsicSite
 	params      []int
 	result_bits int = 64
+	form        Form
+	phis        []Phi
+	local_bits  []int
 }
 
 pub fn new_function(name string, address u64, abi Abi) Function {
@@ -216,10 +287,17 @@ pub fn (mut f Function) add_effect(site EffectSite) int {
 	return id
 }
 
+pub fn (mut f Function) add_intrinsic(site IntrinsicSite) int {
+	index := f.intrinsics.len
+	f.intrinsics << site
+	return index
+}
+
 pub fn (op Op) arity() int {
 	return match op {
-		.copy, .set_reg, .neg, .bit_not, .zext, .sext, .trunc, .extract,
-		.load, .trap_if, .bswap, .ctz, .clz, .popcount, .parity, .fsqrt,
+		.copy, .copy_out, .set_reg, .neg, .bit_not, .zext, .sext, .trunc, .extract,
+		.load, .trap_if, .bswap, .ctz, .clz, .popcount, .parity, .fsqrt, .fround,
+		.intrinsic_result,
 		.sitofp, .fconvert, .fptosi_trunc, .fptosi_round {
 			1
 		}
@@ -230,7 +308,7 @@ pub fn (op Op) arity() int {
 			2
 		}
 		.select, .add_carry, .add_overflow, .sub_borrow, .sub_overflow,
-		.udiv_wide, .urem_wide, .sdiv_wide, .srem_wide {
+		.udiv_wide, .urem_wide, .sdiv_wide, .srem_wide, .ffma {
 			3
 		}
 		else { 0 }
@@ -238,21 +316,32 @@ pub fn (op Op) arity() int {
 }
 
 pub fn (op Op) is_float() bool {
-	return op in [.fadd, .fsub, .fmul, .fdiv, .fsqrt, .feq, .flt, .fle, .funordered, .sitofp,
-		.fconvert, .fptosi_trunc, .fptosi_round]
+	return op in [.fadd, .fsub, .fmul, .fdiv, .fsqrt, .ffma, .fround, .feq, .flt, .fle, .funordered,
+		.sitofp, .fconvert, .fptosi_trunc, .fptosi_round]
 }
 
 pub fn (op Op) has_value() bool {
-	return op !in [.nop, .set_reg, .store, .unknown, .trap_if]
+	return op !in [.nop, .copy_out, .set_reg, .store, .unknown, .trap_if]
 }
 
 pub fn (op Op) is_pure() bool {
-	return op !in [.nop, .get_reg, .set_reg, .load, .store, .call, .unknown, .trap_if]
+	return op !in [.nop, .copy_in, .copy_out, .get_reg, .set_reg, .load, .store, .call, .intrinsic,
+		.unknown, .trap_if]
 }
 
 pub fn (op Op) may_trap() bool {
 	return op in [.udiv, .sdiv, .urem, .srem, .udiv_wide, .urem_wide, .sdiv_wide, .srem_wide, .load,
-		.store, .call, .unknown, .trap_if]
+		.store, .call, .intrinsic, .unknown, .trap_if]
+}
+
+pub fn (f &Function) instruction_is_pure(id int) bool {
+	i := f.insts[id]
+	return if i.op == .intrinsic { f.intrinsics[int(i.imm)].pure } else { i.op.is_pure() }
+}
+
+pub fn (f &Function) instruction_may_trap(id int) bool {
+	i := f.insts[id]
+	return if i.op == .intrinsic { !f.intrinsics[int(i.imm)].pure } else { i.op.may_trap() }
 }
 
 pub fn (inst &Inst) operand(index int) int {
@@ -359,5 +448,19 @@ pub fn caller_saved_registers(abi Abi) []int {
 pub fn candidate_argument_registers(abi Abi) []int {
 	mut out := argument_registers(abi)
 	for n in 0 .. if abi == .sysv { 8 } else { 4 } { out << 70 + 4 * n }
+	return out
+}
+
+// Registers an unresolved tail transfer must preserve or pass to its callee.
+pub fn tail_registers(abi Abi) []int {
+	mut out := candidate_argument_registers(abi)
+	for reg in [3, 4, 5, 12, 13, 14, 15, 22] { if reg !in out { out << reg } }
+	if abi == .win64 {
+		for reg in [6, 7] { if reg !in out { out << reg } }
+		for n in 6 .. 16 {
+			out << 70 + n * 4
+			out << 71 + n * 4
+		}
+	}
 	return out
 }

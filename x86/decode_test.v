@@ -1,6 +1,21 @@
 // vtest vflags: -ownership
 module x86
 
+fn test_bmi_bextr_flag_constants_and_xlat_implicit_index() {
+	bextr := [u8(0xc4), 0xe2, 0x70, 0xf7, 0xc3]
+	bit_extract := decode(&bextr, 0) or { panic(err) }
+	assert bit_extract.flags_written & 0x801 == 0x801
+	assert bit_extract.flags_undefined & 0x801 == 0
+	for bytes in [[u8(0xd7)], [u8(0x67), 0xd7]] {
+		ins := decode(&bytes, 0) or { panic(err) }
+		assert ins.read_regs.contains(0)
+		assert ins.read_regs.contains(3)
+		assert ins.write_regs.contains(0)
+		assert ins.operands[0].mem.index == .al
+		assert ins.operands[0].mem.scale == 1
+	}
+}
+
 fn test_decode_arithmetic_and_flag_effects() {
 	bytes := [u8(0x48), 0x01, 0xd8]
 	ins := decode(&bytes, 0x1000) or { panic(err) }

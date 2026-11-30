@@ -9,18 +9,28 @@
 #include <stddef.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include <math.h>
 
 typedef struct { uint64_t words[2]; } uint80_t;
 typedef struct { uint64_t words[2]; } uint128_t;
 typedef struct { uint64_t words[8]; } uint512_t;
+typedef struct { uint64_t integer, vector; } fd_result;
+static inline fd_result fd_make_result(uint64_t integer, uint64_t vector) {
+    return (fd_result){ integer, vector };
+}
 
 uint64_t __entry_register(const char *);
 uint64_t __unknown_register(const char *);
 uint64_t __clobbered_register(const char *);
+uint64_t __call_result(const char *);
 uint64_t __undef(uint64_t);
 uint64_t __unknown_target(void);
 uint64_t __invalid_value(void);
+uint64_t __noarg(void);
+uint64_t __unset_stack(int64_t);
+uint64_t __intrinsic(const char *name, int pure, int results, int argc, ...);
+uint64_t __intrinsic_result(uint64_t tuple, unsigned index, unsigned bits);
 void __unknown(const char *, ...);
 void __indirect_jump(uint64_t);
 void __invalid_instruction(uint64_t);
@@ -28,7 +38,8 @@ void __unreachable(void);
 #define FD_WIDE_STATE(bits) \
     uint##bits##_t __entry_register##bits(const char *); \
     uint##bits##_t __unknown_register##bits(const char *); \
-    uint##bits##_t __clobbered_register##bits(const char *);
+    uint##bits##_t __clobbered_register##bits(const char *); \
+    uint##bits##_t __call_result##bits(const char *);
 FD_WIDE_STATE(80)
 FD_WIDE_STATE(128)
 FD_WIDE_STATE(512)
@@ -211,6 +222,26 @@ FD_FLOAT_ARITH(__fdiv, /)
 #undef FD_FLOAT_ARITH
 static inline uint64_t __fsqrt(uint64_t a, unsigned bits) {
     return bits == 32 ? fd_bits32(sqrtf(fd_float32(a))) : fd_bits64(sqrt(fd_float64(a)));
+}
+static inline uint64_t __ffma(uint64_t a, uint64_t b, uint64_t c, unsigned bits) {
+    return bits == 32 ? fd_bits32(fmaf(fd_float32(a), fd_float32(b), fd_float32(c)))
+                      : fd_bits64(fma(fd_float64(a), fd_float64(b), fd_float64(c)));
+}
+static inline uint64_t __fround(uint64_t a, unsigned bits, unsigned mode) {
+    double value = bits == 32 ? (double)fd_float32(a) : fd_float64(a), rounded;
+    if (!isfinite(value) || value == 0.0) return a;
+    switch (mode & 3) {
+        case 1: rounded = floor(value); break;
+        case 2: rounded = ceil(value); break;
+        case 3: rounded = trunc(value); break;
+        default: {
+            const double lower = floor(value), part = value - lower;
+            rounded = part > 0.5 || (part == 0.5 && fmod(lower, 2.0) != 0.0)
+                      ? lower + 1.0 : lower;
+        }
+    }
+    if (rounded == 0.0) rounded = copysign(0.0, value);
+    return bits == 32 ? fd_bits32((float)rounded) : fd_bits64(rounded);
 }
 static inline uint64_t __feq(uint64_t a, uint64_t b, unsigned bits) {
     return bits == 32 ? fd_float32(a) == fd_float32(b) : fd_float64(a) == fd_float64(b);

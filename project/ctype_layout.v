@@ -46,6 +46,10 @@ fn ctype_ensure_type(mut lib TypeLibrary, id int, mut states []u8, depth int) ! 
 fn ctype_layout_record(mut lib TypeLibrary, id int, mut states []u8, depth int) ! {
 	if depth > 64 || id < 0 || id >= lib.records.len { return error('invalid record type') }
 	if states[id] == 2 { return }
+	if lib.records[id].layout_frozen {
+		states[id] = 2
+		return
+	}
 	if states[id] == 1 {
 		return error('record ${lib.records[id].name} contains itself by value; use a pointer')
 	}
@@ -162,7 +166,11 @@ pub fn (lib &TypeLibrary) render_record(id int) !string {
 	record := &lib.records[id]
 	kind := if record.is_union { 'union' } else { 'struct' }
 	name := if record.name.len == 0 { 'decomp_anon_${id}' } else { ctype_ident(&record.name) }
-	if !record.defined { return '${kind} ${name};\n' }
+	if !record.defined && !record.from_fields { return '${kind} ${name};\n' }
+	if record.from_fields && !record.size_known {
+		body := lib.record_body(id, 0)!
+		return '${kind} ${name} { /* asserted fields; total size unknown */\n${body}} __attribute__((packed));\n'
+	}
 	if !record.size_known { return error('record size is unknown') }
 	body := lib.record_body(id, 0)!
 	return '${kind} ${name} { /* asserted project layout */\n${body}} __attribute__((packed));\n_Static_assert(sizeof(${kind} ${name}) == ${record.size}, "project layout");\n'
@@ -221,6 +229,9 @@ fn (lib &TypeLibrary) record_body(id int, depth int) !string {
 	for item in order {
 		i := item.index
 		field := &record.fields[i]
+		if field.comment.len > 0 {
+			text += '    /* ' + field.comment.replace('*/', '* /').replace('\n', ' ') + ' */\n'
+		}
 		field_name := ctype_ident(&field.name)
 		declaration := lib.storage_declaration(field.type_id, field_name, depth + 1)!
 		if record.is_union {

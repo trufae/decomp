@@ -8,9 +8,11 @@ Commands:
   imports       Imported symbols and library interfaces (--name, --json)
   disasm        Disassemble (--function NAME or --address VA)
   ir            Print the IR (--stage lifted|opt); source addresses are retained
-  decompile     Print C-like pseudocode (--function NAME or --address VA)
+  decompile     Print C-like pseudocode (--function NAME or --address VA, --json)
   export        Write all functions (--out PATH, --single-file, --name FILTER)
-  strings       List static ASCII strings (--grep SUBSTRING, --json)
+  strings       List UTF-8/UTF-16 strings and references (--grep SUBSTRING, --json)
+  globals       List recovered data objects (--name SUBSTRING, --json)
+  vcalls        List virtual call sites, receiver classes and slots (--json)
   xrefs         List code/data references (--function NAME or --address VA)
   callers       List direct incoming calls (--function NAME or --address VA)
   callees       List direct outgoing calls (--function NAME or --address VA)
@@ -21,13 +23,19 @@ Commands:
   selfcheck     Check IR structure and bounded execution comparisons
   serve         Resident JSON-lines service on stdin/stdout
   mcp           MCP read tools over stdin/stdout
+  libsig        build|merge|info|match|archive (libsig --help for options)
   project       init|check|status|compact FILE [--dir PATH]
   annotate      FILE func|line|global ADDRESS [--name NAME] [--comment TEXT]
                 [--sig SIGNATURE] [--type TYPE] [--delete]
                 [--by AUTHOR] [--note PROVENANCE]
+                FILE param FUNCTION N|aN [--name NAME] [--type TYPE]
+                FILE frame FUNCTION OFFSET|local_HEX [--name NAME]
+                FILE field STRUCT OFFSET --name NAME --type TYPE [--comment TEXT]
                 FILE types --decl DECLARATION
 
 Common: --project DIR, --no-project, --force, --no-gap-scan, --jobs N
+Names:  --libsig FILE (repeatable), --libsig-only, --no-libsig, --no-strnames
+Debug:  --pdb FILE, --no-debug
 Output: --json where listed, --addresses on decompile/export
 Checks: --verify and --seeds N on decompile/export/bench; selfcheck defaults to 4
 
@@ -35,6 +43,11 @@ Selection addresses are hexadecimal (0x...) or decimal image virtual addresses.
 Unknown instructions and unresolved transfers remain explicit. Output is
 pseudocode; C type recovery is incomplete. Execution samples that need external
 models, unavailable memory or unknown semantics are reported as skipped.
+
+Decompile JSON includes the exact displayed signature and parameter locations,
+evidence status, name provenance, callers/callees, used data and class roles,
+project assertions, structured diagnostics, and text. Resident text pages retain
+the complete facts. changes_since reports only confirmed changed function text.
 
 Build: make (V with -ownership support and a C compiler).
 Test:  make check && make test

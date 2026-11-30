@@ -36,6 +36,8 @@ pub mut:
 	offset          u64
 	size            u64
 	explicit_offset ?u64
+	comment         string
+	origin_line     int
 }
 
 pub struct CRecord implements IClone {
@@ -43,6 +45,8 @@ pub mut:
 	name               string
 	is_union           bool
 	defined            bool
+	from_fields        bool
+	layout_frozen      bool
 	fields             []CField
 	size               u64
 	size_known         bool

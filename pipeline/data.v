@@ -2,13 +2,16 @@ module pipeline
 
 import strings
 import metadata
+import dataindex
 
 pub struct StringRow {
 pub:
-	address string
-	length  int
-	value   string
-	kind    string
+	address    string
+	length     int
+	value      string
+	kind       string
+	referenced bool
+	writable   bool
 }
 
 pub struct XrefRow {
@@ -29,76 +32,76 @@ pub:
 	status  string = 'likely'
 }
 
-pub fn (s &Session) strings(filter &string) []StringRow {
+pub fn (s &Session) string_rows(data &dataindex.Index, filter &string) []StringRow {
 	mut rows := []StringRow{}
-	for mapping in s.img.mappings {
-		if !mapping.readable || mapping.executable || mapping.file_size == 0 { continue }
-		start := int(mapping.file_offset)
-		end := start + int(mapping.file_size)
-		if start < 0 || end > s.img.data.len || end < start { continue }
-		mut at := start
-		for at < end {
-			first := at
-			for at < end && ((s.img.data[at] >= 32 && s.img.data[at] < 127) || s.img.data[at] in [
-				u8(9),
-				10,
-				13,
-			]) {
-				at++
-			}
-			if at - first >= 4 && at < end && s.img.data[at] == 0 {
-				value := s.img.data[first..at].bytestr()
-				if filter.len == 0 || value.to_lower().contains(filter.to_lower()) {
-					rows << StringRow{ address: '0x${mapping.va + u64(first - start):x}', length: at - first, value: value, kind: 'ascii' }
-				}
-			}
-			at++
-		}
+	for entry in data.strings {
+		span := s.img.file_span(entry.va) or { continue }
+		if entry.len > span.size { continue }
+		value := dataindex.text(&s.img.data[span.offset..span.offset + entry.len], entry.encoding)
+		if filter.len > 0 && !value.to_lower().contains(filter.to_lower()) { continue }
+		rows << StringRow{ address: '0x${entry.va:x}', length: entry.len, value: value, kind: entry.encoding.str(), referenced: entry.referenced, writable: entry.writable }
 	}
 	return rows
 }
 
-pub fn (s &Session) strings_tsv(filter &string) string {
+pub fn (s &Session) strings(filter &string) ![]StringRow {
+	data := s.whole_data()!
+	return s.string_rows(&data, filter)
+}
+
+pub fn (s &Session) strings_tsv(filter &string) !string {
+	data := s.whole_data()!
+	return s.string_rows_tsv(&data, filter)
+}
+
+pub fn (s &Session) string_rows_tsv(data &dataindex.Index, filter &string) string {
 	mut out := strings.new_builder(1024)
-	out.writeln('address\tlength\tkind\tvalue')
-	for row in s.strings(filter) {
-		out.writeln('${row.address}\t${row.length}\t${row.kind}\t${row.value.replace('\t', '\\t').replace('\n', '\\n').replace('\r', '\\r')}')
+	out.writeln('address\tlength\tkind\treferenced\twritable\tvalue')
+	for row in s.string_rows(data, filter) {
+		out.writeln('${row.address}\t${row.length}\t${row.kind}\t${row.referenced}\t${row.writable}\t${row.value.replace('\t', '\\t').replace('\n', '\\n').replace('\r', '\\r')}')
 	}
 	return out.str()
 }
 
-pub fn (s &Session) xrefs(target u64, has_target bool) []XrefRow {
+pub fn (s &Session) data_xrefs(data &dataindex.Index, target u64, has_target bool) []XrefRow {
 	mut rows := []XrefRow{}
-	for f in s.program.functions {
-		for r in f.references {
-			if !has_target || r.target == target || f.address == target {
-				rows << XrefRow{ function: '0x${f.address:x}', name: f.name.clone(), address: '0x${r.address:x}', target: '0x${r.target:x}', kind: r.kind.clone(), width: r.width }
+	for x in data.xrefs {
+		if x.function < 0 || x.function >= s.program.functions.len { continue }
+		f := &s.program.functions[x.function]
+		if has_target && x.va != target && f.address != target { continue }
+		mut origin := f.address
+		for reference in f.references {
+			if reference.target == x.va {
+				origin = reference.address
+				break
 			}
 		}
-		for c in f.calls {
-			if !has_target || c.target == target || c.slot == target || f.address == target {
-				rows << XrefRow{
-					function: '0x${f.address:x}'
-					name:     f.name.clone()
-					address:  '0x${c.address:x}'
-					target:   '0x${if c.target != 0 {
-						c.target
-					} else {
-						c.slot
-					}:x}'
-					kind:     if c.tail {
-						'tail-call'
-					} else if c.indirect {
-						'indirect-call'
-					} else {
-						'call'
-					}
-					width:    64
-				}
+		for call in f.calls {
+			if call.target == x.va || call.slot == x.va {
+				origin = call.address
+				break
+			}
+		}
+		widths := dataindex.widths(x.widths)
+		rows << XrefRow{
+			function: '0x${f.address:x}'
+			name:     f.name.clone()
+			address:  '0x${origin:x}'
+			target:   '0x${x.va:x}'
+			kind:     dataindex.kind_names(x.kinds).join('|')
+			width:    if widths.len > 0 {
+				widths[widths.len - 1] * 8
+			} else {
+				0
 			}
 		}
 	}
 	return rows
+}
+
+pub fn (s &Session) xrefs(target u64, has_target bool) ![]XrefRow {
+	data := s.whole_data()!
+	return s.data_xrefs(&data, target, has_target)
 }
 
 // Directed call queries do not include data references or the opposite direction.

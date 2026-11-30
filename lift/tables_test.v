@@ -7,7 +7,8 @@ import ir
 
 fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 	mut data := []u8{len: 0x118}
-	for i, b in [u8(0xff), 0x24, 0xfd, 0, 0x11, 0, 0] { data[i] = b }
+	// The mask proves the two-entry selector bound before the indirect jump.
+	for i, b in [u8(0x83), 0xe7, 1, 0xff, 0x24, 0xfd, 0, 0x11, 0, 0] { data[i] = b }
 	for offset, value in {
 		0x10: u8(17)
 		0x18: u8(34)
@@ -31,7 +32,10 @@ fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 			image.Mapping{ va: 0x1100, size: 0x18, file_offset: 0x100, file_size: 0x18, readable: true },
 		]
 	}
-	p := discover.discover(&img, &discover.Options{ gap_scan: false, pointer_scan: false })!
+	p := discover.discover(&img, &discover.Options{ gap_scan: false, pointer_scan: false, unproven_tables: false })!
+	assert p.functions[0].tables.len == 1
+	assert p.functions[0].tables[0].bound_proven
+	assert p.functions[0].tables[0].targets == [u64(0x1010), 0x1018]
 	mut f := function(&img, &p, &p.functions[0])!
 	ir.verify(&f)!
 	ir.optimize(mut f)!
@@ -43,7 +47,7 @@ fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 		result := ir.evaluate(&f, &regs, &memory, 1000)!
 		assert result.return_value == expected
 	}
-	// Change a writable table at runtime: no candidate may silently capture it.
+	// Change the evaluator's table-memory snapshot: retain the dynamic fallback.
 	for i in 0 .. 8 { memory[u64(0x1100 + i)] = u8(u64(0x12345678) >> (8 * i)) }
 	regs[7] = 0
 	if _ := ir.evaluate(&f, &regs, &memory, 1000) {

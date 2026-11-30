@@ -88,6 +88,11 @@ pub:
 	repne           bool
 	locked          bool
 	encoding        Encoding
+	// Offsets and encoded sizes in bytes; used to mask link-dependent fields.
+	displacement_offset int
+	displacement_size   int
+	immediate_offset    int
+	immediate_size      int
 }
 
 pub fn (ins &Instruction) next_address() u64 {

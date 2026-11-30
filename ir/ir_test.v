@@ -184,8 +184,8 @@ fn test_optimizer_equivalence_and_parameter_borrows() {
 	text := emit(&optimized)
 	assert text.contains('uint64_t a1, uint64_t a2')
 	assert text.contains('return')
-	assert text.contains('v4 = (v0 + v1);')
-	assert text.contains('return v4;')
+	assert text.contains(' + ')
+	assert text.contains('entry_rdi') && text.contains('entry_rsi')
 	assert format_ir(&optimized).contains('function arithmetic')
 	mut independent := arithmetic_fixture()
 	optimize(mut independent)!
@@ -219,7 +219,7 @@ fn test_asserted_names_change_presentation_only() {
 	assert text.contains('uint64_t add_quantities(uint64_t left, uint64_t right)')
 	assert text.contains('uint64_t rdi = left;')
 	assert text.contains('uint64_t rsi = right;')
-	assert text.contains('v4 = (v0 + v1);')
+	assert text.contains('entry_rdi') && text.contains('entry_rsi') && text.contains(' + ')
 	assert emit_with(&f, &presentation) == text
 	assert f.name == 'arithmetic'
 	assert presentation.parameter_names[7] == 'left'
@@ -238,8 +238,8 @@ fn test_address_comments_follow_emitted_statements_and_terminators() {
 	f.blocks[0].term.address = 0x1010
 	optimize(mut f)!
 	marked := emit_with(&f, &Presentation{ addresses: true })
-	assert marked.contains('    // 0x1000\n    v0 = rdi;')
-	assert marked.contains('    // 0x1010\n    return v4;')
+	assert marked.contains('    // 0x1010\n    return ')
+	assert marked.contains('entry_rdi') && marked.contains('entry_rsi')
 	assert !emit(&f).contains('    // 0x1010\n')
 	assert prelude().contains('fd_divide_wide')
 	assert prelude().contains('__fptosi_round')
@@ -248,17 +248,26 @@ fn test_address_comments_follow_emitted_statements_and_terminators() {
 fn test_call_clobbers_are_materialized_only_when_observed() {
 	mut f := new_function('call_result', 0x8100, .sysv)
 	b := f.add_block(0x8100)
-	site := f.add_call(CallSite{ name: 'external', writes: caller_saved_registers(.sysv) })
+	site := f.add_call(CallSite{
+		name:          'external'
+		writes:        [0]
+		clobbers:      caller_saved_registers(.sysv).filter(it != 0)
+		effects_known: true
+	})
 	call := f.append(b, Inst{ op: .call, imm: u64(site) })
 	f.set_term(b, Term{ kind: .ret, value: call })
 	text := emit(&f)
-	assert text.contains('v0 = external();')
-	assert text.contains('return v0;')
+	assert text.count('external(') == 1
+	assert text.contains('uint64_t call_result_${call} = external();')
+	assert text.contains('v${call} = call_result_${call};')
+	assert text.contains('return v${call};')
 	assert !text.contains('__clobbered_register')
 	assert !text.contains('avx512_state')
 	observed := f.append(b, Inst{ op: .get_reg, reg: 74 })
 	f.set_term(b, Term{ kind: .ret, value: observed })
-	assert emit(&f).contains('xmm1_lo64 = __clobbered_register("xmm1_lo64")')
+	observed_text := emit(&f)
+	assert observed_text.contains('xmm1_lo64 = __clobbered_register("xmm1_lo64")')
+	assert !observed_text.contains('avx512_state')
 	f.set_term(b, Term{ kind: .indirect_jump, value: observed })
 	assert emit(&f).contains('avx512_state = __clobbered_register512')
 }
@@ -353,7 +362,11 @@ fn test_cfg_dominance_verifier_and_loop_interpretation() {
 	assert before.return_value == 0
 	assert after.return_value == 0
 	assert structure(&f)[1].kind == .self_loop
-	assert emit(&f).contains('    do {')
+	ast := lower_ast(&f)!
+	assert ast.regions.loops.len == 1
+	assert emit(&f).contains('    do {') || emit(&f).contains('    for (;;) {')
+	structured := evaluate_ast(&ast, &regs, &mem, 1000)!
+	assert structured.return_value == after.return_value
 	f.blocks[entry].term = Term{ kind: .ret, value: result_id }
 	mut rejected := false
 	verify(&f) or { rejected = true }

@@ -15,7 +15,17 @@ fn eh_frame_start(img &Image, va u64) ?u64 {
 	return eh_encoded(img, mut cursor, u64(span.offset + span.size), encoding, va + 4, va) or { return none }
 }
 
+struct EhPointer {
+	raw   u64
+	value u64
+}
+
 fn eh_encoded(img &Image, mut cursor Cursor, end u64, encoding u8, field_va u64, datarel u64) !u64 {
+	pointer := eh_pointer(img, mut cursor, end, encoding, field_va, datarel)!
+	return pointer.value
+}
+
+fn eh_pointer(img &Image, mut cursor Cursor, end u64, encoding u8, field_va u64, datarel u64) !EhPointer {
 	if encoding == 0xff { return error('omitted EH pointer') }
 	mut base := u64(0)
 	match encoding & 0x70 {
@@ -50,9 +60,10 @@ fn eh_encoded(img &Image, mut cursor Cursor, end u64, encoding u8, field_va u64,
 	cursor.pos += u64(width)
 	value := base + raw
 	if encoding & 0x80 != 0 && raw != 0 {
-		return img.read_pointer(value) or { return error('unmapped indirect EH pointer') }
+		resolved := img.read_pointer(value) or { return error('unmapped indirect EH pointer') }
+		return EhPointer{ raw: raw, value: resolved }
 	}
-	return value
+	return EhPointer{ raw: raw, value: value }
 }
 
 fn eh_cie(img &Image, start u64, body u64, end u64, table_start u64, table_va u64) !Cie {
@@ -155,7 +166,46 @@ fn load_eh_frame(mut img Image, va u64, size u64) ! {
 					continue
 				}
 				if function != 0 && range > 0 && range <= ~u64(0) - function {
+					// The FDE augmentation ends before its call-frame instructions.
+					// A zero raw relative LSDA pointer is null, despite its nonzero base.
+					mut has_lsda := false
+					mut instructions := cursor.pos
+					if cie.sized {
+						augmentation := uleb(&img.data, mut cursor, record_end) or {
+							malformed++
+							pos = record_end
+							continue
+						}
+						if augmentation > record_end - cursor.pos {
+							malformed++
+							pos = record_end
+							continue
+						}
+						instructions = cursor.pos + augmentation
+						if cie.lsda_encoding != 0xff {
+							if pointer := eh_pointer(&img, mut cursor, instructions, cie.lsda_encoding, va + cursor.pos - start, img.image_base) {
+								has_lsda = pointer.raw != 0 && pointer.value != 0
+							} else {
+								malformed++
+							}
+						}
+					}
 					img.add_function(function, range, '', 'eh_frame')
+					frame_at_start := instructions < record_end && img.data[int(instructions)] in [
+						u8(0x0c),
+						0x0d,
+						0x0e,
+						0x0f,
+						0x12,
+						0x13,
+					]
+					for i in 0 .. img.functions.len {
+						if img.functions[i].address == function && img.functions[i].source == 'eh_frame' {
+							img.functions[i].unwind_record = va + record - start
+							img.functions[i].lsda = has_lsda
+							img.functions[i].frame_at_start = frame_at_start
+						}
+					}
 				}
 			} else {
 				malformed++

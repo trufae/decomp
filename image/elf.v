@@ -136,8 +136,6 @@ fn load_elf(mut img Image) ! {
 	mut dynsyms := ElfSymbols{}
 	mut frame_va := u64(0)
 	mut frame_size := u64(0)
-	mut plt_va := u64(0)
-	mut plt_skip := u64(16)
 	for sh in raw_sections {
 		name := if u64(sh.name) < names_size {
 			cstring(&img.data, checked_add(names_off, u64(sh.name))!, names_size - u64(sh.name)) or { '' }
@@ -174,11 +172,6 @@ fn load_elf(mut img Image) ! {
 			frame_va = sh.address
 			frame_size = sh.size
 		}
-		if name == '.plt.sec' {
-			plt_va = sh.address
-			plt_skip = 0
-		}
-		if name == '.plt' && plt_va == 0 { plt_va = sh.address }
 		if sh.kind in [u32(2), 11] && int(sh.link) < raw_sections.len && sh.entry_size == 24 {
 			strtab := raw_sections[int(sh.link)]
 			table := ElfSymbols{ offset: sh.offset, count: sh.size / 24, strings: strtab.offset, string_size: strtab.size }
@@ -212,10 +205,10 @@ fn load_elf(mut img Image) ! {
 		ElfVersions{}
 	}
 	if tags[7] != 0 {
-		elf_relocations(mut img, tags[7], tags[8], dynsyms, &versions, 0, 0) or { img.warnings << err.msg() }
+		elf_relocations(mut img, tags[7], tags[8], dynsyms, &versions) or { img.warnings << err.msg() }
 	}
 	if tags[23] != 0 {
-		elf_relocations(mut img, tags[23], tags[2], dynsyms, &versions, plt_va, plt_skip) or { img.warnings << err.msg() }
+		elf_relocations(mut img, tags[23], tags[2], dynsyms, &versions) or { img.warnings << err.msg() }
 	}
 	if tags[36] != 0 { elf_relr(mut img, tags[36], tags[35]) or { img.warnings << err.msg() } }
 	if tags.len == 0 {
@@ -225,11 +218,12 @@ fn load_elf(mut img Image) ! {
 				if int(symsh.link) < raw_sections.len {
 					strsh := raw_sections[int(symsh.link)]
 					tab := ElfSymbols{ offset: symsh.offset, count: symsh.size / 24, strings: strsh.offset, string_size: strsh.size }
-					elf_relocations(mut img, sh.address, sh.size, tab, &versions, 0, 0) or { img.warnings << err.msg() }
+					elf_relocations(mut img, sh.address, sh.size, tab, &versions) or { img.warnings << err.msg() }
 				}
 			}
 		}
 	}
+	elf_import_stubs(mut img)
 	img.add_entry(tags[12], 'init')
 	img.add_entry(tags[13], 'fini')
 	elf_entry_array(mut img, tags[25], tags[27], 'init_array')
@@ -381,7 +375,7 @@ fn elf_dynamic_symbols(img &Image, tags &map[u64]u64) !ElfSymbols {
 	return ElfSymbols{ offset: off, count: count, strings: strings, string_size: tags[10] }
 }
 
-fn elf_relocations(mut img Image, va u64, size u64, table ElfSymbols, versions &ElfVersions, plt u64, skip u64) ! {
+fn elf_relocations(mut img Image, va u64, size u64, table ElfSymbols, versions &ElfVersions) ! {
 	span := img.file_span(va) or { return error('unmapped ELF relocation table') }
 	if size > u64(span.size) { return error('truncated ELF relocation table') }
 	for i in u64(0) .. size / 24 {
@@ -403,9 +397,8 @@ fn elf_relocations(mut img Image, va u64, size u64, table ElfSymbols, versions &
 			continue
 		}
 		name := elf_symbol_name(&img, table, sym) or { continue }
-		stub := if plt != 0 && kind == 7 { plt + skip + i * 16 } else { u64(0) }
 		identity := versions.of_symbol(&img, index) or { ElfVersion{} }
-		img.imports << Import{ name: name, library: identity.library.clone(), version: identity.version.clone(), slot: slot, stub: stub, weak: sym.bind == 2 }
+		img.imports << Import{ name: name, library: identity.library.clone(), version: identity.version.clone(), slot: slot, weak: sym.bind == 2 }
 	}
 }
 

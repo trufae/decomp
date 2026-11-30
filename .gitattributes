@@ -1,0 +1,3 @@
+# TSV fixtures retain empty final fields as trailing tabs.
+*.tsv whitespace=-blank-at-eol
+*.libsig binary

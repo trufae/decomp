@@ -4,6 +4,40 @@ module ir
 import math
 import math.bits as fbits
 
+pub fn eval_float_fma(width int, a u64, b u64, c u64) !u64 {
+	if width == 32 {
+		x := fbits.f32_from_bits(u32(a))
+		y := fbits.f32_from_bits(u32(b))
+		z := fbits.f32_from_bits(u32(c))
+		return u64(fbits.f32_bits(float_fma32(x, y, z)))
+	}
+	if width == 64 {
+		return fbits.f64_bits(math.fma(fbits.f64_from_bits(a), fbits.f64_from_bits(b), fbits.f64_from_bits(c)))
+	}
+	return error('fused arithmetic requires 32-bit or 64-bit operands')
+}
+
+pub fn eval_float_round(width int, a u64, mode int) !u64 {
+	if width !in [32, 64] || mode !in [0, 1, 2, 3] {
+		return error('unsupported floating rounding mode or width')
+	}
+	exponent := if width == 32 { u64(0x7f800000) } else { u64(0x7ff0000000000000) }
+	fraction := if width == 32 { u64(0x007fffff) } else { u64(0x000fffffffffffff) }
+	// Preserve the payload and sign; ROUND quiets a signalling NaN under P2.
+	if a & exponent == exponent {
+		if a & fraction == 0 { return a & width_mask(width) }
+		return (a | (if width == 32 { u64(0x00400000) } else { u64(0x0008000000000000) })) & width_mask(width)
+	}
+	x := if width == 32 { f64(fbits.f32_from_bits(u32(a))) } else { fbits.f64_from_bits(a) }
+	rounded := match mode {
+		0 { math.round_to_even(x) }
+		1 { math.floor(x) }
+		2 { math.ceil(x) }
+		else { math.trunc(x) }
+	}
+	return if width == 32 { u64(fbits.f32_bits(f32(rounded))) } else { fbits.f64_bits(rounded) }
+}
+
 // Floating operations consume and produce raw IEEE-754 bits. As in fast-decomp,
 // these semantics assume the ABI's default round-to-nearest environment with
 // masked exceptions and no DAZ/FTZ. NaN payloads depend on the host; the optimizer

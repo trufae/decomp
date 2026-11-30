@@ -1,7 +1,5 @@
 module libdata
 
-import strconv
-
 enum IdentityKind {
 	any
 	rule
@@ -242,26 +240,4 @@ fn (cat &Catalogue) select_noreturn(name &string, identity &Identity, libc_only 
 		if cat.score(identity, &cat.families[family_id], name, libc_only) >= 0 { return true }
 	}
 	return false
-}
-
-fn legacy_rust_path(raw &string) ?string {
-	if !raw.starts_with('_ZN') || !raw.ends_with('E') { return none }
-	mut cursor := 3
-	mut parts := []string{}
-	for cursor < raw.len - 1 {
-		start := cursor
-		for cursor < raw.len - 1 && (*raw)[cursor].is_digit() { cursor++ }
-		if cursor == start { return none }
-		length := strconv.parse_uint(raw[start..cursor], 10, 32) or { return none }
-		if length == 0 || length > u64(raw.len - 1 - cursor) { return none }
-		parts << raw[cursor..cursor + int(length)].clone()
-		cursor += int(length)
-		if parts.len > 32 { return none }
-	}
-	if parts.len < 3 || cursor != raw.len - 1 { return none }
-	hash := parts.last()
-	if hash.len != 17 || hash[0] != `h` { return none }
-	for i in 1 .. hash.len { if !hash[i].is_hex_digit() { return none } }
-	if parts[0] !in ['core', 'alloc', 'std', '__rustc'] { return none }
-	return parts[..parts.len - 1].join('::')
 }

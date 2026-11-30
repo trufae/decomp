@@ -214,11 +214,15 @@ fn pe_exports(mut img Image, dir PeDirectory) ! {
 
 fn pe_pdata(mut img Image, dir PeDirectory) ! {
 	if dir.size / 12 > u64(img.data.len / 12) { return error('oversized PE exception table') }
+	mut handlers := []HandlerRecord{}
 	for i in u64(0) .. dir.size / 12 {
 		p := checked_add(dir.address, i * 12)!
 		start := u64(pe_field(&img, p)!)
 		end := u64(pe_field(&img, p + 4)!)
-		unwind := u64(pe_field(&img, p + 8)!)
+		mut unwind := u64(pe_field(&img, p + 8)!)
+		if unwind & 1 != 0 {
+			unwind = u64(img.read_u32(checked_add(img.image_base, unwind & ~u64(1))! + 8) or { u32(0) })
+		}
 		if start == 0 || end <= start { continue }
 		address := checked_add(img.image_base, start)!
 		img.add_function(address, end - start, '', 'pdata')
@@ -228,14 +232,20 @@ fn pe_pdata(mut img Image, dir PeDirectory) ! {
 			u := checked_add(img.image_base, unwind)!
 			flags := img.read_u8(u) or { continue }
 			codes := img.read_u8(u + 2) or { continue }
+			annotate_pe_unwind(mut img, address, u, flags, codes)
 			if (flags >> 3) & 3 != 0 && (flags >> 3) & 4 == 0 {
 				handler_off := u + 4 + ((u64(codes) + 1) & ~u64(1)) * 2
 				if handler := img.read_u32(handler_off) {
-					img.add_function(checked_add(img.image_base, u64(handler))!, 0, '', 'exception_handler')
+					address_ := checked_add(img.image_base, u64(handler))!
+					img.add_function(address_, 0, '', 'exception_handler')
+					if img.is_executable(address_) {
+						handlers << HandlerRecord{ start: address, handler: address_, data: checked_add(handler_off, 4)! }
+					}
 				}
 			}
 		}
 	}
+	analyze_msvc_eh(mut img, &handlers)
 }
 
 fn pe_relocations(mut img Image, dir PeDirectory) ! {
@@ -293,8 +303,12 @@ fn pe_debug(mut img Image, dir PeDirectory) ! {
 		size := u64(pe_field(&img, p + 16)!)
 		off := u64(pe_field(&img, p + 24)!)
 		if size >= 24 && read32(&img.data, off)! == 0x53445352 {
+			check_range(&img.data, off, size)!
 			img.debug_file = cstring(&img.data, off + 24, size - 24)!
 			img.build_id = img.data[int(off + 4)..int(off + 20)].hex()
+			mut guid := [16]u8{}
+			for j in 0 .. 16 { guid[j] = img.data[int(off) + 4 + j] }
+			img.codeview = CodeView{ guid: guid, age: read32(&img.data, off + 20)!, path: img.debug_file.clone() }
 		}
 	}
 }

@@ -143,11 +143,14 @@ fn read_before_write(f &discover.Function, indices &map[u64]int, masks &[]u64, a
 		}
 		if b.end == .tail_call {
 			mut target_mask := abi_mask(abi)
+			mut known_target := false
 			for call in f.calls {
 				if call.tail && call.address >= b.address && call.address < b.end_address && call.target in *indices {
 					target_mask = (*masks)[(*indices)[call.target]]
+					known_target = true
 				}
 			}
+			if !known_target { unknown = true }
 			uses[bi] |= target_mask & ~defs[bi]
 		}
 	}

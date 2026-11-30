@@ -6,6 +6,7 @@ does not yet compile under ownership. No test silently drops -ownership.
 """
 from pathlib import Path
 import os
+import shlex
 import re
 import subprocess
 import sys
@@ -16,6 +17,7 @@ build = root / 'build' / 'tests'
 build.mkdir(parents=True, exist_ok=True)
 v = os.environ.get('VEXE', 'v')
 cc = os.environ.get('CC', 'cc')
+cflags = shlex.split(os.environ.get('DECOMP_TEST_CFLAGS', '-pipe -g0'))
 low_disk = os.environ.get('DECOMP_TEST_LOW_DISK') == '1'
 memory_diagnostic = re.compile(
     r'double\s+(?:[A-Za-z_][A-Za-z_0-9]*\.)?free|double[- ]free|'
@@ -27,16 +29,14 @@ memory_diagnostic = re.compile(
 
 
 def execute(command):
-    if low_disk:
-        # Opt-in for small development workspaces. Each compiler process gets
-        # its own cache and temporary files, which are removed after it exits.
-        with tempfile.TemporaryDirectory(prefix='test-tmp-', dir=build.parent) as temporary:
-            environment = os.environ.copy()
-            environment['VTMP'] = temporary
-            environment['TMPDIR'] = temporary
-            return subprocess.run(command, cwd=root, capture_output=True,
-                                  text=True, env=environment)
-    return subprocess.run(command, cwd=root, capture_output=True, text=True)
+    # Keep generated C and compiler caches bounded and local to this checkout.
+    # Runtime fixtures inherit the same temporary location as their process.
+    with tempfile.TemporaryDirectory(prefix='test-tmp-', dir=build.parent) as temporary:
+        environment = os.environ.copy()
+        environment['VTMP'] = temporary
+        environment['TMPDIR'] = temporary
+        return subprocess.run(command, cwd=root, capture_output=True,
+                              text=True, env=environment)
 
 
 def run_checked(command, label):
@@ -54,7 +54,7 @@ def run_checked(command, label):
 # test compilation. The negative fixture below checks that move checking is live.
 binary = root / 'bin' / 'decomp'
 binary.parent.mkdir(parents=True, exist_ok=True)
-if not run_checked([v, '-ownership', '-cc', cc, '-o', str(binary),
+if not run_checked([v, '-ownership', '-cc', cc, '-cflags', ' '.join(cflags), '-o', str(binary),
                     str(root / 'cmd' / 'decomp')], 'ownership CLI build'):
     sys.exit(1)
 
@@ -74,7 +74,7 @@ failed = []
 for test in tests:
     output = build / (test.parent.name + '_' + test.stem)
     label = str(test.relative_to(root))
-    command = [v, '-ownership', '-cc', cc, '-o', str(output), str(test)]
+    command = [v, '-ownership', '-cc', cc, '-cflags', ' '.join(cflags), '-o', str(output), str(test)]
     if not run_checked(command, label + ' compilation') or not run_checked([str(output)], label):
         failed.append(label)
     else:
@@ -83,6 +83,9 @@ for test in tests:
             output.unlink(missing_ok=True)
 if failed:
     sys.exit('FAILED: ' + ', '.join(failed))
-if not run_checked([sys.executable, str(root / 'tests' / 'integration.py')], 'CLI integration'):
-    sys.exit(1)
-print(f'PASS {len(tests)} ownership-compiled test suites and CLI integration', flush=True)
+for script in ['integration.py', 'libsig_integration.py', 'project_subjects.py']:
+    arguments = [str(binary)] if script == 'libsig_integration.py' else []
+    if not run_checked([sys.executable, str(root / 'tests' / script), *arguments], script):
+        sys.exit(1)
+    print('PASS', script, flush=True)
+print(f'PASS {len(tests)} ownership-compiled test suites and 3 CLI integration suites', flush=True)

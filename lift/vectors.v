@@ -135,6 +135,8 @@ fn join_vector_elements(mut f ir.Function, block int, values &[]int, bits int, a
 
 fn lift_vector(mut f ir.Function, block int, ins &x86.Instruction) bool {
 	if ins.encoding !in [.legacy, .vex] || ins.locked || ins.rep || ins.repne { return false }
+	if lift_vector_intrinsic(mut f, block, ins) { return true }
+	if lift_vector_extra(mut f, block, ins) { return true }
 	name := if ins.encoding == .vex && ins.mnemonic.starts_with('v') {
 		ins.mnemonic[1..]
 	} else {

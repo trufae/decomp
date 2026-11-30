@@ -14,6 +14,8 @@ pub fn function(img &image.Image, program &discover.Program, graph &discover.Fun
 		discover.identifier(&graph.name)
 	}, graph.address, if img.abi == .win64 { ir.Abi.win64 } else { ir.Abi.sysv })
 	result_root := result_register(graph)
+	mut recovered_calls := map[u64]u64{}
+	for call in graph.calls { if call.target != 0 { recovered_calls[call.address] = call.target } }
 	mut blocks := map[u64]int{}
 	for b in graph.blocks { blocks[b.address] = f.add_block(b.address) }
 	mut external := []u64{}
@@ -28,61 +30,74 @@ pub fn function(img &image.Image, program &discover.Program, graph &discover.Fun
 	if graph.address in blocks { f.entry = blocks[graph.address] }
 	for bi in 0 .. graph.blocks.len {
 		block := &graph.blocks[bi]
+		mut current := bi
 		for id in block.instructions {
 			ins := &graph.instructions[id]
 			if ins.is_terminator() { continue }
+			if next := lift_string(mut f, current, ins) {
+				current = next
+				continue
+			}
 			if ins.flow in [.call, .indirect_call] {
-				lift_call(mut f, bi, img, program, ins, false)
-			} else if !lift_instruction(mut f, bi, ins) {
-				unknown(mut f, bi, ins)
+				lift_call(mut f, current, img, program, ins, recovered_calls[ins.address] or { ins.target }, false)
+			} else if !lift_instruction(mut f, current, ins) {
+				unknown(mut f, current, ins)
 			}
 		}
 		if block.instructions.len == 0 {
-			f.set_term(bi, ir.Term{ kind: .invalid })
+			f.set_term(current, ir.Term{ kind: .invalid })
 			continue
 		}
 		last := &graph.instructions[block.instructions.last()]
 		match block.end {
 			.ret {
-				result := read_root(mut f, bi, result_root, 64, last.address)
-				f.set_term(bi, ir.Term{ kind: .ret, value: result, address: last.address })
+				sp := read_root(mut f, current, 4, 64, last.address)
+				adjustment := u64(8) + if last.visible_count > 0 && last.operands[0].kind == .imm {
+					last.operands[0].immediate & 0xffff
+				} else {
+					u64(0)
+				}
+				size := constant(mut f, current, adjustment, 64, last.address)
+				next_sp := binary(mut f, current, .add, sp, size, 64, last.address)
+				set_root(mut f, current, 4, next_sp, 64, last.address)
+				result := read_root(mut f, current, result_root, 64, last.address)
+				f.set_term(current, ir.Term{ kind: .ret, value: result, address: last.address })
 			}
 			.jump, .fallthrough {
 				if block.edges.len > 0 && block.edges[0].target in blocks {
-					f.set_term(bi, ir.Term{ kind: .jump, target: blocks[block.edges[0].target], address: last.address })
+					f.set_term(current, ir.Term{ kind: .jump, target: blocks[block.edges[0].target], address: last.address })
 				} else {
-					f.set_term(bi, ir.Term{ kind: .invalid, address: last.address })
+					f.set_term(current, ir.Term{ kind: .invalid, address: last.address })
 				}
 			}
 			.branch {
-				cond := branch_condition(mut f, bi, last)
+				cond := branch_condition(mut f, current, last)
 				if block.edges.len == 2 && block.edges[0].target in blocks && block.edges[1].target in blocks {
-					f.set_term(bi, ir.Term{ kind: .branch, cond: cond, target: blocks[block.edges[0].target], other: blocks[block.edges[1].target], address: last.address })
+					f.set_term(current, ir.Term{ kind: .branch, cond: cond, target: blocks[block.edges[0].target], other: blocks[block.edges[1].target], address: last.address })
 				} else {
 					note := f.add_note('conditional transfer outside the recovered graph: ${last.text}')
-					f.set_term(bi, ir.Term{ kind: .invalid, cond: cond, address: last.address, note: note })
+					f.set_term(current, ir.Term{ kind: .invalid, cond: cond, address: last.address, note: note })
 				}
 			}
 			.tail_call {
 				if last.flow in [.jump, .indirect_jump] {
-					lift_call(mut f, bi, img, program, last, true)
+					lift_call(mut f, current, img, program, last, recovered_calls[last.address] or { last.target }, true)
 				} else if block.edges.len > 0 {
 					target := block.edges[0].target
-					args := call_arguments(mut f, bi, last.address)
+					args := call_arguments(mut f, current, last.address)
 					site := f.add_call(ir.CallSite{ target: target, name: callee_name(program, img, target, 0), args: args, arg_regs: ir.candidate_argument_registers(f.abi), writes: ir.caller_saved_registers(f.abi) })
-					value := f.append(bi, ir.Inst{ op: .call, bits: 64, imm: u64(site), address: last.address })
-					f.set_term(bi, ir.Term{ kind: .ret, value: value, address: last.address })
+					f.set_term(current, ir.Term{ kind: .tail_call, target_address: target, site: site, address: last.address })
 				} else {
-					f.set_term(bi, ir.Term{ kind: .invalid, address: last.address })
+					f.set_term(current, ir.Term{ kind: .invalid, address: last.address })
 				}
 			}
 			.indirect_jump {
 				value := if last.visible_count > 0 {
-					read_operand(mut f, bi, &last.operands[0], 64, last.address)
+					read_operand(mut f, current, &last.operands[0], 64, last.address)
 				} else {
 					-1
 				}
-				mut dispatch := bi
+				mut dispatch := current
 				if value >= 0 {
 					for edge in block.edges {
 						if edge.target !in blocks { continue }
@@ -96,10 +111,10 @@ pub fn function(img &image.Image, program &discover.Program, graph &discover.Fun
 				f.set_term(dispatch, ir.Term{ kind: .indirect_jump, value: value, address: last.address })
 			}
 			.trap {
-				f.set_term(bi, ir.Term{ kind: .trap, address: last.address, note: f.add_note(last.text.clone()) })
+				f.set_term(current, ir.Term{ kind: .trap, address: last.address, note: f.add_note(last.text.clone()) })
 			}
-			.noreturn { f.set_term(bi, ir.Term{ kind: .unreachable, address: last.address }) }
-			.invalid { f.set_term(bi, ir.Term{ kind: .invalid, address: last.address }) }
+			.noreturn { f.set_term(current, ir.Term{ kind: .unreachable, address: last.address }) }
+			.invalid { f.set_term(current, ir.Term{ kind: .invalid, address: last.address }) }
 		}
 	}
 	for target in external {
@@ -110,8 +125,7 @@ pub fn function(img &image.Image, program &discover.Program, graph &discover.Fun
 		}
 		args := call_arguments(mut f, block, target)
 		site := f.add_call(ir.CallSite{ target: target, name: callee_name(program, img, target, 0), args: args, arg_regs: ir.candidate_argument_registers(f.abi), writes: ir.caller_saved_registers(f.abi) })
-		value := f.append(block, ir.Inst{ op: .call, bits: 64, imm: u64(site), address: target })
-		f.set_term(block, ir.Term{ kind: .ret, value: value, address: target })
+		f.set_term(block, ir.Term{ kind: .tail_call, target_address: target, site: site, address: target })
 	}
 	return f
 }
@@ -382,7 +396,15 @@ fn lift_instruction(mut f ir.Function, block int, ins &x86.Instruction) bool {
 		set_root(mut f, block, 16, unary(mut f, block, .bit_not, old, 1, address), 1, address)
 		return true
 	}
-	if ins.locked || ins.rep || ins.repne { return false }
+	if lift_scalar_extra(mut f, block, ins) { return true }
+	if ins.rep || ins.repne { return false }
+	// Like the upstream machine model, the IR describes one sequential execution.
+	// LOCK changes atomicity, not these read/modify/write values or flags.
+	if ins.locked && (*mnemonic !in ['add', 'adc', 'sub', 'sbb', 'and', 'or', 'xor', 'inc', 'dec',
+		'not', 'neg', 'xchg', 'xadd', 'cmpxchg', 'bts', 'btr', 'btc']
+		|| ins.visible_count == 0 || ins.operands[0].kind != .memory) {
+		return false
+	}
 	if lift_extended(mut f, block, ins) { return true }
 	if lift_vector(mut f, block, ins) { return true }
 	for op in ins.operands {
@@ -523,10 +545,8 @@ fn callee_name(program &discover.Program, img &image.Image, target u64, slot u64
 			return if f.c_name.len > 0 { f.c_name.clone() } else { discover.identifier(&f.name) }
 		}
 	}
-	for imp in img.imports {
-		if (target != 0 && imp.stub == target) || (slot != 0 && imp.slot == slot) {
-			return discover.identifier(&imp.name)
-		}
+	if index := img.import_index(target, slot) {
+		return discover.identifier(&img.imports[index].name)
 	}
 	return if target == 0 { '' } else { 'sub_${target:x}' }
 }
@@ -539,17 +559,20 @@ fn call_arguments(mut f ir.Function, block int, address u64) []int {
 	return args
 }
 
-fn lift_call(mut f ir.Function, block int, img &image.Image, program &discover.Program, ins &x86.Instruction, tail bool) {
+fn lift_call(mut f ir.Function, block int, img &image.Image, program &discover.Program, ins &x86.Instruction, target u64, tail bool) {
 	slot := ins.constant_memory_address() or { u64(0) }
-	name := callee_name(program, img, ins.target, slot)
-	indirect := if !ins.has_target && name.len == 0 && ins.visible_count > 0 {
+	name := callee_name(program, img, target, slot)
+	indirect := if !ins.has_target && target == 0 && name.len == 0 && ins.visible_count > 0 {
 		read_operand(mut f, block, &ins.operands[0], 64, ins.address)
 	} else {
 		-1
 	}
 	args := call_arguments(mut f, block, ins.address)
-	site := f.add_call(ir.CallSite{ name: name, target: ins.target, slot: slot, indirect: indirect, args: args, arg_regs: ir.candidate_argument_registers(f.abi), writes: ir.caller_saved_registers(f.abi), likely: true })
+	site := f.add_call(ir.CallSite{ name: name, target: target, slot: slot, indirect: indirect, args: args, arg_regs: ir.candidate_argument_registers(f.abi), writes: ir.caller_saved_registers(f.abi), likely: true })
+	if tail {
+		f.set_term(block, ir.Term{ kind: .tail_call, value: indirect, target_address: target, site: site, address: ins.address })
+		return
+	}
 	value := f.append(block, ir.Inst{ op: .call, bits: 64, imm: u64(site), address: ins.address })
 	set_root(mut f, block, 0, value, 64, ins.address)
-	if tail { f.set_term(block, ir.Term{ kind: .ret, value: value, address: ins.address }) }
 }

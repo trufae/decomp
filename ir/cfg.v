@@ -108,7 +108,7 @@ pub fn live_entry_registers(f &Function) []int {
 	for bid in 0 .. n {
 		for id in f.blocks[bid].instructions {
 			inst := f.insts[id]
-			if inst.op == .get_reg {
+			if inst.op in [.get_reg, .entry_reg] {
 				index := bid * words + inst.reg / 64
 				uses[index] |= (u64(1) << (inst.reg % 64)) & ~defs[index]
 			} else if inst.op == .set_reg {

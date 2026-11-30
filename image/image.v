@@ -83,11 +83,12 @@ pub:
 	library string
 	version string
 	slot    u64
-	stub    u64
 	ordinal u32
 	weak    bool
 	delayed bool
 	addend  i64
+pub mut:
+	stub u64
 }
 
 pub struct Export {
@@ -99,11 +100,19 @@ pub:
 }
 
 pub struct FunctionHint {
-pub:
-	address u64
-	size    u64
-	name    string
-	source  string
+pub mut:
+	address         u64
+	size            u64
+	name            string
+	source          string
+	unwind_record   u64
+	handler         bool
+	lsda            bool
+	chained         bool
+	chain_parent    u64
+	frame_at_start  bool
+	prologue_offset u32
+	frame_depth     i32 = i32(-2147483648)
 }
 
 pub struct EntryPoint {
@@ -122,29 +131,44 @@ pub:
 // Image owns its bytes and metadata. Pass &Image to borrow it between pipeline stages.
 pub struct Image {
 pub mut:
-	data            []u8
-	format          Format
-	arch            Arch
-	abi             Abi
-	image_base      u64
-	entry           u64
-	mappings        []Mapping
-	sections        []Section
-	symbols         []Symbol
-	imports         []Import
-	exports         []Export
-	functions       []FunctionHint
-	entries         []EntryPoint
-	pointers        []PointerSlot
-	warnings        []string
-	libraries       []string
-	debug_file      string
-	build_id        string
-	security_cookie u64
-	guard_slots     []u64
-	tls             ?Tls
+	data       []u8
+	format     Format
+	arch       Arch
+	abi        Abi
+	image_base u64
+	entry      u64
+	mappings   []Mapping
+	sections   []Section
+	symbols    []Symbol
+	imports    []Import
+	// An import may have more than one callable PLT entry. Keys are entry VAs;
+	// values are its loader slot, independent of import table sorting.
+	import_stubs       map[u64]u64
+	exports            []Export
+	functions          []FunctionHint
+	entries            []EntryPoint
+	pointers           []PointerSlot
+	warnings           []string
+	libraries          []string
+	debug_file         string
+	build_id           string
+	codeview           ?CodeView
+	funclets           []Funclet
+	exception_handlers []ExceptionHandler
+	toolchain          Toolchain
+	security_cookie    u64
+	guard_slots        []u64
+	tls                ?Tls
 mut:
 	tables_sorted bool
+}
+
+// CodeView identity binds a PDB's GUID and linker age to this image.
+pub struct CodeView implements IClone {
+pub:
+	guid [16]u8
+	age  u32
+	path string
 }
 
 // open reads a stable, private copy of a file. No code from the image is executed.
@@ -171,6 +195,7 @@ pub fn parse(data []u8) !Image {
 		}
 	}
 	img.finish()!
+	img.toolchain = identify_toolchain(&img)
 	return img
 }
 
@@ -203,6 +228,16 @@ pub fn (img &Image) mapping_at(va u64) ?Mapping {
 pub fn (img &Image) is_executable(va u64) bool {
 	m := img.mapping_at(va) or { return false }
 	return m.executable
+}
+
+pub fn (img &Image) import_index(target u64, slot u64) ?int {
+	resolved := if target != 0 { img.import_stubs[target] or { slot } } else { slot }
+	for index, imported in img.imports {
+		if (resolved != 0 && imported.slot == resolved) || (target != 0 && imported.stub == target) {
+			return index
+		}
+	}
+	return none
 }
 
 pub fn (img &Image) file_offset(va u64) ?u64 {

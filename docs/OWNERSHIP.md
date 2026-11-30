@@ -17,7 +17,11 @@ owners are:
 | `discover.Program` | Discovered functions and their graphs | Borrowed `&discover.Program` and `&discover.Function` parameters |
 | `discover.Function` | Decoded instructions, blocks, calls, references, and diagnostics | Borrowed while lifting; the graph is not consumed |
 | `ir.Function` | Instruction and block arenas, call/effect metadata, and notes | `&ir.Function` for readers and `mut ir.Function` for passes |
-| `ir.Presentation` | Asserted display names | Borrowed during rendering; never changes the IR |
+| `ir.Presentation` | Asserted display names, fields, type hints and call presentation | Borrowed during rendering; never changes the IR |
+| `pipeline.Prepared` | Whole-program contracts, demand/type/class facts, declarations and data indices | Borrowed by repeated renders and resident queries |
+| `pipeline.Result` / `DecompileDescription` | Rendered text, verification and structured description facts | Borrowed serialization; each result owns its strings and arrays |
+| `project.Project` / `TypeLibrary` | Assertions, provenance, declarations and type/layout arenas | Borrowed validation and explicit independent bound-library clones |
+| Native name parsers | Bounded name/type arenas and substitution dictionaries | Integer child IDs; borrowed serializers |
 
 `ir.Inst`, `ir.Term`, and value IDs contain scalar fields and are copyable.
 Instructions do not contain per-expression strings or reference-counted nodes.
@@ -25,10 +29,10 @@ The arrays and text metadata surrounding them have a single owning aggregate.
 The IR uses integer IDs to reference instructions and blocks, so editing an arena
 does not create dangling pointers into a reallocated array.
 
-Constructors return an owner by value. Discovery fills a caller-owned graph
-through `explore_into(..., mut graph)` and then returns it. Borrowed readers do not
-take ownership: `ir.verify`, `ir.control_flow`, `ir.emit`, and `ir.emit_with` can be
-called repeatedly with the same function. The interpreter borrows its initial
+Constructors return an owner by value. Discovery and analysis fill owned result
+aggregates through mutable helper parameters before returning them. Borrowed
+readers do not take ownership: `ir.verify`, `ir.control_flow`, `ir.emit`, and
+`ir.emit_with` can be called repeatedly with the same function. The interpreter borrows its initial
 register array and memory map, explicitly clones both, and returns its own final
 state. Tests use `Function.clone()` when they need an independent before/after
 copy. `implements IClone` requests the compiler's aggregate clone support; plain
@@ -39,6 +43,22 @@ another owner. Taking an owning map entry by value can move the entry, so code
 must not treat such a lookup as an unrestricted shared reference. A reference to
 an array field is indexed through its array value when necessary; a pointer is
 not a license for unchecked indexing.
+
+## Resident and parser boundaries
+
+A resident server owns its `Session`, its retained `Prepared` facts, and a map of
+function text hashes and change generations. Read requests borrow those facts.
+A refresh constructs and validates a complete replacement before moving its
+owners into the active server. It retains no full function-text cache. The
+current refresh implementation recomputes all facts and confirms all text
+hashes; unchanged texts keep their prior change generation.
+
+Project annotations use a bounded native JSON arena so numeric subject indices,
+sizes and offsets retain their exact spelling and integer value. The service
+borrows the raw request when extracting annotation subtrees, and clones it for
+its independently owned request envelope. Name parsers similarly own one arena
+with integer references, and borrow it for full/short rendering. Neither design
+retains pointers into arrays that may grow.
 
 ## Garbage collection and C interoperation
 
@@ -53,9 +73,11 @@ leak-free execution here, especially for a resident session.
 The instruction decoder's C boundary is confined to `x86/decode.c.v` and the
 vendored Zydis adapter. The decoder borrows the input bytes for the duration of
 the call and copies decoded operands/text into the returned V instruction. No
-binary-derived pointer is retained by C after that call. The rest of the pipeline
-uses V-owned containers. The emitted C prelude is output data; it is not the
-implementation of the decompiler.
+binary-derived pointer is retained by C after that call. The scalar FMA
+interpreter also calls C `fmaf` for correctly rounded binary32 results; it passes
+only scalar values. Demanglers, project JSON parsing, discovery, analyses and the
+rest of the pipeline use V-owned containers. The emitted C prelude is output
+data; it is not the implementation of the decompiler.
 
 ## Build and verification
 
@@ -83,10 +105,10 @@ integration checks. Runtime double-free/use-after-free diagnostics fail the
 runner even if a process exits successfully. It does not silently retry a failed
 ownership build without the flag.
 
-For a workspace with little free disk, `DECOMP_TEST_LOW_DISK=1 make test` uses
-an isolated temporary compiler cache for each process and removes successful
-test executables afterward. This costs additional compilation time and runs
-the same ownership checks and semantic tests.
+Every process in the test runner receives an isolated temporary compiler cache
+that is removed afterward. For a workspace with little free disk,
+`DECOMP_TEST_LOW_DISK=1 make test` also removes successful test executables. It
+runs the same ownership checks and semantic tests.
 
 The per-file runner avoids a limitation observed with the pinned compiler:
 `v -ownership test ...` attempts to build the stock `vtest` tool itself with

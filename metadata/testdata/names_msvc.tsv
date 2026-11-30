@@ -1,0 +1,10 @@
+?area@Rect@@QEBAHXZ	int Rect::area(void) const	Rect::area	Rect__area	function
+??0Window@@QEAA@XZ	Window::Window(void)	Window::Window	Window__Window	function,ctor
+??1Window@@UEAA@XZ	virtual Window::~Window(void)	Window::~Window	Window__dtor	function,dtor
+??_7Window@@6B@	const Window::`vftable'	Window::`vftable'	Window__vftable	vtable
+??$g@H@@YAHH@Z	int g<int>(int)	g<int>	g_int	function,template
+??H@YA?AVA@@AEBV0@0@Z	class A operator+(class A const&, class A const&)	operator+	operator_add	function,operator
+??_GWindow@@UEAAPEAXI@Z	virtual void* Window::`scalar deleting destructor'(unsigned int)	Window::`scalar deleting destructor'	Window__scalar_deleting_destructor	function,dtor
+?Get@?$Pool@UStation@@$0BAA@@@QEAAPEAUStation@@I@Z	struct Station* Pool<struct Station, 256>::Get(unsigned int)	Pool<struct Station, 256>::Get	Pool_struct_Station_256__Get	function
+?func@?A0x1234@@YAXXZ	void `anonymous namespace'::func(void)	`anonymous namespace'::func	anon__func	function
+??_C@_05CJBACGMB@hello?$AA@	`string'	`string'	string	string

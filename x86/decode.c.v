@@ -32,22 +32,26 @@ struct C.fd_x86_operand {
 }
 
 struct C.fd_x86_instruction {
-	length          int
-	count           int
-	visible_count   int
-	category        int
-	operand_width   int
-	address_width   int
-	rep             int
-	repne           int
-	locked          int
-	encoding        int
-	flags_read      u32
-	flags_written   u32
-	flags_undefined u32
-	mnemonic        [32]char
-	text            [256]char
-	operands        [10]C.fd_x86_operand
+	length              int
+	count               int
+	visible_count       int
+	category            int
+	operand_width       int
+	address_width       int
+	rep                 int
+	repne               int
+	locked              int
+	encoding            int
+	displacement_offset int
+	displacement_size   int
+	immediate_offset    int
+	immediate_size      int
+	flags_read          u32
+	flags_written       u32
+	flags_undefined     u32
+	mnemonic            [32]char
+	text                [256]char
+	operands            [10]C.fd_x86_operand
 }
 
 fn C.fd_x86_decode(bytes &u8, count u64, address u64, out &C.fd_x86_instruction) int
@@ -153,28 +157,32 @@ fn from_raw(raw &C.fd_x86_instruction, address u64) Instruction {
 	if mnemonic == 'int' && operands.len > 0 && operands[0].immediate == 0x29 { flow = .trap }
 	if mnemonic == 'xbegin' { flow = .conditional_jump }
 	return Instruction{
-		address:         address
-		length:          raw.length
-		mnemonic:        mnemonic
-		text:            text
-		operands:        operands
-		visible_count:   raw.visible_count
-		flow:            flow
-		target:          target
-		has_target:      has_target
-		read_regs:       reads
-		write_regs:      writes
-		flags_read:      raw.flags_read
-		flags_written:   raw.flags_written
-		flags_undefined: raw.flags_undefined
-		reads_memory:    reads_memory
-		writes_memory:   writes_memory
-		operand_width:   raw.operand_width
-		address_width:   raw.address_width
-		rep:             raw.rep != 0
-		repne:           raw.repne != 0
-		locked:          raw.locked != 0
-		encoding:        match raw.encoding {
+		address:             address
+		length:              raw.length
+		mnemonic:            mnemonic
+		text:                text
+		operands:            operands
+		visible_count:       raw.visible_count
+		flow:                flow
+		target:              target
+		has_target:          has_target
+		read_regs:           reads
+		write_regs:          writes
+		flags_read:          raw.flags_read
+		flags_written:       raw.flags_written
+		flags_undefined:     raw.flags_undefined
+		reads_memory:        reads_memory
+		writes_memory:       writes_memory
+		operand_width:       raw.operand_width
+		address_width:       raw.address_width
+		rep:                 raw.rep != 0
+		repne:               raw.repne != 0
+		locked:              raw.locked != 0
+		displacement_offset: raw.displacement_offset
+		displacement_size:   raw.displacement_size
+		immediate_offset:    raw.immediate_offset
+		immediate_size:      raw.immediate_size
+		encoding:            match raw.encoding {
 			1 { Encoding.threednow }
 			2 { Encoding.xop }
 			3 { Encoding.vex }

@@ -10,6 +10,8 @@ mut:
 	provenance    string
 	format_seen   bool
 	left_preamble bool
+	source        string
+	line          int
 }
 
 struct Flags {
@@ -50,6 +52,7 @@ pub fn from_sources(abi Abi, sources &[]Source) !Catalogue {
 	mut cat := Catalogue{ abi: abi }
 	abi_definitions := read_abi_definitions(abi, sources)!
 	for source in sources { cat.read_source(source, &abi_definitions)! }
+	cat.finish_metadata()!
 	return cat
 }
 
@@ -112,8 +115,9 @@ fn (mut cat Catalogue) read_source(source &Source, abi_definitions &map[string]s
 		}
 	}
 	mut decoder := TypeDecoder{ abi: cat.abi, definitions: definitions, abi_definitions: (*abi_definitions).clone() }
-	mut state := ReadState{}
+	mut state := ReadState{ source: source.name.clone() }
 	for i, line in lines {
+		state.line = i + 1
 		if line.len == 0 { continue }
 		if line.len > 1024 * 1024 { return error('${source.name}:${i + 1}: row exceeds 1 MiB') }
 		cat.read_line(&line, mut state, mut decoder) or { return error('${source.name}:${i + 1}: ${err.msg()}') }
@@ -177,11 +181,16 @@ fn (mut cat Catalogue) read_line(line &string, mut state ReadState, mut decoder 
 				state.section = value.clone()
 			}
 			'records', 'constants' {
-				_ := parse_abi(&value)!
+				applies := parse_abi(&value)! == cat.abi
 				state.left_preamble = true
-				state.section = 'skip'
+				state.section = if applies { key.clone() } else { 'skip' }
 			}
-			'constant-sets', 'constant-args', 'abi-typedefs' {
+			'constant-sets', 'constant-args' {
+				if value.len > 0 { return error('${key} takes no directive argument') }
+				state.left_preamble = true
+				state.section = key.clone()
+			}
+			'abi-typedefs' {
 				state.left_preamble = true
 				state.section = 'skip'
 			}
@@ -209,6 +218,10 @@ fn (mut cat Catalogue) read_line(line &string, mut state ReadState, mut decoder 
 		'noreturn-symbols' { cat.noreturn_symbols[line.all_before('|')] = true }
 		'noreturn-rust-paths' { cat.noreturn_rust_paths << line.all_before('|') }
 		'fp-env-writers' { cat.fp_env_writers[line.all_before('|')] = true }
+		'records' { cat.read_record(line, state, mut decoder)! }
+		'constants' { cat.read_constant(line, state)! }
+		'constant-sets' { cat.read_constant_set(line, state)! }
+		'constant-args' { cat.read_constant_arguments(line, state)! }
 		'skip' {}
 		else { return error('row outside a data section') }
 	}

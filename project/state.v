@@ -44,7 +44,7 @@ fn property_bit(key &string) u8 {
 }
 
 fn annotation_address(text &string) !u64 {
-	if !text.starts_with('0x') || text.len < 3 {
+	if (!text.starts_with('0x') && !text.starts_with('0X')) || text.len < 3 || text.len > 18 {
 		return error('annotation addresses must be hexadecimal strings')
 	}
 	for i in 2 .. text.len {
@@ -53,42 +53,6 @@ fn annotation_address(text &string) !u64 {
 		}
 	}
 	return parse_address(text)
-}
-
-// json2 maps retain only the last duplicate key. Count members in the already
-// validated JSON text so repeated keys (including escaped spellings) are errors.
-fn annotation_member_count(text &string) int {
-	mut count := 0
-	mut depth := 0
-	mut cursor := 0
-	for cursor < text.len {
-		byte := (*text)[cursor]
-		cursor++
-		if byte in [`{`, `[`] {
-			depth++
-			continue
-		}
-		if byte in [`}`, `]`] {
-			depth--
-			continue
-		}
-		if byte != `"` { continue }
-		for cursor < text.len {
-			current := (*text)[cursor]
-			cursor++
-			if current == `\\` {
-				cursor++
-				continue
-			}
-			if current == `"` { break }
-		}
-		if depth == 1 {
-			mut after := cursor
-			for after < text.len && (*text)[after] in [` `, `\t`, `\n`, `\r`] { after++ }
-			if after < text.len && (*text)[after] == `:` { count++ }
-		}
-	}
-	return count
 }
 
 fn (r &Annotation) properties() u8 {
@@ -136,7 +100,7 @@ fn apply_annotation(mut facts Facts, r &Annotation, line int) {
 		facts.name_source = if r.delete {
 			Provenance{}
 		} else {
-			Provenance{ line: line, by: r.by.clone(), note: r.note.clone() }
+			Provenance{ line: line, by: r.by.clone(), note: r.note.clone(), fp: r.fp.clone(), size: r.size, metadata: r.metadata }
 		}
 	}
 	if all || selected & 2 != 0 {
@@ -144,7 +108,7 @@ fn apply_annotation(mut facts Facts, r &Annotation, line int) {
 		facts.sig_source = if r.delete {
 			Provenance{}
 		} else {
-			Provenance{ line: line, by: r.by.clone(), note: r.note.clone() }
+			Provenance{ line: line, by: r.by.clone(), note: r.note.clone(), fp: r.fp.clone(), size: r.size, metadata: r.metadata }
 		}
 	}
 	if all || selected & 4 != 0 {
@@ -152,7 +116,7 @@ fn apply_annotation(mut facts Facts, r &Annotation, line int) {
 		facts.comment_source = if r.delete {
 			Provenance{}
 		} else {
-			Provenance{ line: line, by: r.by.clone(), note: r.note.clone() }
+			Provenance{ line: line, by: r.by.clone(), note: r.note.clone(), fp: r.fp.clone(), size: r.size, metadata: r.metadata }
 		}
 	}
 	if all || selected & 8 != 0 {
@@ -160,7 +124,7 @@ fn apply_annotation(mut facts Facts, r &Annotation, line int) {
 		facts.type_source = if r.delete {
 			Provenance{}
 		} else {
-			Provenance{ line: line, by: r.by.clone(), note: r.note.clone() }
+			Provenance{ line: line, by: r.by.clone(), note: r.note.clone(), fp: r.fp.clone(), size: r.size, metadata: r.metadata }
 		}
 	}
 }
@@ -170,22 +134,8 @@ fn apply_annotation(mut facts Facts, r &Annotation, line int) {
 pub fn (p &Project) effective() map[string]Facts {
 	mut result := map[string]Facts{}
 	for i, r in p.records {
-		kind := if r.func.len > 0 {
-			'func'
-		} else if r.line.len > 0 {
-			'line'
-		} else {
-			'global'
-		}
-		subject := if r.func.len > 0 {
-			r.func.clone()
-		} else if r.line.len > 0 {
-			r.line.clone()
-		} else {
-			r.global.clone()
-		}
-		address := parse_address(&subject) or { continue }
-		key := '${kind}:0x${address:x}'
+		subject := r.subject() or { continue }
+		key := subject.key()
 		mut facts := result[key].clone()
 		apply_annotation(mut facts, &r, p.record_line(i))
 		result[key] = facts
@@ -195,17 +145,17 @@ pub fn (p &Project) effective() map[string]Facts {
 
 fn encode_record(r &Annotation) string {
 	mut fields := []string{}
-	if r.func.len > 0 { fields << '"func":' + json2.encode(r.func) }
-	if r.line.len > 0 { fields << '"line":' + json2.encode(r.line) }
-	if r.global.len > 0 { fields << '"global":' + json2.encode(r.global) }
+	if subject := r.subject() { fields << subject_json(&subject) }
 	selected := r.properties()
 	if selected & 1 != 0 { fields << '"name":' + json2.encode(r.name) }
 	if selected & 2 != 0 { fields << '"sig":' + json2.encode(r.sig) }
 	if selected & 8 != 0 { fields << '"type":' + json2.encode(r.typ) }
 	if selected & 4 != 0 { fields << '"comment":' + json2.encode(r.comment) }
 	if r.delete { fields << '"delete":true' }
-	if r.by.len > 0 { fields << '"by":' + json2.encode(r.by) }
-	if r.note.len > 0 { fields << '"note":' + json2.encode(r.note) }
+	if r.by.len > 0 || r.metadata & 1 != 0 { fields << '"by":' + json2.encode(r.by) }
+	if r.note.len > 0 || r.metadata & 2 != 0 { fields << '"note":' + json2.encode(r.note) }
+	if r.fp.len > 0 || r.metadata & 4 != 0 { fields << '"fp":' + json2.encode(r.fp) }
+	if size := r.size { fields << '"size":${size}' }
 	return '{' + fields.join(',') + '}'
 }
 
@@ -228,12 +178,15 @@ fn append_line(path string, text &string) ! {
 
 struct CompactGroup {
 mut:
-	name    string
-	sig     string
-	comment string
-	typ     string
-	by      string
-	note    string
+	name     string
+	sig      string
+	comment  string
+	typ      string
+	by       string
+	note     string
+	fp       string
+	size     ?u64
+	metadata u8
 }
 
 fn compact_groups(facts &Facts) []CompactGroup {
@@ -252,8 +205,8 @@ fn compact_groups(facts &Facts) []CompactGroup {
 			'type' { facts.type_source.clone() }
 			else { facts.comment_source.clone() }
 		}
-		if groups.len == 0 || groups.last().by != source.by || groups.last().note != source.note {
-			groups << CompactGroup{ by: source.by.clone(), note: source.note.clone() }
+		if groups.len == 0 || groups.last().by != source.by || groups.last().note != source.note || groups.last().fp != source.fp || groups.last().size != source.size || groups.last().metadata != source.metadata {
+			groups << CompactGroup{ by: source.by.clone(), note: source.note.clone(), fp: source.fp.clone(), size: source.size, metadata: source.metadata }
 		}
 		index := groups.len - 1
 		match property {
@@ -264,4 +217,24 @@ fn compact_groups(facts &Facts) []CompactGroup {
 		}
 	}
 	return groups
+}
+
+// apply appends an already parsed record to an in-memory preview, retaining its
+// physical line provenance for validation before a persistent batch append.
+pub fn (mut p Project) apply(record Annotation) {
+	p.records << record
+	p.record_lines << p.next_line
+	p.next_line++
+}
+
+pub fn append_records(path &string, records &[]Annotation) ! {
+	mut lines := []string{cap: records.len}
+	for record in records {
+		line := encode_record(record)
+		_ := parse_record(&line)!
+		lines << line
+	}
+	if lines.len == 0 { return }
+	text := lines.join('\n')
+	append_line(os.join_path(*path, 'annotations.jsonl'), &text)!
 }

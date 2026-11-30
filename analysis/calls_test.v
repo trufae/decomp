@@ -16,8 +16,11 @@ fn test_unresolved_callee_retains_every_possible_abi_argument() {
 	img := call_image([u8(0xe8), 1, 0, 0, 0, 0xc3, 0xff, 0xe0])
 	p := discover.discover(&img, &discover.Options{ gap_scan: false, pointer_scan: false })!
 	summaries := summarize(&p, .sysv)
-	assert summaries[1].unknown
-	assert summaries[1].parameter_mask == abi_mask(.sysv)
+	callee := p.find_address(0x1006) or { panic('indirect callee not discovered') }
+	assert p.functions[callee].blocks[0].end == .tail_call
+	assert p.functions[callee].calls[0].indirect && p.functions[callee].calls[0].target == 0
+	assert summaries[callee].unknown
+	assert summaries[callee].parameter_mask == abi_mask(.sysv)
 	mut f := lift.function(&img, &p, &p.functions[0])!
 	before := f.calls[0].args.len
 	refine_calls(mut f, &summaries)

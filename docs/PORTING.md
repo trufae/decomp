@@ -1,52 +1,105 @@
 # Port status and module map
 
-This document records the scope of the V implementation against fast-decomp at
-`b64727aded1f6bcd60d866de425a349978522f7b`. The V program is usable end to end,
-but this version does **not** claim feature, output, or performance parity with
-all 18 Rust crates. An upstream capability listed as missing below is not hidden
-behind a successful command or represented as validated semantics.
+Reference: fast-decomp `b64727aded1f6bcd60d866de425a349978522f7b`.
 
-| Upstream crate | V implementation | Scope and differences |
+The native V implementation translates algorithms across all 18 upstream crates.
+Owned arenas, scalar IDs, borrows and explicit clones adapt Rust's representation
+to V ownership. It does not invoke the Rust decompiler. The earlier small port
+omitted entire analysis/optimization stages; these now reach ordinary CLI,
+export and resident decompilation. Source-line counts do not establish parity.
+
+| Upstream | V implementation | Ported behavior |
 | --- | --- | --- |
-| `fd-core` | `image`, `discover`, `ir` data models | Owned V aggregates and scalar IDs replace the Rust shared models. |
-| `fd-image` | `image` | ELF64/PE64/Mach-O/fat, checked mappings, symbol/import/export and relocation readers, unwind/function hints. PDB/DWARF type and local-variable recovery is not implemented. |
-| `fd-x86` | `x86`, `lift` | Zydis replaces iced-x86. The V lifter implements the documented scalar/SSE/AVX subset; unsupported effects remain explicit. |
-| `fd-discover` | `discover` | Recursive discovery from loader hints and direct calls, conservative seeds, common jump tables with dynamic fallback. Some upstream thunk, exception, and indirect-target discovery passes remain unported. |
-| `fd-ir` | `ir` | Register-form bitvector IR with owned arenas, dominator checks, scalar vector lanes, interpretation and explicit effects. It is a native V design rather than the upstream SSA representation. |
-| `fd-opt` | `ir/optimize.v`, `analysis/stack.v` | Local propagation, constant folding, dead values, checked effects, exact local stack forwarding and ABI-aware dead flags. Full global SSA optimization, demand analysis, and all upstream loop transforms are not implemented. |
-| `fd-analysis` | `analysis`, `pipeline` | Fixed-point read-before-write call summaries and conservative argument filtering. Whole-program object/field/type constraints, alias sets, and complete stack-argument/return classification are not ported. |
-| `fd-structure` | `ir/cfg.v`, `ir/structure.v` | Proven simple diamonds, conditional returns, and loop shapes. General irreducible flow retains labels/gotos; no full region/AST system. |
-| `fd-emit` | `ir/emit.v`, `ir/prelude.h` | Deterministic C-like output, bitvector helpers, explicit unknowns, annotated names and source addresses. Complete typed field/local rewriting and AST equivalence checking remain unported. |
-| `fd-names` | `metadata` | Itanium/MSVC/Rust demangling and safe display identifiers. Full upstream runtime-string and engine-specific naming passes are not implemented. |
-| `fd-data` | `pipeline/data.v`, `metadata` | Static ASCII strings, code/data references, pointer evidence, class/vtable metadata. Full constant-argument formatting, grouped global layout and data structure recovery remain unported. |
-| `fd-classes` | `metadata/classes.v` | Itanium/MSVC RTTI, inheritance and virtual tables. Constructor/destructor inference, complete virtual-call typing and nonvirtual class grouping are not implemented. |
-| `fd-libdata` | `libdata` | Native parser and owned catalogue for preserved upstream library declaration data; see the module README for integrated rows and lookup rules. |
-| `fd-libid` | Not yet ported | Statically linked MSVC signature matching, `.libsig` build/merge/truth commands, and PDB-based signature generation are absent. |
-| `fd-project` | `project` | Native versioned project, full binary identity, supported append-only annotations, C type/layout parser, signatures, provenance and compaction. Upstream local/field subjects and its project-format migration are absent. |
-| `fd-pipeline` | `pipeline` | Load/analyze/lift/verify/emit, deterministic parallel batches, export and resident reload. Exact incremental demand/dependency propagation and upstream cross-function shape inference are absent. |
-| `fd-cli` | `cmd/decomp` | The documented command subset, JSON-lines project editing and MCP read tools. No acceptance of unknown flags or silently fabricated results for missing commands. |
-| `fd-testkit` | `tests`, module tests and native oracle fixtures | Native instruction comparisons, owned before/after IR interpretation and end-to-end fixtures. The upstream 29-binary corpus and its printed-AST test system have not been run or reproduced. |
+| `fd-core` | `image`, `discover`, `ir` models | Addresses, ranges, owned graphs/arenas, effects, provenance and ABI models |
+| `fd-image` | `image` | ELF64/PE64/Mach-O/fat, relocations/RELRO, PLT targets, unwind/LSDA/SEH/EH3/EH4, funclets and toolchain evidence |
+| `fd-x86` | `x86`, `lift` | Zydis decoding, scalar/flag lifters, REP strings, SSE/AVX, vector intrinsics and explicit unknown effects |
+| `fd-discover` | `discover` | Staged recovery, boundaries/depth, blocks, noreturn/tail/import/thunk evidence, table proofs/fallbacks and funclet exclusions |
+| `fd-ir` | `ir` | Global SSA, phi SCCs, effect-aware operands, CFG/dominance checks, bitvector semantics and concrete/trace interpreters |
+| `fd-opt` | `ir/optimize.v`, `simplify_*.v`, `known.v`, `control_*.v` | Epoch scheduling, arithmetic/division rewrites, known bits/widths, immutable folding, CSE/DCE, CFG recovery, threading, join splitting and rollback |
+| `fd-analysis` | `analysis` | Frame lattice, escapes/liveness, promotion, canaries/balance, interfaces/variadics/returns/tails, contracts, field/array/record constraints and unification |
+| `fd-structure` | `ir/regions_*.v`, `ir/cfg.v` | Union-find/CSR forest, dominance/postdominance, loops/switches, irreducible flow, short circuits, tail copies and goto fallback |
+| `fd-emit` | `ir/ast*.v`, `ir/emit*.v`, `ir/regions_emit.v` | Phi destruction, assignment checks, local coalescing, guarded-loop rotation, independent AST interpreter, typed fields/locals, enums/constants, virtual calls and C helpers |
+| `fd-names` | `metadata/name_*.v`, `metadata/debugstr*.v`, `debuginfo`, pipeline name adapters | Itanium/MSVC/Rust legacy/v0, runtime-string naming, DWARF 2–5 and debug/PDB name adapters, format normalization and overload/collision handling |
+| `fd-data` | `dataindex`, `pipeline/data*.v` | UTF-8/UTF-16 strings, code/data xrefs, global provenance, grouped accesses, declarations and export tables |
+| `fd-classes` | `metadata/class*.v`, `pipeline/class*.v` | RTTI/hierarchies, primary/secondary vtables, VTT exclusions, structors/allocation evidence, object/vptr flow, methods and virtual calls |
+| `fd-libdata` | `libdata`, pipeline metadata/constant adapters | Platform catalogues, recursive types/records, signed-128-bit catalogue constants, flags, identity/variadic rules and helpers |
+| `fd-libid` | `libid` including `pdb*.v`, `pipeline/libsig.v`, `cmd/decomp/libsig.v` | Native PDB/MSF/CodeView, signature format/hash, code/data/call matching, archive/PDB builds, merge/filter/info/match/truth and seven MSVC databases |
+| `fd-project` | `project`, pipeline annotation/type adapters | Checked JSON, size/SHA-256/quick hash, fingerprints, six subjects, declarations/ABI layouts, callbacks, provenance and compaction |
+| `fd-pipeline` | `pipeline` | Prepared facts, SCC/tail fixed points, caller demand, class/type worklists, library/debug evidence, display safeguards, export and descriptions |
+| `fd-cli` | `cmd/decomp` | Documented commands, libsig tools, projects, resident state/generations/change reports and MCP read tools |
+| `fd-testkit` | Module tests, `tests`, `lift/testdata` | Effect traces, generated CFGs, stage checks, native CPU oracles, independent ASTs, emitted-C and CLI integration |
 
-## Conservative boundaries
+## Evidence boundaries
 
-Candidate jump-table destinations are allowed to add control-flow paths only
-when the actual runtime target equals that destination. Every candidate table
-retains an unresolved fallback. The table scan is bounded and its diagnostic
-marks the recovered destinations as likely.
+Machine facts, library identities, likely names and project assertions have
+different authority. Identity-bound imports can supply ABI contracts. Name-only
+prototypes supply presentation hints; recognized types require matching machine
+parameter shapes. Project signatures/fields do not change machine widths or call
+effects. Runtime helper assumptions retain likely evidence.
 
-Unresolved transfers and invalid blocks keep the full possible ABI argument
-read set. Known callee summaries can narrow a call only when the value is not
-read before a definition on any recovered path. Partial GPR writes do not kill
-the incoming full register. SIMD lane roots are mapped back to the decoder's
-register banks for this analysis.
+Frames track entry-relative values, alignment, dynamic frames, escapes, liveness,
+callee effects and canaries. Promotion handles scalar slots up to 64 bits;
+wide/overlapping slots remain memory. Typed accesses preserve widths and bits.
+Candidate jump tables check actual targets and retain an unresolved fallback.
+Irreducible flow retains transfers; unresolved calls retain conservative effects.
+Likely argument hiding is withdrawn when it would discard computations.
 
-Function parameter and return types are incomplete. Unknown external calls keep
-candidate integer and scalar vector arguments and explicit volatile clobbers.
-Floating call return registers are not silently identified with RAX. Structures
-passed by value, stack parameters, custom calling conventions and x87 results
-require further ABI work. A user assertion supplies presentation information;
-the machine IR still keeps its original widths and effects.
+The AST has an independent executable tape, assignment checks and effect traces.
+Emitted-C tests separately exercise fields, floating bits, signed boundaries,
+loops, class layouts and result pairs. They do not prove arbitrary output is a
+complete recompilable translation unit.
 
-This implementation has no `-gc none` guarantee and no performance equivalence
-claim. Its default ownership-enabled build, module tests, native differential
-checks, and integration tests are the supported validation path.
+## Remaining differences
+
+* **Decoder and representation:** Zydis replaces iced-x86. V arenas and scalar
+  lane IDs change IR dumps, names and some diagnostics. Instruction fingerprints
+  use Zydis vocabulary. Scalar IR values are limited to 64 bits; upstream has
+  first-class values up to 512 bits. Vector semantics use scalar lanes, so wide
+  simplifications operate on a different representation. Output byte
+  compatibility is not claimed.
+* **Storage and scheduling:** optimization retains stable IDs and `nop`
+  tombstones, rebuilding some use lists and owned caches instead of reproducing
+  upstream's compaction and reusable scratch/spare storage. Discovery uses
+  sparse maps over 64-bit addresses and sequential internal worklists. Import
+  and global names are cached per preparation and return owned strings, rather
+  than using the source packed-name arena and allocation-free lookup contract.
+  Export parallelism is retained; no relative performance has been measured.
+* **Instruction boundary:** unsupported x87/MMX/EVEX-AVX512/XOP and other forms
+  remain explicit unknowns; some AES and reciprocal operations are opaque
+  intrinsics. Exact forms, FP assumptions and CPU skips are documented in
+  `SUPPORTED_INSTRUCTIONS.md`. REP zero-count address-size behavior retains
+  the source CPU premise, with known host differences reported by tests.
+* **Execution model:** static code, the platform ABI and sequential memory are
+  assumed. LOCK modeling is not a concurrent-memory model. FP modeling uses the
+  default control environment, without arbitrary exception delivery or rounding
+  state. ARM64 Mach-O metadata can be read, but lifting is x86-64 only.
+* **Debug data:** readers recover supported ranges, names, types and signatures;
+  they are not complete DWARF location-expression interpreters or source debuggers.
+* **Project compatibility:** native metadata additionally binds SHA-256. The
+  quick hash matches upstream, but arbitrary upstream project/fingerprint
+  migrations are not guaranteed compatible. Project constant expressions use
+  checked signed 64-bit arithmetic; catalogue constants use signed 128-bit data.
+* **Resident refresh:** prepared facts persist between requests. Validated
+  replacement state and output hashes track actual changed functions across
+  generations. Refresh reanalyzes/renders the whole program; dependency-driven
+  incremental recomputation and its performance have not been reproduced.
+* **Validation scope:** native instruction, scalar rewrite, generated graph,
+  parser grammar, emitted-C and CLI regressions are included. The upstream
+  29-binary corpus is not available here and has not been run. No full corpus
+  or performance parity is claimed.
+* **Runtime:** ownership checking and the default GC are the supported setup;
+  there is no `-gc none` guarantee. The tested host is Linux x86-64. Reading
+  PE/Mach-O is distinct from validating Windows/macOS host builds.
+
+## Checks
+
+`make check` runs ownership checking and formatter verification. `make test`
+compiles each V test separately with `-ownership`, rejects allocator diagnostics
+even on exit 0, and runs three CLI integration suites. Individual compilation
+avoids reliance on a V test-driver build that may itself lack ownership support.
+A deliberately invalid fixture must fail with a use-after-move diagnostic.
+
+`selfcheck`/`--verify` report structural validity, concrete matches/skips,
+modeled effect-trace matches/limits, AST comparisons and frame checks separately.
+A skipped or step-limited run is not a complete equivalence match. All checks
+are bounded tests, not proofs.

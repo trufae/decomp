@@ -55,8 +55,12 @@ assert len(addressed) > len(text)
 export = build / 'export'
 run('export', fixture, '--out', export)
 expected_file = export / 'functions' / f'{int(sum_address, 16):x}_list_sum.c'
-assert expected_file.read_text() == text
-assert (export / 'index.tsv').exists() and (export / 'fd_prelude.h').exists()
+exported = expected_file.read_text()
+shared_types = (export / 'types.h').read_text()
+assert exported.startswith('#include "../fd_prelude.h"\n#include "../types.h"\n')
+assert shared_types in text
+assert exported.split('// 0x' + sum_address[2:].lower(), 1)[1] == text.split('// 0x' + sum_address[2:].lower(), 1)[1]
+assert all((export / name).exists() for name in ['index.tsv', 'fd_prelude.h', 'strings.tsv', 'globals.tsv', 'xrefs.tsv', 'vcalls.tsv', 'classes.tsv', 'methods.tsv'])
 serial = build / 'export-serial'
 parallel = build / 'export-parallel'
 run('export', fixture, '--out', serial, '--jobs', 1)
@@ -105,7 +109,7 @@ run('annotate', fixture, 'types', '--project', project_dir, '--decl', 'struct no
 run('annotate', fixture, 'func', sum_address, '--project', project_dir, '--name', 'sum_keys', '--sig', 'int32_t sum_keys(struct node *list)', '--comment', 'sum linked-list keys')
 renamed = run('decompile', fixture, '--function', 'sum_keys', '--project', project_dir)
 assert 'sum_keys' in renamed and 'sum linked-list keys' in renamed
-assert 'uint64_t list' in renamed
+assert re.search(r'struct node\s*\*\s*list', renamed), renamed
 before_bad = (project_dir / 'annotations.jsonl').read_bytes()
 run('annotate', fixture, 'func', sum_address, '--project', project_dir, '--sig', 'not_a_real_type broken(void)', expect=2)
 assert before_bad == (project_dir / 'annotations.jsonl').read_bytes()

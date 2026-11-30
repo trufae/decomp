@@ -41,6 +41,12 @@ pub mut:
 	pointee_kind     TypeKind
 	pointee_bits     int
 	pointee_signed   bool
+	// A pointer/array keeps its element; a callback keeps result then parameters.
+	children            []DataType
+	record_name         string
+	enum_name           string
+	function_variadic   bool
+	function_prototyped bool
 mut:
 	pattern string
 }
@@ -128,9 +134,12 @@ pub struct Catalogue {
 pub:
 	abi Abi
 pub mut:
-	prototypes []Prototype
-	variables  []Variable
-	warnings   []string
+	prototypes    []Prototype
+	variables     []Variable
+	warnings      []string
+	records       []Record
+	constants     []NamedConstant
+	constant_sets []ConstantSet
 mut:
 	families            []Family
 	family_ids          map[string]int
@@ -143,6 +152,11 @@ mut:
 	noreturn_symbols    map[string]bool
 	noreturn_rust_paths []string
 	fp_env_writers      map[string]bool
+	record_names        map[string]int
+	record_aliases      []RecordAlias
+	constant_names      map[string]int
+	constant_set_names  map[string]int
+	constant_arguments  map[string][]ConstantArgument
 }
 
 // lookup_index lets a caller borrow &catalogue.prototypes[index] without copying
@@ -187,11 +201,10 @@ pub fn (cat &Catalogue) is_fp_env_writer(name &string) bool {
 // Non-imported runtime names are only name evidence, independent of identity.
 pub fn (cat &Catalogue) is_noreturn_symbol(name &string) bool {
 	plain, _ := normalize_name(cat.abi, name)
-	if plain in cat.noreturn_symbols || plain in cat.noreturn_names { return true }
-	if path := legacy_rust_path(&plain) {
+	if *name in cat.noreturn_symbols || plain in cat.noreturn_names { return true }
+	if name.starts_with('_R') || name.starts_with('_ZN') || name.starts_with('__R') || name.starts_with('__ZN') {
 		for known in cat.noreturn_rust_paths {
-			if path == known { return true }
-			if known.ends_with('::*') && path.starts_with(known[..known.len - 1]) { return true }
+			if rust_symbol_is(name, &known) { return true }
 		}
 	}
 	return false

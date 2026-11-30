@@ -17,6 +17,7 @@ typedef struct fd_x86_operand {
 typedef struct fd_x86_instruction {
     int length, count, visible_count, category, operand_width, address_width;
     int rep, repne, locked, encoding;
+    int displacement_offset, displacement_size, immediate_offset, immediate_size;
     uint32_t flags_read, flags_written, flags_undefined;
     char mnemonic[32];
     char text[256];
@@ -40,6 +41,10 @@ static int fd_x86_decode(const uint8_t *bytes, size_t count, uint64_t address,
     out->operand_width = instruction.operand_width;
     out->address_width = instruction.address_width;
     out->encoding = instruction.encoding;
+    out->displacement_offset = instruction.raw.disp.offset;
+    out->displacement_size = instruction.raw.disp.size / 8;
+    out->immediate_offset = instruction.raw.imm[0].offset;
+    out->immediate_size = instruction.raw.imm[0].size / 8;
     out->rep = !!(instruction.attributes & (ZYDIS_ATTRIB_HAS_REP | ZYDIS_ATTRIB_HAS_REPE));
     out->repne = !!(instruction.attributes & ZYDIS_ATTRIB_HAS_REPNE);
     out->locked = !!(instruction.attributes & ZYDIS_ATTRIB_HAS_LOCK);
@@ -56,6 +61,13 @@ static int fd_x86_decode(const uint8_t *bytes, size_t count, uint64_t address,
         out->flags_written = instruction.cpu_flags->modified |
             instruction.cpu_flags->set_0 | instruction.cpu_flags->set_1;
         out->flags_undefined = instruction.cpu_flags->undefined;
+    }
+    /* The BMI (VEX) form clears CF/OF. Zydis 4.1.1 groups these with the
+     * undefined flags of the XOP form; retain the distinct architectural form. */
+    if (instruction.mnemonic == ZYDIS_MNEMONIC_BEXTR &&
+        instruction.encoding == ZYDIS_INSTRUCTION_ENCODING_VEX) {
+        out->flags_written |= UINT32_C(0x801);
+        out->flags_undefined &= ~UINT32_C(0x801);
     }
     const char *mnemonic = ZydisMnemonicGetString(instruction.mnemonic);
     if (mnemonic) strncpy(out->mnemonic, mnemonic, sizeof(out->mnemonic) - 1);
@@ -84,6 +96,12 @@ static int fd_x86_decode(const uint8_t *bytes, size_t count, uint64_t address,
             case ZYDIS_OPERAND_TYPE_MEMORY:
                 dst->kind = 3; dst->segment = op->mem.segment; dst->base = op->mem.base;
                 dst->index = op->mem.index; dst->scale = op->mem.scale;
+                /* XLAT's AL index is implicit and omitted from Zydis's memory
+                 * descriptor. Expose it for both effective addresses and use sets. */
+                if (instruction.mnemonic == ZYDIS_MNEMONIC_XLAT) {
+                    dst->index = ZYDIS_REGISTER_AL;
+                    dst->scale = 1;
+                }
                 dst->displacement = op->mem.disp.value;
                 dst->address_only = op->mem.type == ZYDIS_MEMOP_TYPE_AGEN ||
                                     op->mem.type == ZYDIS_MEMOP_TYPE_MIB;

@@ -6,6 +6,8 @@ import image
 
 pub struct Base implements IClone {
 pub:
+	class        int = -1
+	evidence     u8
 	type_info    u64
 	name         string
 	offset       i64
@@ -16,21 +18,23 @@ pub:
 }
 
 pub struct Class implements IClone {
-pub:
-	name      string
-	ident     string
-	raw       string
-	type_info u64
-	size      u64
-	bases     []Base
-	vtables   []u64
-	source    string
-	status    string
-	hierarchy string
+pub mut:
+	name        string
+	ident       string
+	raw         string
+	type_info   u64
+	size        u64
+	bases       []Base
+	vtables     []u64
+	source      string
+	status      string
+	hierarchy   string
+	is_abstract bool
+	derived     []int
 }
 
 pub struct VTable implements IClone {
-pub:
+pub mut:
 	address    u64
 	type_info  u64
 	class_name string
@@ -39,11 +43,14 @@ pub:
 	source     string
 	status     string
 	locator    u64
+	primary    u64
+	from_code  bool
 }
 
 pub struct FunctionName implements IClone {
 pub:
 	address u64
+	raw     string
 	name    string
 	full    string
 	source  string
@@ -52,10 +59,17 @@ pub:
 
 pub struct Index implements IClone {
 pub mut:
-	classes  []Class
-	vtables  []VTable
-	names    []FunctionName
-	warnings []string
+	classes          []Class
+	vtables          []VTable
+	names            []FunctionName
+	warnings         []string
+	class_tables     []ClassTable
+	slots            []ClassSlot
+	structors        []Structor
+	roles            []ClassRole
+	table_references []TableReference
+	allocators       []u64
+	class_stats      ClassStats
 }
 
 struct Locator {
@@ -79,8 +93,8 @@ pub fn analyze(img &image.Image) Index {
 	mut runtime_slots := map[u64]int{}
 	for symbol in img.symbols {
 		if symbol.kind == .function && symbol.name.len > 0 && symbol.address !in known_names {
-			name := demangle(&symbol.name)
-			index.names << FunctionName{ address: symbol.address, name: name.ident.clone(), full: name.full.clone(), source: 'symbol', status: 'symbol' }
+			name := demangle_for(&symbol.name, img.format)
+			index.names << FunctionName{ address: symbol.address, raw: symbol.name.clone(), name: name.ident.clone(), full: name.full.clone(), source: 'symbol', status: 'symbol' }
 			known_names[symbol.address] = true
 		}
 		if symbol.name.starts_with('_ZTV') && symbol.name.len > 4 {
@@ -94,8 +108,8 @@ pub fn analyze(img &image.Image) Index {
 		kind := runtime_kind(&imp.name)
 		if kind != 0 { runtime_slots[imp.slot] = kind }
 		if imp.stub != 0 && imp.stub !in known_names {
-			name := demangle(&imp.name)
-			index.names << FunctionName{ address: imp.stub, name: name.ident.clone(), full: name.full.clone(), source: 'import', status: 'symbol' }
+			name := demangle_for(&imp.name, img.format)
+			index.names << FunctionName{ address: imp.stub, raw: imp.name.clone(), name: name.ident.clone(), full: name.full.clone(), source: 'import', status: 'symbol' }
 			known_names[imp.stub] = true
 		}
 	}
