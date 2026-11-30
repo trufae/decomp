@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MIT
+module ir
+
+// verify checks instruction placement, value widths, effect sites, CFG targets
+// and dominance. Invalid input produces a diagnostic instead of an indexing panic.
+pub fn verify(f &Function) ! {
+	if f.blocks.len == 0 || f.entry < 0 || f.entry >= f.blocks.len {
+		return error('IR function has no valid entry block')
+	}
+	mut owners := []int{len: f.insts.len, init: -1}
+	mut positions := []int{len: f.insts.len, init: -1}
+	for bid in 0 .. f.blocks.len {
+		for pos, id in f.blocks[bid].instructions {
+			if id < 0 || id >= f.insts.len {
+				return error('block ${bid}: invalid instruction ID ${id}')
+			}
+			if owners[id] >= 0 { return error('instruction ${id} occurs in more than one block') }
+			owners[id] = bid
+			positions[id] = pos
+		}
+	}
+	cfg := control_flow(f)
+	for bid in 0 .. f.blocks.len {
+		for id in f.blocks[bid].instructions {
+			inst := f.insts[id]
+			if inst.op == .nop { continue }
+			if inst.bits < 0 || inst.bits > 64 || (inst.op.has_value() && inst.bits == 0) {
+				return error('v${id}: unsupported width ${inst.bits}')
+			}
+			if inst.note < -1 || inst.note >= f.notes.len { return error('v${id}: invalid note') }
+			if inst.op in [.get_reg, .set_reg] && (inst.reg < 0 || inst.reg >= register_count) {
+				return error('v${id}: invalid register ${inst.reg}')
+			}
+			for j in 0 .. inst.op.arity() {
+				verify_use(f, &cfg, &owners, &positions, inst.operand(j), bid, positions[id])!
+			}
+			verify_types(f, id)!
+			if inst.op == .call {
+				if inst.imm >= u64(f.calls.len) { return error('v${id}: invalid call site') }
+				site := &f.calls[int(inst.imm)]
+				if site.indirect >= 0 {
+					verify_use(f, &cfg, &owners, &positions, site.indirect, bid, positions[id])!
+				}
+				for arg in site.args {
+					verify_use(f, &cfg, &owners, &positions, arg, bid, positions[id])!
+				}
+				for reg in site.arg_regs {
+					if reg < 0 || reg >= register_count {
+						return error('invalid call argument register')
+					}
+				}
+				for reg in site.writes {
+					if reg < 0 || reg >= register_count {
+						return error('invalid call write register')
+					}
+				}
+			} else if inst.op == .unknown {
+				if inst.imm >= u64(f.effects.len) {
+					return error('v${id}: invalid unknown-effect site')
+				}
+				for reg in f.effects[int(inst.imm)].reads {
+					if reg < 0 || reg >= register_count {
+						return error('invalid effect read register')
+					}
+				}
+				for reg in f.effects[int(inst.imm)].writes {
+					if reg < 0 || reg >= register_count {
+						return error('invalid effect write register')
+					}
+				}
+			}
+		}
+		term := f.blocks[bid].term
+		if term.note < -1 || term.note >= f.notes.len {
+			return error('block ${bid}: invalid terminator note')
+		}
+		if term.kind == .unset { return error('block ${bid} has no terminator') }
+		if term.kind in [.jump, .branch] && (term.target < 0 || term.target >= f.blocks.len) {
+			return error('block ${bid}: invalid branch target ${term.target}')
+		}
+		if term.kind == .branch {
+			if term.other < 0 || term.other >= f.blocks.len {
+				return error('block ${bid}: invalid alternative target')
+			}
+			verify_use(f, &cfg, &owners, &positions, term.cond, bid, f.blocks[bid].instructions.len)!
+			if f.insts[term.cond].bits != 1 {
+				return error('block ${bid}: branch condition must have width 1')
+			}
+		}
+		if term.value >= 0 {
+			verify_use(f, &cfg, &owners, &positions, term.value, bid, f.blocks[bid].instructions.len)!
+		}
+	}
+	for id, owner in owners {
+		if owner < 0 && f.insts[id].op != .nop {
+			return error('v${id}: instruction is not in any block')
+		}
+	}
+}
+
+fn verify_use(f &Function, cfg &Cfg, owners &[]int, positions &[]int, value int, block int, position int) ! {
+	if value < 0 || value >= f.insts.len {
+		return error('block ${block}: invalid operand v${value}')
+	}
+	if !f.insts[value].op.has_value() { return error('v${value} does not produce a value') }
+	def_block := owners[value]
+	if def_block < 0 { return error('v${value} has no defining block') }
+	if def_block == block {
+		if positions[value] >= position { return error('v${value} is used before its definition') }
+	} else if cfg.rank[block] >= 0 && !cfg.dominates(def_block, block) {
+		return error('v${value} does not dominate its use in block ${block}')
+	}
+}
+
+fn verify_types(f &Function, id int) ! {
+	inst := f.insts[id]
+	a_bits := if inst.a >= 0 && inst.a < f.insts.len { f.insts[inst.a].bits } else { 0 }
+	b_bits := if inst.b >= 0 && inst.b < f.insts.len { f.insts[inst.b].bits } else { 0 }
+	c_bits := if inst.c >= 0 && inst.c < f.insts.len { f.insts[inst.c].bits } else { 0 }
+	mut valid := true
+	match inst.op {
+		.add, .sub, .mul, .mul_hi_u, .mul_hi_s, .udiv, .sdiv, .urem, .srem,
+		.band, .bor, .bxor, .umin, .umax, .smin, .smax {
+			valid = a_bits == inst.bits && b_bits == inst.bits
+		}
+		.copy, .neg, .bit_not, .bswap, .ctz, .clz, .popcount, .set_reg {
+			valid = a_bits == inst.bits
+		}
+		.shl, .lshr, .ashr, .rol, .ror { valid = a_bits == inst.bits }
+		.eq, .ne, .ult, .ule, .ugt, .uge, .slt, .sle, .sgt, .sge {
+			valid = inst.bits == 1 && a_bits == b_bits
+		}
+		.zext, .sext { valid = inst.bits >= a_bits }
+		.trunc { valid = inst.bits <= a_bits }
+		.extract { valid = inst.imm <= 64 && u64(inst.bits) + inst.imm <= u64(a_bits) }
+		.insert {
+			valid = inst.bits == a_bits && inst.imm <= 64 && u64(b_bits) + inst.imm <= u64(inst.bits)
+		}
+		.concat { valid = inst.bits == a_bits + b_bits }
+		.select { valid = a_bits == 1 && b_bits == inst.bits && c_bits == inst.bits }
+		.fadd, .fsub, .fmul, .fdiv {
+			valid = inst.bits in [32, 64] && a_bits == inst.bits && b_bits == inst.bits
+		}
+		.fsqrt { valid = inst.bits in [32, 64] && a_bits == inst.bits }
+		.sitofp, .fconvert, .fptosi_trunc, .fptosi_round {
+			valid = inst.bits in [32, 64] && a_bits in [32, 64]
+		}
+		.feq, .flt, .fle, .funordered {
+			valid = inst.bits == 1 && a_bits in [32, 64] && b_bits == a_bits
+		}
+		.udiv_wide, .urem_wide, .sdiv_wide, .srem_wide {
+			valid = a_bits == inst.bits && b_bits == inst.bits && c_bits == inst.bits
+		}
+		.add_carry, .add_overflow, .sub_borrow, .sub_overflow {
+			valid = inst.bits == 1 && a_bits == b_bits && c_bits == 1
+		}
+		.store { valid = b_bits == inst.bits && inst.bits > 0 && inst.bits % 8 == 0 }
+		.load { valid = inst.bits > 0 && inst.bits % 8 == 0 }
+		.trap_if { valid = a_bits == 1 }
+		.parity { valid = inst.bits == 1 }
+		else {}
+	}
+	if !valid { return error('v${id} (${inst.op}): incompatible operand/result widths') }
+}

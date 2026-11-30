@@ -1,0 +1,13 @@
+/bin/
+/build/
+/.tools/
+*.tmp
+*.fdproj/
+*.o
+*.a
+*.so
+*.exe
+*.out
+__pycache__/
+*.pyc
+/thirdparty/zydis/build/

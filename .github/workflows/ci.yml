@@ -1,0 +1,32 @@
+name: Ownership and semantics
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Build the pinned V compiler
+        shell: bash
+        run: |
+          git init .tools/v
+          git -C .tools/v remote add origin https://github.com/vlang/v.git
+          git -C .tools/v fetch --depth 1 origin bcc7f9b287e07a8f2dbaaeed4b01c659445840a4
+          git -C .tools/v checkout --detach FETCH_HEAD
+          make -C .tools/v -j2
+          .tools/v/v version
+      - name: Ownership checker and formatting
+        run: make V="$PWD/.tools/v/v" check
+      - name: Ownership tests, native oracle, and CLI integration
+        run: make V="$PWD/.tools/v/v" test
+      - name: Production build and fixture smoke check
+        run: |
+          make -B V="$PWD/.tools/v/v" all
+          ./bin/decomp selfcheck build/integration/fixture --no-project --jobs 2 --seeds 1

@@ -1,0 +1,40 @@
+decomp 0.1.0 — x86-64 static decompiler, written in V
+
+Usage: decomp COMMAND FILE [OPTIONS]
+
+Commands:
+  info          Image headers, sections, imports and discovery statistics
+  functions     List functions (--name SUBSTRING, --json)
+  imports       Imported symbols and library interfaces (--name, --json)
+  disasm        Disassemble (--function NAME or --address VA)
+  ir            Print the IR (--stage lifted|opt); source addresses are retained
+  decompile     Print C-like pseudocode (--function NAME or --address VA)
+  export        Write all functions (--out PATH, --single-file, --name FILTER)
+  strings       List static ASCII strings (--grep SUBSTRING, --json)
+  xrefs         List code/data references (--function NAME or --address VA)
+  callers       List direct incoming calls (--function NAME or --address VA)
+  callees       List direct outgoing calls (--function NAME or --address VA)
+  vtables       List possible virtual method tables (--json)
+  classes       List recovered RTTI classes (--name SUBSTRING, --json)
+  class         Show recovered classes and bases (--name SUBSTRING, --json)
+  bench         Time whole-program decompilation
+  selfcheck     Check IR structure and bounded execution comparisons
+  serve         Resident JSON-lines service on stdin/stdout
+  mcp           MCP read tools over stdin/stdout
+  project       init|check|status|compact FILE [--dir PATH]
+  annotate      FILE func|line|global ADDRESS [--name NAME] [--comment TEXT]
+                [--sig SIGNATURE] [--type TYPE] [--delete]
+                [--by AUTHOR] [--note PROVENANCE]
+                FILE types --decl DECLARATION
+
+Common: --project DIR, --no-project, --force, --no-gap-scan, --jobs N
+Output: --json where listed, --addresses on decompile/export
+Checks: --verify and --seeds N on decompile/export/bench; selfcheck defaults to 4
+
+Selection addresses are hexadecimal (0x...) or decimal image virtual addresses.
+Unknown instructions and unresolved transfers remain explicit. Output is
+pseudocode; C type recovery is incomplete. Execution samples that need external
+models, unavailable memory or unknown semantics are reported as skipped.
+
+Build: make (V with -ownership support and a C compiler).
+Test:  make check && make test

@@ -1,0 +1,111 @@
+# Ownership in the V port
+
+The normal build enables V's ownership checker with `-ownership`. This is part of
+the implementation contract, not an optional lint. The tested compiler source
+revision is [`bcc7f9b287e07a8f2dbaaeed4b01c659445840a4`](https://github.com/vlang/v/commit/bcc7f9b287e07a8f2dbaaeed4b01c659445840a4).
+Use a compiler with the aggregate ownership, borrowing, and default `IClone`
+support documented in [V's ownership guide](https://github.com/vlang/v/blob/master/doc/ownership.md).
+
+## Owners and borrows
+
+Ownership is inferred from fields containing strings, arrays, and maps. The main
+owners are:
+
+| Owner | Owned storage | How later stages access it |
+| --- | --- | --- |
+| `image.Image` | File bytes, mappings, sections, symbols, imports, and function hints | Borrowed `&image.Image` parameters |
+| `discover.Program` | Discovered functions and their graphs | Borrowed `&discover.Program` and `&discover.Function` parameters |
+| `discover.Function` | Decoded instructions, blocks, calls, references, and diagnostics | Borrowed while lifting; the graph is not consumed |
+| `ir.Function` | Instruction and block arenas, call/effect metadata, and notes | `&ir.Function` for readers and `mut ir.Function` for passes |
+| `ir.Presentation` | Asserted display names | Borrowed during rendering; never changes the IR |
+
+`ir.Inst`, `ir.Term`, and value IDs contain scalar fields and are copyable.
+Instructions do not contain per-expression strings or reference-counted nodes.
+The arrays and text metadata surrounding them have a single owning aggregate.
+The IR uses integer IDs to reference instructions and blocks, so editing an arena
+does not create dangling pointers into a reallocated array.
+
+Constructors return an owner by value. Discovery fills a caller-owned graph
+through `explore_into(..., mut graph)` and then returns it. Borrowed readers do not
+take ownership: `ir.verify`, `ir.control_flow`, `ir.emit`, and `ir.emit_with` can be
+called repeatedly with the same function. The interpreter borrows its initial
+register array and memory map, explicitly clones both, and returns its own final
+state. Tests use `Function.clone()` when they need an independent before/after
+copy. `implements IClone` requests the compiler's aggregate clone support; plain
+assignment is not a substitute for that independent copy in ownership mode.
+
+Borrowed map/array contents are copied explicitly when they must be retained in
+another owner. Taking an owning map entry by value can move the entry, so code
+must not treat such a lookup as an unrestricted shared reference. A reference to
+an array field is indexed through its array value when necessary; a pointer is
+not a license for unchecked indexing.
+
+## Garbage collection and C interoperation
+
+The application keeps V's default garbage collector enabled. Ownership checking
+and garbage collection address different parts of this program: the former
+checks moves and borrows in application code and arranges owned cleanup; the
+latter also handles allocations inside standard-library code. The documented V
+ownership mode leaves ordinary standard-library function bodies under their
+normal value semantics. Consequently, `-gc none` is not a supported claim of
+leak-free execution here, especially for a resident session.
+
+The instruction decoder's C boundary is confined to `x86/decode.c.v` and the
+vendored Zydis adapter. The decoder borrows the input bytes for the duration of
+the call and copies decoded operands/text into the returned V instruction. No
+binary-derived pointer is retained by C after that call. The rest of the pipeline
+uses V-owned containers. The emitted C prelude is output data; it is not the
+implementation of the decompiler.
+
+## Build and verification
+
+From the repository root, with the intended V executable on `PATH`:
+
+```sh
+make
+make check
+make test
+```
+
+To select a checkout explicitly:
+
+```sh
+make V=/absolute/path/to/v/v
+make V=/absolute/path/to/v/v check
+make V=/absolute/path/to/v/v test
+```
+
+`make` supplies `-ownership`; `make check` also runs the ownership type checker
+and formatter verification. `tests/run.py` first builds the CLI once, checks that
+an intentionally invalid aggregate move is rejected, then compiles each
+`_test.v` file with ownership enabled, runs its executable, and runs CLI
+integration checks. Runtime double-free/use-after-free diagnostics fail the
+runner even if a process exits successfully. It does not silently retry a failed
+ownership build without the flag.
+
+For a workspace with little free disk, `DECOMP_TEST_LOW_DISK=1 make test` uses
+an isolated temporary compiler cache for each process and removes successful
+test executables afterward. This costs additional compilation time and runs
+the same ownership checks and semantic tests.
+
+The per-file runner avoids a limitation observed with the pinned compiler:
+`v -ownership test ...` attempts to build the stock `vtest` tool itself with
+ownership and encounters moved-value errors inside that tool. Individual
+ownership test executables compile and run. A direct focused invocation is:
+
+```sh
+mkdir -p build/tests
+v -ownership -cc cc -o build/tests/ir ir/ir_test.v
+./build/tests/ir
+```
+
+When using a separately built ownership-enabled compiler executable directly,
+the corresponding local development command is
+`v_ownership -d ownership -cc cc -o build/tests/ir ir/ir_test.v`.
+The normal `v -ownership` driver remains the public build entry point.
+
+The checks cover move-aware repeated borrowing, independent aggregate clones,
+deterministic rendering, IR verification and before/after interpretation,
+instruction semantics, malformed image handling, and CLI behavior. They do not
+establish complete parity with every upstream Rust pass or prove absence of all
+memory-management defects.
