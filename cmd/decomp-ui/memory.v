@@ -311,6 +311,7 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 				selection := app.memory.selected_ranges()
 				if selection.len > 0 {
 					app.open_memory_search()
+					app.memory_search.hide_search = false
 					app.memory_search.use_selection(selection)
 				}
 			}

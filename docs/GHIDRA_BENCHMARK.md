@@ -304,6 +304,12 @@ five bytes in two ranges. Searching only those ranges returned the same
 five addresses and skipped both matching bytes in the gap.
 [Ghidra Make Selection](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemoryMatchTableModel.java)
 
+Decomp can collapse the search controls and options independently, as in
+Ghidra's Search Memory window. On a 103-match fixture, the native `-prod`
+UI kept the query and checked rows when hiding the controls. Paging,
+directional find, and recent searches remained available in the compact layout.
+[Ghidra Search Memory actions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

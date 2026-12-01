@@ -1,5 +1,46 @@
 module main
 
+import ui2
+
+fn test_memory_search_visibility_preserves_query_results_and_selection() {
+	mut app := Workbench{
+		format: 'ELF'
+		page:   .memory_search
+	}
+	app.memory_search.pattern = '5a'
+	app.memory_search.alignment = '16'
+	app.memory_search.result = ServiceMemorySearch{
+		matches: [ServiceMemoryBytes{ address: '0x402000', length: 1, hex: '5a' }]
+		next:    '0x402010'
+	}
+	app.memory_search.selected_matches['0x402000'] = true
+	app.memory_search.remember_search()
+	full := app.memory_search_panel(ui2.rect(0, 0, 1000, 720)).children.last()
+	assert full.children.any(it.id == memory_search_pattern_id)
+	assert full.children.any(it.id == memory_search_alignment_id)
+
+	assert app.handle_memory_search_event('memory-search-toggle-options')
+	without_options := app.memory_search_panel(ui2.rect(0, 0, 1000, 720)).children.last()
+	assert without_options.children.any(it.id == memory_search_pattern_id)
+	assert !without_options.children.any(it.id == memory_search_alignment_id)
+	assert app.handle_memory_search_event('memory-search-toggle-search')
+	compact := app.memory_search_panel(ui2.rect(0, 0, 1000, 720)).children.last()
+	assert !compact.children.any(it.id == memory_search_pattern_id)
+	assert compact.children.any(it.id == 'memory-search-next' && it.enabled)
+	assert compact.children.any(it.id == 'memory-search-remove-selected' && it.enabled)
+	assert app.memory_search.alignment == '16'
+	assert app.memory_search.result.next == '0x402010'
+
+	assert app.handle_memory_search_event('memory-search-toggle-options')
+	options_only := app.memory_search_panel(ui2.rect(0, 0, 1000, 720)).children.last()
+	assert options_only.children.any(it.id == memory_search_alignment_id)
+	assert !options_only.children.any(it.id == memory_search_pattern_id)
+	assert app.handle_memory_search_event('memory-search-recent')
+	assert app.memory_search.recall_search(0)
+	assert !app.memory_search.hide_search
+	assert app.memory_search.pattern == '5a' && app.memory_search.alignment == '16'
+}
+
 fn test_memory_pattern_preview_coalesces_edits_and_ignores_superseded_responses() {
 	mut app := Workbench{ format: 'ELF' }
 	app.memory_search.pattern = '1234'

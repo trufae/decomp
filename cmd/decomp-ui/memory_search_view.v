@@ -291,17 +291,67 @@ fn (view &MemorySearchView) recent_searches(frame ui2.Rect) ui2.Element {
 }
 
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
-	narrow_height := if frame.width < memory_search_narrow_width { 136.0 } else { 0.0 }
-	action_height := if frame.width < memory_search_actions_width { 31.0 } else { 0.0 }
-	pager_height := if frame.width < memory_search_pager_width { 31.0 } else { 0.0 }
-	minimum := 400.0 + memory_search_preview_height + narrow_height + action_height + pager_height +
-		memory_search_options_height(app.memory_search.encoding)
-	if frame.height < minimum {
-		return ui2.scroll_with_mode('memory-search-panel-scroll', frame, workspace_bg, .vertical_only, [
-			app.memory_search_contents(ui2.rect(0, 0, frame.width, minimum)),
-		])
+	view := &app.memory_search
+	width := frame.width
+	narrow := width < memory_search_narrow_width
+	ready := app.format != '' && !view.busy
+	button_y := if narrow { 39.0 } else { 6.0 }
+	button_x := math.max(12, width - 303)
+	mut children := [
+		label('Search Memory', 12, 6, if narrow { width - 24 } else { button_x - 20 }, 27,
+			15, text_fg, true),
+		workspace_button('memory-search-toggle-search', if view.hide_search {
+			'Show Search'
+		} else {
+			'Hide Search'
+		},
+			ui2.rect(button_x, button_y, 102, 27), false, true),
+		workspace_button('memory-search-toggle-options', if view.hide_options {
+			'Show Options'
+		} else {
+			'Hide Options'
+		},
+			ui2.rect(button_x + 108, button_y, 104, 27), false, true),
+		workspace_button('memory-search-recent', 'Recent', ui2.rect(button_x + 218, button_y,
+			73, 27), view.show_recent, ready && view.recent.len > 0),
+	]
+	header_height := if narrow { 73.0 } else { 40.0 }
+	viewport_height := math.max(frame.height - header_height, 1)
+	viewport := ui2.rect(1, header_height, width - 2, viewport_height)
+	mut body := []ui2.Element{}
+	mut y := 0.0
+	if !view.hide_search {
+		controls, bottom := view.search_controls(width, y, ready)
+		body << controls
+		y = bottom
+	} else if view.pattern != '' {
+		pattern := view.pattern.replace_each(['\r', '\\r', '\n', '\\n', '\t', '\\t'])
+		summary := '${pattern}  ·  ${view.history_description()}'
+		body << ui2.Element{
+			...label(summary, 12, y, width - 24, 28, 12, muted, false)
+			tooltip: summary
+		}
+		y += 35.0
 	}
-	return app.memory_search_contents(frame)
+	if !view.hide_options {
+		options, bottom := app.memory_search_options(width, y, ready)
+		body << options
+		y = bottom
+	}
+	find_controls, status_y := view.find_controls(width, y, ready)
+	body << find_controls
+	action_height := if width < memory_search_actions_width { 31.0 } else { 0.0 }
+	pager_height := if width < memory_search_pager_width { 31.0 } else { 0.0 }
+	height := math.max(viewport_height, status_y + 119 + action_height + pager_height)
+	body << app.memory_search_results(width, height, status_y, ready)
+	if height > viewport_height {
+		children << ui2.scroll_with_mode('memory-search-panel-scroll', viewport, panel_bg, .vertical_only, [
+			ui2.view('', ui2.rect(0, 0, width, height), ui2.BoxStyle{ bg: panel_bg }, body),
+		])
+	} else {
+		children << ui2.view('', viewport, ui2.BoxStyle{ bg: panel_bg }, body)
+	}
+	return panel(frame, children)
 }
 
 fn memory_search_options_height(encoding MemorySearchEncoding) f64 {
@@ -310,9 +360,14 @@ fn memory_search_options_height(encoding MemorySearchEncoding) f64 {
 	return 0
 }
 
-fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
-	view := &app.memory_search
-	ready := app.format != '' && !view.busy
+fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2.Element, f64) {
+	narrow := width < memory_search_narrow_width
+	offset := if narrow { 34.0 } else { 0.0 }
+	range_y := y + 72 + offset + memory_search_preview_height
+	range_width := (width - 31) / 2
+	can_search := ready && view.pattern != '' && view.has_code_types()
+	selection_only := view.selection_scope.len > 0
+	start, end := view.search_bounds()
 	pattern_hint := match view.encoding {
 		.hex { 'Hex groups, e.g. 1234 8? .' }
 		.binary { 'Binary bytes, e.g. 01111111 01??01.1' }
@@ -322,72 +377,32 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 			if view.escape_sequences { 'Text, e.g. Line\\n' } else { 'Literal text' }
 		}
 	}
-	range_width := (frame.width - 31) / 2
-	narrow := frame.width < memory_search_narrow_width
-	offset := if narrow { 34.0 } else { 0.0 }
-	range_y := 112 + offset + memory_search_preview_height
-	alignment_y := range_y + 59
-	selection_height := if narrow { 34.0 } else { 0.0 }
-	options_y := alignment_y + 35 + selection_height
-	filter_y := range_y + 99 + selection_height + memory_search_options_height(view.encoding)
-	filter_height := if narrow { 69.0 } else { 35.0 }
-	find_y := filter_y + filter_height
-	find_buttons_y := find_y + if narrow { 34.0 } else { 0.0 }
-	status_y := find_buttons_y + 35
-	find_buttons_x := if narrow { 12.0 } else { frame.width - 223 }
-	find_width := if narrow { frame.width - 112 } else { frame.width - 329 }
-	can_search := ready && view.pattern != '' && view.has_code_types()
-	can_find := can_search && view.find_from.trim_space() != ''
-	selection_only := view.selection_scope.len > 0
-	start, end := view.search_bounds()
-	count := view.result.matches.len
-	visible_count := view.visible_match_addresses().len
-	has_bulk := count > 0 || view.previous.len > 0 || view.result.next != ''
-	show_results := !view.show_recent && (has_bulk || visible_count > 0)
-	stack_actions := show_results && frame.width < memory_search_actions_width
-	action_y := status_y + if stack_actions { 31.0 } else { 0.0 }
-	stack_pager := show_results && has_bulk && frame.width < memory_search_pager_width
-	pager_y := action_y + if stack_pager { 31.0 } else { 0.0 }
-	note := if view.busy {
-		'Searching mapped bytes…'
-	} else if view.show_recent {
-		'Recent searches'
-	} else if view.selected_matches.len > 0 {
-		'${view.selected_matches.len} selected'
-	} else if view.note != '' {
-		view.note
-	} else if app.format == '' {
-		app.status
-	} else if !view.has_code_types() {
-		'Select at least one code type to search.'
-	} else if (has_bulk || view.removed_matches.len > 0) && visible_count == 0 {
-		'No visible matches on this page.'
-	} else if view.removed_matches.len > 0 && visible_count > 0 {
-		'${visible_count} visible matches'
-	} else if count > 0 {
-		'${view.previous.len * memory_search_page_size + 1}–${view.previous.len * memory_search_page_size + count} matches'
-	} else if selection_only {
-		'Searching is limited to the selected bytes.'
-	} else {
-		'Leave addresses blank to search all mapped ranges.'
-	}
 	mut children := [
-		label('Search Memory', 12, 6, frame.width - 109, 27, 15, text_fg, true),
-		workspace_button('memory-search-recent', 'Recent', ui2.rect(frame.width - 85, 6, 73, 27),
-			view.show_recent, ready && view.recent.len > 0),
-		workspace_button('memory-search-hex', 'Hex', ui2.rect(12, 40, 46, 28), view.encoding == .hex, ready),
-		workspace_button('memory-search-binary', 'Binary', ui2.rect(64, 40, 59, 28), view.encoding == .binary, ready),
-		workspace_button('memory-search-text', 'Text', ui2.rect(129, 40, 58, 28), view.encoding.text(), ready),
+		workspace_button('memory-search-hex', 'Hex', ui2.rect(12, y, 46, 28), view.encoding == .hex, ready),
+		workspace_button('memory-search-binary', 'Binary', ui2.rect(64, y, 59, 28), view.encoding == .binary, ready),
+		workspace_button('memory-search-text', 'Text', ui2.rect(129, y, 58, 28), view.encoding.text(), ready),
+	]
+	format_x := if narrow { 12.0 } else { 193.0 }
+	format_y := y + offset
+	children << [
+		workspace_button('memory-search-decimal', 'Decimal', ui2.rect(format_x, format_y, 78, 28),
+			view.encoding == .decimal, ready),
+		workspace_button('memory-search-float', 'Float', ui2.rect(format_x + 84, format_y, 55, 28),
+			view.encoding == .float, ready),
+		workspace_button('memory-search-double', 'Double', ui2.rect(format_x + 145, format_y, 68, 28),
+			view.encoding == .double, ready),
+	]
+	children << [
 		memory_search_field(memory_search_pattern_id, pattern_hint, 'Byte pattern', view.pattern,
-			ui2.rect(12, 76 + offset, frame.width - 97, 32), ready),
-		workspace_button('memory-search-run', 'Search', ui2.rect(frame.width - 78, 76 + offset, 66, 32), true,
+			ui2.rect(12, y + 36 + offset, width - 97, 32), ready),
+		workspace_button('memory-search-run', 'Search', ui2.rect(width - 78, y + 36 + offset, 66, 32), true,
 			can_search),
-		view.pattern_preview(ui2.rect(12, 112 + offset, frame.width - 24, memory_search_preview_height - 4)),
+		view.pattern_preview(ui2.rect(12, y + 72 + offset, width - 24, memory_search_preview_height - 4)),
 	]
 	if view.selection_scope.len > 1 {
 		children << ui2.Element{
 			...label('${view.selection_scope.len} selected address ranges', 12, range_y,
-				frame.width - 24, 51, 12, muted, false)
+				width - 24, 51, 12, muted, false)
 			tooltip: view.selection_scope.map('0x${it.start:x}–0x${it.end - 1:x}').join('\n')
 		}
 	} else {
@@ -400,12 +415,23 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 				ui2.rect(19 + range_width, range_y + 22, range_width, 29), ready && !selection_only),
 		]
 	}
-	children << [
-		label('Alignment (bytes)', 12, alignment_y, 115, 28, 12, muted, false),
+	return children, range_y + 59
+}
+
+fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.Element, f64) {
+	view := &app.memory_search
+	narrow := width < memory_search_narrow_width
+	selection_only := view.selection_scope.len > 0
+	selection_height := if narrow { 34.0 } else { 0.0 }
+	options_y := y + 35 + selection_height
+	filter_y := y + 40 + selection_height + memory_search_options_height(view.encoding)
+	filter_height := if narrow { 69.0 } else { 35.0 }
+	mut children := [
+		label('Alignment (bytes)', 12, y, 115, 28, 12, muted, false),
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
-			ui2.rect(128, alignment_y, 100, 28), ready),
+			ui2.rect(128, y, 100, 28), ready),
 		diff_option('memory-search-selection-only', 'Selection only', selection_only,
-			ui2.rect(if narrow { 12 } else { 241 }, alignment_y + selection_height, 145, 28),
+			ui2.rect(if narrow { 12 } else { 241 }, y + selection_height, 145, 28),
 			ready && (selection_only || app.memory.selected_ranges().len > 0)),
 		diff_option('memory-search-instructions', 'Instructions', view.instructions,
 			ui2.rect(12, filter_y, 111, 28), ready),
@@ -413,23 +439,6 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 			ui2.rect(128, filter_y, 119, 28), ready),
 		diff_option('memory-search-undefined', 'Undefined data', view.undefined_data,
 			ui2.rect(if narrow { 12 } else { 252 }, if narrow { filter_y + 34 } else { filter_y }, 133, 28), ready),
-		label('Find from', 12, find_y, 84, 28, 12, muted, false),
-		memory_search_field(memory_search_find_from_id, 'Address', 'Find from address', view.find_from,
-			ui2.rect(100, find_y, find_width, 28), ready),
-		workspace_button('memory-search-find-previous', 'Find Previous',
-			ui2.rect(find_buttons_x, find_buttons_y, 112, 28), false, can_find),
-		workspace_button('memory-search-find-next', 'Find Next',
-			ui2.rect(find_buttons_x + 118, find_buttons_y, 93, 28), false, can_find),
-	]
-	format_x := if narrow { 12.0 } else { 193.0 }
-	format_y := 40 + offset
-	children << [
-		workspace_button('memory-search-decimal', 'Decimal', ui2.rect(format_x, format_y, 78, 28),
-			view.encoding == .decimal, ready),
-		workspace_button('memory-search-float', 'Float', ui2.rect(format_x + 84, format_y, 55, 28),
-			view.encoding == .float, ready),
-		workspace_button('memory-search-double', 'Double', ui2.rect(format_x + 145, format_y, 68, 28),
-			view.encoding == .double, ready),
 	]
 	if view.encoding.text() {
 		children << [
@@ -465,19 +474,76 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		children << diff_option('memory-search-unsigned', 'Unsigned', view.unsigned,
 			ui2.rect(if narrow { 182 } else { 198 }, options_y + 35, 100, 28), ready)
 	}
-	list_frame := ui2.rect(12, pager_y + 32, frame.width - 24, math.max(frame.height - pager_y - 44, 1))
+	return children, filter_y + filter_height
+}
+
+fn (view &MemorySearchView) find_controls(width f64, y f64, ready bool) ([]ui2.Element, f64) {
+	narrow := width < memory_search_narrow_width
+	find_buttons_y := y + if narrow { 34.0 } else { 0.0 }
+	find_buttons_x := if narrow { 12.0 } else { width - 223 }
+	find_width := if narrow { width - 112 } else { width - 329 }
+	can_find := ready && view.pattern != '' && view.has_code_types() && view.find_from.trim_space() != ''
+	children := [
+		label('Find from', 12, y, 84, 28, 12, muted, false),
+		memory_search_field(memory_search_find_from_id, 'Address', 'Find from address', view.find_from,
+			ui2.rect(100, y, find_width, 28), ready),
+		workspace_button('memory-search-find-previous', 'Find Previous',
+			ui2.rect(find_buttons_x, find_buttons_y, 112, 28), false, can_find),
+		workspace_button('memory-search-find-next', 'Find Next',
+			ui2.rect(find_buttons_x + 118, find_buttons_y, 93, 28), false, can_find),
+	]
+	return children, find_buttons_y + 35
+}
+
+fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, ready bool) []ui2.Element {
+	view := &app.memory_search
+	count := view.result.matches.len
+	visible_count := view.visible_match_addresses().len
+	has_bulk := count > 0 || view.previous.len > 0 || view.result.next != ''
+	show_results := !view.show_recent && (has_bulk || visible_count > 0)
+	stack_actions := show_results && width < memory_search_actions_width
+	action_y := status_y + if stack_actions { 31.0 } else { 0.0 }
+	stack_pager := show_results && has_bulk && width < memory_search_pager_width
+	pager_y := action_y + if stack_pager { 31.0 } else { 0.0 }
+	note := if view.busy {
+		'Searching mapped bytes…'
+	} else if view.show_recent {
+		'Recent searches'
+	} else if view.selected_matches.len > 0 {
+		'${view.selected_matches.len} selected'
+	} else if view.note != '' {
+		view.note
+	} else if app.format == '' {
+		app.status
+	} else if !view.has_code_types() {
+		'Select at least one code type to search.'
+	} else if (has_bulk || view.removed_matches.len > 0) && visible_count == 0 {
+		'No visible matches on this page.'
+	} else if view.removed_matches.len > 0 && visible_count > 0 {
+		'${visible_count} visible matches'
+	} else if count > 0 {
+		'${view.previous.len * memory_search_page_size + 1}–${view.previous.len * memory_search_page_size + count} matches'
+	} else if view.selection_scope.len > 0 {
+		'Searching is limited to the selected bytes.'
+	} else if view.hide_search {
+		''
+	} else {
+		'Leave addresses blank to search all mapped ranges.'
+	}
+	mut children := []ui2.Element{}
+	list_frame := ui2.rect(12, pager_y + 32, width - 24, math.max(height - pager_y - 44, 1))
 	if view.show_recent {
 		children << view.recent_searches(list_frame)
 	} else if show_results {
-		remove_x := frame.width - if has_bulk && !stack_pager { 268 } else { 144 }
+		remove_x := width - if has_bulk && !stack_pager { 268 } else { 144 }
 		children << workspace_button('memory-search-make-selection', 'Select in Memory',
 			ui2.rect(remove_x - 130, action_y, 124, 26), false, ready && view.selected_matches.len > 0)
 		children << workspace_button('memory-search-remove-selected', 'Remove selected', ui2.rect(remove_x, action_y, 132, 26),
 			false, ready && view.selected_matches.len > 0)
 		if has_bulk {
-			children << workspace_button('memory-search-prev', 'Previous', ui2.rect(frame.width - 132, pager_y, 66, 26),
+			children << workspace_button('memory-search-prev', 'Previous', ui2.rect(width - 132, pager_y, 66, 26),
 				false, ready && view.previous.len > 0)
-			children << workspace_button('memory-search-next', 'Next', ui2.rect(frame.width - 60, pager_y, 48, 26),
+			children << workspace_button('memory-search-next', 'Next', ui2.rect(width - 60, pager_y, 48, 26),
 				false, ready && view.result.next != '')
 		}
 		children << view.match_list(list_frame, visible_count)
@@ -487,6 +553,6 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	} else {
 		24
 	}
-	children << label(note, 12, status_y, frame.width - reserved, 26, 12, muted, false)
-	return panel(frame, children)
+	children << label(note, 12, status_y, width - reserved, 26, 12, muted, false)
+	return children
 }

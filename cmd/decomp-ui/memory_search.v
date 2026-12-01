@@ -104,6 +104,8 @@ mut:
 	preview_busy      bool
 	recent            []MemorySearchQuery
 	show_recent       bool
+	hide_search       bool
+	hide_options      bool
 	find_from         string
 	find_match        ServiceMemoryBytes
 	repeat_origin     ?NavigationPoint
@@ -214,6 +216,7 @@ fn (mut view MemorySearchView) remember_search() {
 fn (mut view MemorySearchView) recall_search(index int) bool {
 	if !view.show_recent || index < 0 || index >= view.recent.len { return false }
 	view.MemorySearchQuery = view.recent[index]
+	view.hide_search = false
 	view.clear_results()
 	view.clear_preview()
 	return true
@@ -351,6 +354,14 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		return true
 	}
 	if app.page != .memory_search || !event.starts_with('memory-search-') { return false }
+	if event == 'memory-search-toggle-search' {
+		app.memory_search.hide_search = !app.memory_search.hide_search
+		return true
+	}
+	if event == 'memory-search-toggle-options' {
+		app.memory_search.hide_options = !app.memory_search.hide_options
+		return true
+	}
 	if app.memory_search.busy { return true }
 	if app.memory_search.handle_match_selection(event) { return true }
 	match event {
