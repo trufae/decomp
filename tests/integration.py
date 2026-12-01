@@ -130,6 +130,8 @@ read_only_requests = [
     {'id': 'help', 'op': 'help'},
     {'id': 'memory', 'op': 'memory_map'},
     {'id': 'bytes', 'op': 'bytes', 'address': header_address, 'length': 4},
+    {'id': 'strings', 'op': 'strings'},
+    {'id': 'string-page', 'op': 'strings_page', 'limit': 1},
 ]
 read_only = [json.loads(line) for line in run(
     'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
@@ -143,6 +145,10 @@ assert all(response['ok'] is False and 'writable' in response['error']['message'
 assert 'reload' not in read_only[6]['result']['operations']
 assert read_only[7]['result']['mappings'] == mappings
 assert read_only[8]['result'] == elf_bytes
+legacy_strings = read_only[9]['result']['strings']
+first_string_page = read_only[10]['result']
+assert legacy_strings and first_string_page['total'] == len(legacy_strings)
+assert first_string_page['strings'] == legacy_strings[:1]
 assert not project_dir.exists()
 mcp = run('mcp', fixture, input='\n'.join(map(json.dumps, [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},

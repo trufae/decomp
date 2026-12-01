@@ -8,16 +8,19 @@ import ui2
 
 struct ServiceRequest {
 mut:
-	id        int
-	op        string
-	address   string
-	scope     string
-	calls     bool @[omitempty]
-	length    int  @[omitempty]
-	cursor    int
-	limit     int = 5000
-	offset    int
-	max_bytes int = 512 * 1024
+	id              int
+	op              string
+	address         string
+	scope           string
+	calls           bool   @[omitempty]
+	length          int    @[omitempty]
+	grep            string @[omitempty]
+	encoding        string @[omitempty]
+	referenced_only bool   @[omitempty]
+	cursor          int
+	limit           int = 5000
+	offset          int
+	max_bytes       int = 512 * 1024
 }
 
 struct ServiceReply[T] {
@@ -153,21 +156,25 @@ enum UpdateKind {
 	control_flow
 	memory_map
 	memory_bytes
+	strings_page
+	string_details
 }
 
 struct Update {
-	kind         UpdateKind
-	format       string
-	architecture string
-	functions    []Function
-	address      string
-	document     CodeDocument
-	references   ServiceReferences
-	flow         ControlFlowGraph
-	memory_map   ServiceMemoryMap
-	memory_bytes ServiceMemoryBytes
-	cursor       int
-	err          string
+	kind           UpdateKind
+	format         string
+	architecture   string
+	functions      []Function
+	address        string
+	document       CodeDocument
+	references     ServiceReferences
+	flow           ControlFlowGraph
+	memory_map     ServiceMemoryMap
+	memory_bytes   ServiceMemoryBytes
+	string_results ServiceStrings
+	string_row     RecoveredString
+	cursor         int
+	err            string
 }
 
 fn cancelled(cancel chan bool) bool {
@@ -219,6 +226,22 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
+		if request.op == 'strings_page' {
+			result := service.call[ServiceStrings](request) or {
+				publish(cancel, updates, Update{ kind: .strings_page, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .strings_page, string_results: result, cursor: request.cursor })
+			continue
+		}
+		if request.op == 'string_details' {
+			result := service.call[RecoveredString](request) or {
+				publish(cancel, updates, Update{ kind: .string_details, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .string_details, string_row: result })
+			continue
+		}
 		if request.op == 'memory_map' {
 			result := service.call[ServiceMemoryMap](request) or {
 				publish(cancel, updates, Update{ kind: .memory_map, err: err.msg() })

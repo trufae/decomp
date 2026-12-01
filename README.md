@@ -215,6 +215,13 @@ hexadecimal and ASCII. **Previous** and **Next** move between pages of mapped
 bytes. Select a byte to see its virtual address and file offset or zero-fill
 status. **Find References** looks up incoming references to the selected byte.
 
+### Recovered strings
+
+Open **Strings** to browse recovered UTF-8 and UTF-16LE values. Search by text,
+filter by encoding, or enable **Referenced only**. Select a result to see its
+full text and properties. **Open Memory** selects its first byte and **Find
+References** lists recovered incoming references to its address.
+
 ### Program Diff and bookmarks
 
 Open the first executable and select **Program Diff**. Choose the second file
@@ -475,6 +482,11 @@ The `references` operation takes `address` and a `scope` of `to`, `from`, or
 `function`. It returns individual recovered reference sites, including their
 source instruction and owning function when available. Results support
 `cursor` and `limit`.
+
+`strings_page` accepts `cursor`, `limit`, case-insensitive `grep`, an optional
+`encoding` of `utf8` or `utf16`, and the `referenced_only` boolean. A row's
+`truncated` flag indicates that its value is a preview. Use `string_details`
+with the row's address and encoding to get its full value.
 
 `serve BINARY --read-only` exposes the inspection operations and prepares
 whole-program facts on the first request that needs them.

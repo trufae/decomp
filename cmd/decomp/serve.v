@@ -7,28 +7,30 @@ import pipeline
 import project
 
 struct Request {
-	jsonrpc   string
-	id        json2.Any = json2.Null{}
-	op        string
-	function  string
-	address   string
-	name      string
-	grep      string
-	limit     int = 100
-	length    int
-	cursor    int
-	max_bytes int = 60000
-	offset    int
-	stage     string
-	scope     string
-	calls     bool
-	method    string
-	params    McpParams
-	record    json2.Any = json2.Null{}
-	records   []json2.Any
-	types     string
-	dry_run   bool
-	token     u64
+	jsonrpc         string
+	id              json2.Any = json2.Null{}
+	op              string
+	function        string
+	address         string
+	name            string
+	grep            string
+	encoding        string
+	referenced_only bool
+	limit           int = 100
+	length          int
+	cursor          int
+	max_bytes       int = 60000
+	offset          int
+	stage           string
+	scope           string
+	calls           bool
+	method          string
+	params          McpParams
+	record          json2.Any = json2.Null{}
+	records         []json2.Any
+	types           string
+	dry_run         bool
+	token           u64
 }
 
 struct McpParams {
@@ -212,9 +214,9 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
-			'decompile', 'strings', 'globals', 'vcalls', 'xrefs' {
+			'decompile', 'strings', 'strings_page', 'string_details', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
 			}
 			else {}
@@ -230,7 +232,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'info' {
 			return '{"file":${json2.encode(s.path)},"format":${json2.encode(s.img.format.str())},"architecture":${json2.encode(s.img.arch.str())},"functions":${s.program.functions.len},"text":${json2.encode(s.info())}}'
@@ -307,6 +309,20 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			}}}'
 		}
 		'strings' { return '{"strings":${json2.encode(s.string_rows(&prepared.data, &req.grep))}}' }
+		'strings_page' {
+			search := pipeline.StringSearch{
+				query:           req.grep.clone()
+				encoding:        req.encoding.clone()
+				referenced_only: req.referenced_only
+				cursor:          req.cursor
+				limit:           req.limit
+			}
+			return json2.encode(s.string_page(&prepared.data, &search)!)
+		}
+		'string_details' {
+			address := project.parse_address(&req.address)!
+			return json2.encode(s.string_details(&prepared.data, address, &req.encoding)!)
+		}
 		'globals' { return '{"globals":${json2.encode(s.global_rows(&prepared.data, &req.name))}}' }
 		'vcalls' { return '{"vcalls":${json2.encode(prepared.virtuals.sites)}}' }
 		'imports' { return '{"imports":${json2.encode(s.imports(&req.name))}}' }

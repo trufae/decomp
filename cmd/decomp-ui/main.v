@@ -33,7 +33,7 @@ mut:
 	function_list_frame ui2.Rect
 	list_refresh_queued bool
 	generation          int
-	requests            chan ServiceRequest = chan ServiceRequest{cap: 4}
+	requests            chan ServiceRequest = chan ServiceRequest{cap: 5}
 	updates             chan Update         = chan Update{cap: 4}
 	cancel              chan bool           = chan bool{}
 	accounts            []TranslationAccount
@@ -49,6 +49,7 @@ mut:
 	references          ReferencesView
 	flow                ControlFlowView
 	memory              MemoryView
+	string_browser      StringBrowser
 }
 
 const workbench = &Workbench{}
@@ -76,7 +77,7 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan ServiceRequest{cap: 4}
+	app.requests = chan ServiceRequest{cap: 5}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
@@ -84,6 +85,7 @@ fn (mut app Workbench) open(path string) {
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
 	app.memory = MemoryView{}
+	app.string_browser = StringBrowser{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -161,6 +163,9 @@ fn (mut app Workbench) collect_updates() {
 				if app.page == .memory {
 					app.request_memory_map()
 				}
+				if app.page == .strings {
+					app.request_strings_page(0)
+				}
 				if app.functions.len == 0 {
 					if app.unsupported_architecture() {
 						app.status = 'Open an x86-64 or ARM64 binary to analyze functions.'
@@ -222,6 +227,12 @@ fn (mut app Workbench) collect_updates() {
 			.memory_bytes {
 				app.receive_memory_bytes(update)
 			}
+			.strings_page {
+				app.receive_strings_page(update)
+			}
+			.string_details {
+				app.receive_string_details(update)
+			}
 		}
 	}
 }
@@ -272,6 +283,10 @@ fn on_event(event string) {
 		return
 	}
 	if app.handle_memory_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_string_event(event) {
 		ui2.refresh()
 		return
 	}
@@ -348,6 +363,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == recovered_strings_list_id {
+		app.scroll_recovered_strings()
+		return
+	}
 	if id == memory_ranges_id {
 		app.scroll_memory_ranges()
 		return

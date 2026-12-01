@@ -12,6 +12,7 @@ enum WorkbenchPage {
 	control_flow
 	references
 	memory
+	strings
 	program_diff
 	bookmarks
 }

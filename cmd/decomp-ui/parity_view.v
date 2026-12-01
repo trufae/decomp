@@ -21,27 +21,50 @@ fn workspace_button(id string, title string, frame ui2.Rect, active bool, enable
 	}
 }
 
+struct WorkspaceTab {
+	page  WorkbenchPage
+	id    string
+	title string
+	width f64
+}
+
+const workspace_tab_items = [
+	WorkspaceTab{ page: .code, id: 'workspace-code', title: 'Code', width: 62 },
+	WorkspaceTab{ page: .control_flow, id: 'workspace-flow', title: 'Control Flow', width: 100 },
+	WorkspaceTab{ page: .references, id: 'workspace-references', title: 'References', width: 97 },
+	WorkspaceTab{ page: .memory, id: 'workspace-memory', title: 'Memory', width: 78 },
+	WorkspaceTab{ page: .strings, id: 'workspace-strings', title: 'Strings', width: 75 },
+	WorkspaceTab{ page: .program_diff, id: 'workspace-diff', title: 'Program Diff', width: 100 },
+	WorkspaceTab{ page: .bookmarks, id: 'workspace-bookmarks', title: 'Bookmarks', width: 98 },
+]
+
+fn workspace_tab_frames(width f64) []ui2.Rect {
+	mut frames := []ui2.Rect{cap: workspace_tab_items.len}
+	mut x := 14.0
+	mut y := 1.0
+	for tab in workspace_tab_items {
+		if x > 14 && x + tab.width + 14 > width {
+			x = 14
+			y += 34
+		}
+		frames << ui2.rect(x, y, tab.width, 30)
+		x += tab.width + 6
+	}
+	return frames
+}
+
 fn workspace_tab_height(width f64) f64 {
-	return if width < 594 { 73.0 } else { 39.0 }
+	return workspace_tab_frames(width).last().y + 38
 }
 
 fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
-	compact := width < 594
-	second_x := if compact { 14.0 } else { 291.0 }
-	second_y := if compact { 35.0 } else { 1.0 }
-	return ui2.view('workspace-tabs', ui2.rect(0, y, width, workspace_tab_height(width)), ui2.BoxStyle{ bg: panel_bg }, [
-		workspace_button('workspace-code', 'Code', ui2.rect(14, 1, 62, 30), page == .code, true),
-		workspace_button('workspace-flow', 'Control Flow', ui2.rect(82, 1, 100, 30),
-			page == .control_flow, true),
-		workspace_button('workspace-references', 'References', ui2.rect(188, 1, 97, 30),
-			page == .references, true),
-		workspace_button('workspace-memory', 'Memory', ui2.rect(second_x, second_y, 78, 30),
-			page == .memory, true),
-		workspace_button('workspace-diff', 'Program Diff', ui2.rect(second_x + 84, second_y, 100, 30),
-			page == .program_diff, true),
-		workspace_button('workspace-bookmarks', 'Bookmarks', ui2.rect(second_x + 190, second_y, 98, 30),
-			page == .bookmarks, true),
-	])
+	frames := workspace_tab_frames(width)
+	mut buttons := []ui2.Element{cap: frames.len}
+	for index, tab in workspace_tab_items {
+		buttons << workspace_button(tab.id, tab.title, frames[index], tab.page == page, true)
+	}
+	return ui2.view('workspace-tabs', ui2.rect(0, y, width, frames.last().y + 38),
+		ui2.BoxStyle{ bg: panel_bg }, buttons)
 }
 
 fn present_path(path string) string {
