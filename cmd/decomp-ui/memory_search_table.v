@@ -143,14 +143,13 @@ fn (mut app Workbench) receive_memory_table_page(update Update) {
 		return
 	}
 	view.table.bulk << update.memory_search.matches
-	if update.memory_search.next != '' {
-		if saved := view.bulk_request {
-			count := view.table.bulk.len
-			if !saved.memory_limit_reached(count, &update.memory_search) {
-				app.request_memory_replay_page(saved, update.memory_search.next, count)
-				return
-			}
+	if saved := view.bulk_request {
+		count := view.table.bulk.len
+		if saved.memory_limit_reached(count, &update.memory_search) {
 			view.limit_reached = true
+		} else if update.memory_search.next != '' {
+			app.request_memory_replay_page(saved, update.memory_search.next, count)
+			return
 		}
 	}
 	view.table.loading = false

@@ -28,12 +28,19 @@ fn (view &MemorySearchView) memory_result_request(bulk bool) !ServiceRequest {
 	return ServiceRequest{ ...request, max_matches: max_matches }
 }
 
-fn (request &ServiceRequest) memory_page_limit(size int, count int) int {
-	return if request.max_matches > 0 { math.min(size, request.max_matches - count) } else { size }
+fn (request &ServiceRequest) memory_page_request(resume string, size int, count int) ServiceRequest {
+	remaining := request.max_matches - count
+	limit := if request.max_matches > 0 { math.min(size, remaining) } else { size }
+	return ServiceRequest{
+		...request
+		resume:        resume
+		limit:         limit
+		stop_at_limit: request.max_matches > 0 && limit == remaining
+	}
 }
 
 fn (request &ServiceRequest) memory_limit_reached(count int, page &ServiceMemorySearch) bool {
-	return request.max_matches > 0 && count >= request.max_matches && page.next != ''
+	return page.limit_reached || (request.max_matches > 0 && count >= request.max_matches && page.next != '')
 }
 
 fn (mut app Workbench) load_memory_match_limit() {

@@ -14,6 +14,7 @@ pub:
 	end              string
 	resume           string
 	limit            int
+	stop_at_limit    bool
 	alignment        int = 1
 	width            int
 	unsigned         bool
@@ -35,8 +36,9 @@ pub:
 
 pub struct MemorySearchResults {
 pub:
-	matches []MemoryBytes
-	next    string
+	matches       []MemoryBytes
+	next          string
+	limit_reached bool @[omitempty]
 }
 
 pub struct MemoryPatternPreview {
@@ -156,7 +158,8 @@ fn memory_pattern_matches(file &[]u8, offset u64, pattern &[]MaskedByte) bool {
 	return true
 }
 
-// Search in address order, with a continuation at the first omitted hit.
+// Search in address order. By default the continuation points to the first omitted hit.
+// With stop_at_limit the scan returns as soon as it accepts the last permitted hit.
 // A hit can span file bytes and zero-fill in one mapping.
 pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	if query.limit < 1 || query.limit > 500 {
@@ -271,6 +274,9 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool, fil
 				value := if query.include_context { memory_match_value(query, &bytes)! } else { '' }
 				matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex(), value: value }
 				if origin != none { return MemorySearchResults{ matches: matches } }
+				if query.stop_at_limit && matches.len == limit {
+					return MemorySearchResults{ matches: matches, limit_reached: true }
+				}
 			}
 		}
 	}

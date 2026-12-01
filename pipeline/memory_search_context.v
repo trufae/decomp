@@ -96,5 +96,5 @@ fn (s &Session) describe_memory_matches(result &MemorySearchResults) !MemorySear
 		}
 		matches << MemoryBytes{ address: hit.address.clone(), hex: hit.hex.clone(), length: hit.length, value: hit.value.clone(), context: context }
 	}
-	return MemorySearchResults{ matches: matches, next: result.next.clone() }
+	return MemorySearchResults{ matches: matches, next: result.next.clone(), limit_reached: result.limit_reached }
 }

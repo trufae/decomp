@@ -312,8 +312,9 @@ the byte sequence. Scroll the preview horizontally to inspect long patterns.
 Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
 Use **Match limit** to cap the matches returned by each bulk search. Leave it
-blank for unlimited results. When a search reaches the limit, its table,
-filters, and exports use the collected matches. A combination uses the
+blank for unlimited results. When a search reaches the limit, Decomp stops
+scanning and reports the limit in the status line. Its table, filters, and
+exports use the collected matches. A combination uses the
 applied limit for each input search. Decomp remembers the setting across
 launches. Directional finds keep working beyond the limit.
 **Loaded blocks** searches virtual addresses. Enable **Unmapped file bytes**
@@ -839,6 +840,9 @@ Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.
 `limit` is the maximum number of matches per response, from 1 to 500.
+Set `stop_at_limit` to `true` to stop as soon as that many matches are found.
+If the scan reaches the limit, the response sets `limit_reached` to `true`
+and returns an empty `next`.
 
 `preview_memory_pattern` accepts the same pattern and format options as
 `search_memory` and returns `bytes` and `mask` as hex strings without scanning the

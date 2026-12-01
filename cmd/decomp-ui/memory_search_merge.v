@@ -101,11 +101,7 @@ fn (mut app Workbench) search_new_matches() {
 }
 
 fn (mut app Workbench) request_memory_replay_page(query ServiceRequest, resume string, count int) {
-	app.requests <- ServiceRequest{
-		...query
-		resume: resume
-		limit:  query.memory_page_limit(500, count)
-	}
+	app.requests <- query.memory_page_request(resume, 500, count)
 }
 
 fn (mut app Workbench) receive_memory_merge(update Update) {
@@ -124,13 +120,12 @@ fn (mut app Workbench) receive_memory_merge(update Update) {
 	count := app.memory_search.merge.replayed
 	if app.memory_search.merge.reading_current {
 		app.memory_search.add_current_matches(page.matches)
-		if page.next != '' {
-			if saved := app.memory_search.bulk_request {
-				if !saved.memory_limit_reached(count, &page) {
-					app.request_memory_replay_page(saved, page.next, count)
-					return
-				}
+		if saved := app.memory_search.bulk_request {
+			if saved.memory_limit_reached(count, &page) {
 				app.memory_search.merge.limit_reached = true
+			} else if page.next != '' {
+				app.request_memory_replay_page(saved, page.next, count)
+				return
 			}
 		}
 		app.search_new_matches()

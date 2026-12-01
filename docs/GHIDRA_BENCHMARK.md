@@ -320,6 +320,27 @@ only the collected matches. The check supplied the CSV destination directly
 and verified that a fresh process used the saved setting.
 [Ghidra memory search limit](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/searcher/MemorySearcher.java)
 
+The final request of a capped Decomp search now stops as soon as it accepts
+the last permitted hit. On an ELF fixture with a single four-byte match at
+the start of a 64 MiB mapped range, every scan returned `0x200120`. Ghidra
+12.2 and Decomp's ordinary paging scanned the rest of the range to check for
+a second hit. Decomp with **Match limit** set to 1 stopped at the first hit.
+
+| Search with a limit of 1 on the 64 MiB fixture | Median wall time |
+| --- | ---: |
+| Decomp `-prod` before early stopping | 206 ms |
+| Decomp `-prod` ordinary paging | 199 ms |
+| Decomp `-prod` with early stopping | 10.7 ms |
+| Ghidra 12.2 | 637 ms |
+
+These are medians of five runs after three warmups on the shared Mac. Decomp
+timed resident `serve` requests, including JSON round trips. Ghidra timed
+matcher creation and the scan after import. The updated Decomp CLI used
+`-ownership -no-parallel -prod -cc cc -cflags -fno-lto` with the heap-configured
+V 0.5.2 compiler at `edda834`. The native `-prod` UI also verified the final-page
+limit signal, all 103 capped CSV rows, and restoration of a saved limit.
+[Ghidra scanner implementation](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/searcher/MemorySearcher.java)
+
 **Remove selected** was verified in Decomp's native `-prod` UI and against
 Ghidra 12.2's memory search results model on a 103-match ELF fixture. Both
 started with 103 matches, left 101 after removing the first two, and restored

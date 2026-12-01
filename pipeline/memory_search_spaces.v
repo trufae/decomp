@@ -104,6 +104,7 @@ fn (coordinates &MemorySearchCoordinates) for_space(query &MemorySearch, file bo
 		end:              end
 		resume:           resume
 		limit:            limit
+		stop_at_limit:    query.stop_at_limit
 		alignment:        query.alignment
 		width:            query.width
 		unsigned:         query.unsigned
@@ -165,6 +166,9 @@ fn (s &Session) search_memory_regions(query &MemorySearch, origin &string, backw
 		for i in 0 .. page.matches.len {
 			matches << clone_memory_search_hit(&page.matches[i])
 		}
+		if page.limit_reached {
+			return MemorySearchResults{ matches: matches, limit_reached: true }
+		}
 		if page.next != '' {
 			return MemorySearchResults{ matches: matches, next: page.next.clone() }
 		}
@@ -209,7 +213,8 @@ fn qualify_file_matches(result &MemorySearchResults, include_context bool) Memor
 		}
 	}
 	return MemorySearchResults{
-		matches: matches
-		next:    if result.next == '' { '' } else { 'file:${result.next}' }
+		matches:       matches
+		next:          if result.next == '' { '' } else { 'file:${result.next}' }
+		limit_reached: result.limit_reached
 	}
 }

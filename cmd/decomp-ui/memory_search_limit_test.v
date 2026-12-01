@@ -17,7 +17,7 @@ fn test_memory_match_limit_stays_with_applied_search_across_pages_and_filter_rep
 	app.edit_memory_match_limit('102')
 	app.request_memory_search(.first)
 	mut request := ServiceRequest{}
-	assert app.requests.try_pop(mut request) == .success && request.limit == 100
+	assert app.requests.try_pop(mut request) == .success && request.limit == 100 && !request.stop_at_limit
 	first := capped_search_matches(0x4000, 100)
 	last := capped_search_matches(0x4064, 2)
 	app.receive_memory_search(Update{ memory_search: ServiceMemorySearch{ matches: first, next: '0x4064' } })
@@ -25,22 +25,23 @@ fn test_memory_match_limit_stays_with_applied_search_across_pages_and_filter_rep
 	app.edit_memory_match_limit('3')
 	app.request_memory_search(.next)
 	assert app.requests.try_pop(mut request) == .success && request.resume == '0x4064' && request.limit == 2
-	app.receive_memory_search(Update{ memory_search: ServiceMemorySearch{ matches: last, next: '0x4066' } })
+	assert request.stop_at_limit
+	app.receive_memory_search(Update{ memory_search: ServiceMemorySearch{ matches: last, limit_reached: true } })
 	assert app.memory_search.limit_reached && app.memory_search.result.next == ''
 	assert app.memory_search.result.matches == last
 	app.edit_memory_match_filter('61')
-	assert app.requests.try_pop(mut request) == .success && request.limit == 102
+	assert app.requests.try_pop(mut request) == .success && request.limit == 102 && request.stop_at_limit
 	mut replay := first.clone()
 	replay << last
 	app.receive_memory_search(Update{
-		memory_search: ServiceMemorySearch{ matches: replay, next: '0x4066' }
+		memory_search: ServiceMemorySearch{ matches: replay, limit_reached: true }
 	})
 	assert app.memory_search.table.complete && app.memory_search.visible_matches().len == 102
 	assert app.requests.try_pop(mut request) != .success
 	app.edit_memory_match_filter('')
 	app.request_memory_search(.first)
-	assert app.requests.try_pop(mut request) == .success && request.limit == 3
-	app.receive_memory_search(Update{ memory_search: ServiceMemorySearch{ matches: first[..3] } })
+	assert app.requests.try_pop(mut request) == .success && request.limit == 3 && request.stop_at_limit
+	app.receive_memory_search(Update{ memory_search: ServiceMemorySearch{ matches: first[..2] } })
 	assert app.memory_search.previous.len == 0 && !app.memory_search.limit_reached
 }
 
@@ -54,17 +55,19 @@ fn test_combining_memory_searches_caps_each_replay_before_set_operations() {
 	app.memory_search.removed_matches['0x4000'] = true
 	app.start_memory_merge(.add)
 	mut request := ServiceRequest{}
-	assert app.requests.try_pop(mut request) == .success && request.limit == 102
+	assert app.requests.try_pop(mut request) == .success && request.limit == 102 && request.stop_at_limit
 	app.receive_memory_search(Update{
-		memory_search: ServiceMemorySearch{ matches: capped_search_matches(0x4000, 102), next: '0x4066' }
+		memory_search: ServiceMemorySearch{ matches: capped_search_matches(0x4000, 102), limit_reached: true }
 	})
 	assert app.requests.try_pop(mut request) == .success && request.limit == 500 && request.resume == ''
+	assert !request.stop_at_limit
 	app.receive_memory_search(Update{
 		memory_search: ServiceMemorySearch{ matches: capped_search_matches(0x5000, 500), next: '0x51f4' }
 	})
 	assert app.requests.try_pop(mut request) == .success && request.limit == 5 && request.resume == '0x51f4'
+	assert request.stop_at_limit
 	app.receive_memory_search(Update{
-		memory_search: ServiceMemorySearch{ matches: capped_search_matches(0x51f4, 5), next: '0x51f9' }
+		memory_search: ServiceMemorySearch{ matches: capped_search_matches(0x51f4, 5), limit_reached: true }
 	})
 	assert app.memory_search.combined && app.memory_search.limit_reached
 	assert app.memory_search.combined_rows.len == 606

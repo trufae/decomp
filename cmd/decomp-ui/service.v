@@ -27,6 +27,7 @@ mut:
 	find_in_listing  bool     @[skip]
 	seed_pattern     bool     @[skip]
 	max_matches      int      @[skip]
+	stop_at_limit    bool     @[omitempty]
 	referenced_only  bool     @[omitempty]
 	match_case       bool     @[omitempty]
 	ignore_case      bool     @[omitempty]

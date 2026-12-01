@@ -142,6 +142,9 @@ fn (s &Session) scan_memory_regex(query &MemorySearch, origin ?u64, backward boo
 				return MemorySearchResults{ matches: matches, next: '0x${address:x}' }
 			}
 			matches << memory_regex_bytes(&subject, hit, region.start, query.include_context)
+			if query.stop_at_limit && matches.len == query.limit {
+				return MemorySearchResults{ matches: matches, limit_reached: true }
+			}
 		}
 		if hit := latest {
 			return MemorySearchResults{ matches: [memory_regex_bytes(&subject, hit, region.start, query.include_context)] }

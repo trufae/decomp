@@ -195,6 +195,8 @@ assert binding['original_bytes'] == fixture.read_bytes()[offset:offset + binding
 assert not read_only[19]['ok']
 memory_search_requests = [
     {'id': 'exact', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'cap', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4),
+     'include_context': True, 'limit': 1, 'stop_at_limit': True},
     {'id': 'context', 'pattern': '7f454c46', 'include_context': True,
      'end': hex(int(header_address, 16) + 4)},
     {'id': 'wildcard', 'pattern': '7? ?? 4c 46', 'end': hex(int(header_address, 16) + 4)},
@@ -240,6 +242,10 @@ assert search_replies['exact']['result']['matches'] == [elf_bytes]
 assert search_replies['context']['result']['matches'] == [
     {**elf_bytes, 'context': {'kind': 'undefined', 'unit': 'Undefined data'}}
 ]
+assert search_replies['cap']['result'] == {
+    'matches': search_replies['context']['result']['matches'], 'next': '', 'limit_reached': True
+}
+assert 'limit_reached' not in search_replies['exact']['result']
 assert search_replies['wildcard']['result'] == search_replies['exact']['result']
 assert search_replies['grouped-hex']['result'] == search_replies['exact']['result']
 assert search_replies['binary']['result'] == search_replies['exact']['result']

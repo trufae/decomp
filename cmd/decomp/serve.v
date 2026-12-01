@@ -37,6 +37,7 @@ struct Request {
 	byte_order       string
 	alignment        int = 1
 	limit            int = 100
+	stop_at_limit    bool
 	length           int
 	cursor           int
 	index            int = -1
@@ -391,6 +392,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				end:              req.end.clone()
 				resume:           req.resume.clone()
 				limit:            req.limit
+				stop_at_limit:    req.op == 'search_memory' && req.stop_at_limit
 				alignment:        req.alignment
 				width:            req.width
 				unsigned:         req.unsigned

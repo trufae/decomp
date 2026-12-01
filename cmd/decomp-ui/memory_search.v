@@ -60,8 +60,9 @@ fn (move MemorySearchMove) miss_message(address string) string {
 }
 
 struct ServiceMemorySearch {
-	matches []ServiceMemoryBytes
-	next    string
+	matches       []ServiceMemoryBytes
+	next          string
+	limit_reached bool
 }
 
 struct ServiceMemoryPattern {
@@ -370,11 +371,10 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	app.memory_search.combine_menu = false
 	app.memory_search.busy = true
 	app.memory_search.move = move
+	page := request.memory_page_request(resume, memory_search_page_size, page_index * memory_search_page_size)
 	app.requests <- ServiceRequest{
-		...request
+		...page
 		op:     if move.directional() { 'find_memory' } else { 'search_memory' }
-		resume: resume
-		limit:  request.memory_page_limit(memory_search_page_size, page_index * memory_search_page_size)
 		origin: if move.directional() { origin } else { '' }
 		scope:  move.scope()
 	}
