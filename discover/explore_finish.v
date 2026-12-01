@@ -77,6 +77,9 @@ fn finish_exploration(img &image.Image, ctx &DiscoveryContext, mut f Function, w
 					f.tail_targets << edge.target
 				}
 			}
+			if f.blocks[bi].end == .jump && f.blocks[bi].stack_depth == 0 && f.instructions[last_id].flow == .jump && edge.target !in ctx.entries && edge.target !in f.tail_targets && padded_elf_leaf(img, &f, edge.target) {
+				f.tail_targets << edge.target
+			}
 		}
 	}
 	for i in 0 .. f.calls.len {
@@ -116,6 +119,46 @@ fn finish_exploration(img &image.Image, ctx &DiscoveryContext, mut f Function, w
 		if f.name.starts_with('sub_') { f.name = f.calls[0].name.clone() }
 	}
 	f.thunk = thunk_shape(f)
+}
+
+fn all_nops(img &image.Image, from u64, to u64) bool {
+	mut at := from
+	for at < to {
+		ins := decode_at(img, at) or { return false }
+		if ins.mnemonic != 'nop' || ins.next_address() > to { return false }
+		at = ins.next_address()
+	}
+	return true
+}
+
+// A stripped compiler-generated leaf can be reachable only by a tail jump.
+// Require padding on both sides, an independent return block, and one incoming
+// edge so a switch case, loop, or shared epilogue remains part of its owner.
+fn padded_elf_leaf(img &image.Image, f &Function, target u64) bool {
+	if img.format != .elf || img.arch != .x86_64 || target < 16 || target >= f.address || target & 15 != 0 {
+		return false
+	}
+	id := f.block_at(target) or { return false }
+	block := &f.blocks[id]
+	if block.end != .ret || block.stack_depth != 0 || block.end_address >= f.address || f.address - block.end_address > 15 || !all_nops(img, block.end_address, f.address) {
+		return false
+	}
+	for call in f.calls {
+		if call.address >= target && call.address < block.end_address { return false }
+	}
+	mut incoming := 0
+	for other in f.blocks {
+		for edge in other.edges {
+			if edge.target == target { incoming++ }
+		}
+	}
+	if incoming != 1 { return false }
+	for start in target - 15 .. target {
+		if (img.read_u8(start - 1) or { u8(0) }) == 0xc3 && all_nops(img, start, target) {
+			return true
+		}
+	}
+	return false
 }
 
 fn fill_is_code(img &image.Image, w &WalkState, target u64) bool {
