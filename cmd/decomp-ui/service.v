@@ -48,7 +48,12 @@ struct ServiceFunctions {
 
 struct ServiceText {
 	text      string
+	signature ServiceSignature
 	truncated bool
+}
+
+struct ServiceSignature {
+	text string
 }
 
 struct Function {
@@ -134,19 +139,18 @@ fn (mut service Service) functions() ![]Function {
 	return all
 }
 
-fn (mut service Service) function_text(op string, address string) !string {
+fn (mut service Service) function_text(op string, address string) !ServiceText {
 	mut out := strings.new_builder(4096)
 	for {
 		page := service.call[ServiceText](ServiceRequest{ op: op, address: address, offset: out.len })!
 		out.write_string(page.text)
 		if !page.truncated {
-			return out.str()
+			return ServiceText{ text: out.str(), signature: page.signature }
 		}
 		if page.text.len == 0 {
 			return error('decomp returned an incomplete ${op} result')
 		}
 	}
-	return out.str()
 }
 
 enum UpdateKind {
@@ -171,6 +175,7 @@ struct Update {
 	functions         []Function
 	address           string
 	document          CodeDocument
+	signature         string
 	references        ServiceReferences
 	flow              ControlFlowGraph
 	memory_map        ServiceMemoryMap
@@ -197,10 +202,10 @@ fn publish(cancel chan bool, updates chan Update, update Update) {
 }
 
 fn (mut service Service) view(op string, kind UpdateKind, address string) Update {
-	text := service.function_text(op, address) or {
+	result := service.function_text(op, address) or {
 		return Update{ kind: kind, address: address, err: err.msg() }
 	}
-	return Update{ kind: kind, address: address, document: highlight_code(text, kind) }
+	return Update{ kind: kind, address: address, document: highlight_code(result.text, kind), signature: result.signature.text }
 }
 
 fn analyze_file(cli string, path string, requests chan ServiceRequest, updates chan Update, cancel chan bool) {

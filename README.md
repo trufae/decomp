@@ -368,10 +368,12 @@ Use the address printed by `functions` in the next command:
 ./bin/decomp project compact build/demo
 ```
 
-In `decomp-ui`, select a function and open **Annotations** to edit its name
-override and multiline comment. Create a project from the panel if needed.
-Empty fields clear saved overrides. In the CLI, `--clear-name` and
-`--clear-comment` remove individual overrides. For example,
+In `decomp-ui`, select a function and open **Annotations** to edit its name,
+C signature, and multiline comment. **Copy from Code** fills the signature
+editor with the current decompiler declaration. Create a project from the
+panel if needed. Empty fields clear saved overrides. In the CLI,
+`--clear-name`, `--clear-sig`, and `--clear-comment` remove individual overrides.
+For example,
 `--name sum_keys --clear-comment` applies both changes together.
 
 To comment on an instruction, place the caret on its row in **Disassembly**

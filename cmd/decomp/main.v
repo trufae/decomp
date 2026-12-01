@@ -31,9 +31,9 @@ fn parse(argv &[]string) !Args {
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
 		'source-project', 'max-ranges', 'category']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
-		'delete', 'clear-name', 'clear-comment', 'help', 'no-libsig', 'libsig-only', 'no-debug',
-		'no-strnames', 'read-only', 'apply', 'relative', 'projects', 'references', 'stack-references',
-		'register-references', 'instructions', 'data', 'calls']
+		'delete', 'clear-name', 'clear-sig', 'clear-comment', 'help', 'no-libsig', 'libsig-only',
+		'no-debug', 'no-strnames', 'read-only', 'apply', 'relative', 'projects', 'references',
+		'stack-references', 'register-references', 'instructions', 'data', 'calls']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -120,8 +120,8 @@ fn validate_options(a &Args) ! {
 		'project' { ['dir'] }
 		'bookmark' { ['dir', 'address', 'type', 'category', 'comment', 'json'] }
 		'annotate' {
-			['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'clear-name', 'clear-comment',
-				'by', 'note']
+			['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'clear-name', 'clear-sig',
+				'clear-comment', 'by', 'note']
 		}
 		else { []string{} }
 	}
@@ -500,8 +500,8 @@ fn run_annotate(a &Args) ! {
 	kind := a.positionals[1].clone()
 	if kind == 'types' {
 		if a.positionals.len != 2 { return error('annotate types accepts no address') }
-		for flag in ['name', 'comment', 'sig', 'type', 'delete', 'clear-name', 'clear-comment',
-			'by', 'note'] {
+		for flag in ['name', 'comment', 'sig', 'type', 'delete', 'clear-name', 'clear-sig',
+			'clear-comment', 'by', 'note'] {
 			if a.has(flag.clone()) { return error('--${flag} does not apply to type declarations') }
 		}
 		declaration := a.option('decl')
@@ -518,7 +518,7 @@ fn run_annotate(a &Args) ! {
 	by := a.option('by')
 	note := a.option('note')
 	mut clear := map[string]string{}
-	for key in ['name', 'comment'] {
+	for key in ['name', 'sig', 'comment'] {
 		flag := 'clear-${key}'
 		if a.has(flag) {
 			if key in props || a.has('delete') {

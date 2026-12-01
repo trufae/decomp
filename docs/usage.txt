@@ -35,7 +35,7 @@ Commands:
                 [--comment TEXT on set] [--json on list]
   annotate      FILE func|line|global ADDRESS [--name NAME] [--comment TEXT]
                 [--sig SIGNATURE] [--type TYPE] [--delete]
-                [--clear-name] [--clear-comment]
+                [--clear-name] [--clear-sig on func] [--clear-comment]
                 [--by AUTHOR] [--note PROVENANCE]
                 FILE param FUNCTION N|aN [--name NAME] [--type TYPE]
                 FILE frame FUNCTION OFFSET|local_HEX [--name NAME]

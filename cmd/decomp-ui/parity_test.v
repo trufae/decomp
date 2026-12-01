@@ -98,3 +98,35 @@ fn test_switching_annotation_kind_at_same_address_ignores_previous_reply() {
 	assert app.handle_annotation_event('annotation-open-code')
 	assert app.page == .code && app.listing_site == '0x401000' && app.reveal_listing_site
 }
+
+fn test_signature_edits_preserve_other_annotation_fields() {
+	current := ServiceAnnotationFields{
+		name:        'inspect'
+		sig:         'int inspect(int before)'
+		comment:     'Keep this note.'
+		can_rename:  true
+		has_project: true
+	}
+	assert annotation_changes(current, current.name, '  ${current.sig}\n', current.comment) == []string{}
+	assert annotation_changes(current, current.name, '', current.comment) == ['--clear-sig']
+	assert annotation_changes(current, current.name, 'int inspect(\n  int after);', current.comment) == [
+		'--sig',
+		'int inspect(\n  int after);',
+	]
+
+	mut app := Workbench{
+		page:                .annotations
+		selected:            0
+		functions:           [Function{ address: '0x401000', name: current.name }]
+		displayed_signature: 'int inspect(int value)'
+	}
+	app.receive_annotations(Update{
+		annotation_target: app.annotation_target()
+		annotations:       current
+	})
+	assert app.annotations.sig == current.sig
+	assert app.handle_annotation_event('annotation-use-displayed-signature')
+	assert app.annotations.sig == app.displayed_signature
+	assert app.annotations.current.sig == current.sig
+	assert app.annotations.name == current.name && app.annotations.comment == current.comment
+}

@@ -11,6 +11,7 @@ import arm64
 pub struct FunctionAnnotations {
 pub:
 	name        string
+	sig         string
 	comment     string
 	has_project bool
 	can_rename  bool
@@ -23,6 +24,7 @@ pub fn (s &Session) function_annotations(address u64) !FunctionAnnotations {
 	facts := s.annotations['func:0x${address:x}']
 	return FunctionAnnotations{
 		name:        facts.name.clone()
+		sig:         facts.sig.clone()
 		comment:     facts.comment.clone()
 		has_project: s.has_project
 		can_rename:  !s.program.functions[index].import_thunk

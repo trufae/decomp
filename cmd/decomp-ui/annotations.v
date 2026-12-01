@@ -4,10 +4,12 @@ import os
 import ui2
 
 const annotation_name_id = 'annotation-name'
+const annotation_signature_id = 'annotation-signature'
 const annotation_comment_id = 'annotation-comment'
 
 struct ServiceAnnotationFields {
 	name        string
+	sig         string
 	comment     string
 	has_project bool
 	can_rename  bool
@@ -26,6 +28,7 @@ mut:
 	current     ServiceAnnotationFields
 	loaded      bool
 	name        string
+	sig         string
 	comment     string
 	error       string
 	note        string
@@ -70,6 +73,7 @@ fn (mut app Workbench) receive_annotations(update Update) {
 	app.annotations.loaded = update.err == ''
 	app.annotations.current = update.annotations
 	app.annotations.name = update.annotations.name
+	app.annotations.sig = update.annotations.sig
 	app.annotations.comment = update.annotations.comment
 	app.annotations.error = update.err
 }
@@ -79,7 +83,7 @@ fn (app &Workbench) annotation_ready() bool {
 		&& app.annotations.current.has_project && !app.annotations.busy
 }
 
-fn annotation_changes(current ServiceAnnotationFields, draft_name string, comment string) []string {
+fn annotation_changes(current ServiceAnnotationFields, draft_name string, draft_sig string, comment string) []string {
 	mut args := []string{}
 	name := draft_name.trim_space()
 	if current.can_rename && name != current.name {
@@ -87,6 +91,14 @@ fn annotation_changes(current ServiceAnnotationFields, draft_name string, commen
 			args << '--clear-name'
 		} else {
 			args << ['--name', name]
+		}
+	}
+	sig := draft_sig.trim_space()
+	if sig != current.sig.trim_space() {
+		if sig == '' {
+			args << '--clear-sig'
+		} else {
+			args << ['--sig', sig]
 		}
 	}
 	if comment != current.comment {
@@ -167,10 +179,20 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 		'annotation-open-code' {
 			app.open_reference_location(app.selected, app.annotations.instruction)
 		}
-		annotation_name_id, annotation_comment_id {
+		'annotation-use-displayed-signature' {
+			if app.annotation_ready() && !app.annotations.target.instruction && app.displayed_signature != '' {
+				app.annotations.sig = app.displayed_signature
+				app.annotations.note = ''
+				app.annotations.error = ''
+			}
+		}
+		annotation_name_id, annotation_signature_id, annotation_comment_id {
 			if app.annotation_ready() {
 				if app.annotations.current.can_rename {
 					app.annotations.name = ui2.text(annotation_name_id)
+				}
+				if !app.annotations.target.instruction {
+					app.annotations.sig = ui2.text(annotation_signature_id)
 				}
 				app.annotations.comment = ui2.text(annotation_comment_id)
 				app.annotations.note = ''
@@ -186,9 +208,10 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 		'annotation-save' {
 			if app.annotation_ready() {
 				current := app.annotations.current
-				changes := annotation_changes(current, ui2.text(annotation_name_id), ui2.text(annotation_comment_id))
+				target := app.annotations.target
+				sig := if target.instruction { '' } else { ui2.text(annotation_signature_id) }
+				changes := annotation_changes(current, ui2.text(annotation_name_id), sig, ui2.text(annotation_comment_id))
 				if changes.len > 0 {
-					target := app.annotations.target
 					kind := if target.instruction { 'line' } else { 'func' }
 					mut args := ['annotate', app.path, kind, target.address]
 					args << changes

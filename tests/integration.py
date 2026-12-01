@@ -161,7 +161,7 @@ assert any(row['name'] == 'list_sum' and row['address'] == sum_address and row['
            for row in function_symbols)
 assert any(row['name'] == 'calloc' and row['slot_mapped'] for row in read_only[12]['result']['symbols'])
 assert read_only[13]['result'] == {'symbols': [], 'total': 0}
-assert read_only[14]['result'] == {'name': '', 'comment': '', 'has_project': False, 'can_rename': True}
+assert read_only[14]['result'] == {'name': '', 'sig': '', 'comment': '', 'has_project': False, 'can_rename': True}
 assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
@@ -200,10 +200,29 @@ run('annotate', fixture, 'func', sum_address, '--project', project_dir,
     '--clear-name', '--comment', comment)
 annotations = json.loads(run('serve', fixture, '--project', project_dir, '--read-only',
     input=json.dumps({'id': 1, 'op': 'function_annotations', 'address': sum_address}) + '\n'))
-assert annotations['result'] == {'name': '', 'comment': comment, 'has_project': True, 'can_rename': True}
+assert annotations['result'] == {'name': '', 'sig': 'int32_t sum_keys(struct node *list)', 'comment': comment,
+                                'has_project': True, 'can_rename': True}
 assert 'asserted signature:' in run('decompile', fixture, '--function', 'list_sum', '--project', project_dir)
 run('annotate', fixture, 'func', sum_address, '--project', project_dir,
     '--name', 'sum_keys', '--comment', 'sum linked-list keys')
+signature = 'int32_t sum_keys(\n    struct node *head);'
+before_clear = (project_dir / 'annotations.jsonl').read_bytes()
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--clear-sig', '--sig', signature, expect=2)
+run('annotate', fixture, 'line', sum_address, '--project', project_dir,
+    '--clear-sig', expect=2)
+assert before_clear == (project_dir / 'annotations.jsonl').read_bytes()
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--clear-sig', '--comment', 'comment after clearing the signature')
+cleared = json.loads(run('decompile', fixture, '--function', 'sum_keys', '--json', '--project', project_dir))
+assert cleared['signature']['source'] != 'project'
+assert 'comment after clearing the signature' in cleared['text']
+run('annotate', fixture, 'func', sum_address, '--project', project_dir, '--sig', signature)
+applied = json.loads(run('decompile', fixture, '--function', 'sum_keys', '--json', '--project', project_dir))
+assert applied['signature']['source'] == 'project' and applied['signature']['params'][0]['name'] == 'head'
+assert 'asserted signature: int32_t sum_keys(\n *       struct node *head);' in applied['text']
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--sig', 'int32_t sum_keys(struct node *list)', '--comment', 'sum linked-list keys')
 line_comment = 'Instruction note — λ\nContinued on another line'
 run('annotate', fixture, 'line', sum_address, '--project', project_dir, '--comment', line_comment)
 line_requests = [

@@ -359,7 +359,8 @@ fn (s &Session) decompile_prepared(index int, prepared &Prepared, headers bool) 
 	if s.has_project {
 		facts := s.annotations['func:0x${graph.address:x}'].clone()
 		if facts.sig.len > 0 {
-			out.writeln(' * asserted signature: ${facts.sig.replace('*/', '* /')}')
+			prototype := facts.sig.replace('*/', '* /').replace('\n', '\n *   ')
+			out.writeln(' * asserted signature: ${prototype}')
 			signature := project.validate_signature(&facts.sig, &s.types)!
 			placed := place_signature(&signature.types, &signature, f.abi)
 			for name in placed.unplaced {

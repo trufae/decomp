@@ -4,6 +4,15 @@ import math
 import ui2
 
 fn (app &Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
+	min_height := if app.annotation_target().instruction { 320.0 } else { 435.0 }
+	if app.selected >= 0 && frame.height < min_height {
+		content := app.annotation_contents(ui2.rect(0, 0, frame.width, min_height))
+		return ui2.scroll('annotation-controls-scroll', frame, panel_bg, [content])
+	}
+	return app.annotation_contents(frame)
+}
+
+fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 	width := frame.width - 28
 	if app.selected < 0 {
 		return panel(frame, [label('Select a function to edit its annotations.', 14, 12, width,
@@ -63,6 +72,28 @@ fn (app &Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
 			autocorrect:         false
 		}
 		y += 66
+		wide := width >= 255
+		children << label('C signature override', 14, y, if wide { width - 122 } else { width },
+			26, 13, text_fg, true)
+		if !wide {
+			y += 28
+		}
+		children << workspace_button('annotation-use-displayed-signature', 'Copy from Code',
+			ui2.rect(if wide { width - 98 } else { 14 }, y, 112, 26), false,
+			ready && app.displayed_signature != '' && app.displayed_signature != state.sig)
+		y += 31
+		children << ui2.Element{
+			...ui2.text_area(annotation_signature_id, state.sig, ui2.rect(14, y, width, 60),
+				ui2.BoxStyle{ bg: header_bg, radius: 5 }, ui2.TextStyle{
+					color:       text_fg
+					size:        13
+					font_family: ui2.code_editor_font_family()
+				})
+			accessibility_label: 'C signature override'
+			enabled:             ready
+			autocorrect:         false
+		}
+		y += 71
 	}
 	comment_label := if target.instruction { 'Instruction comment' } else { 'Function comment' }
 	children << label(comment_label, 14, y, width, 22, 13, text_fg, true)
@@ -78,7 +109,7 @@ fn (app &Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
 		autocorrect:         false
 	}
 	y += height + 12
-	changed := annotation_changes(state.current, state.name, state.comment).len > 0
+	changed := annotation_changes(state.current, state.name, state.sig, state.comment).len > 0
 	children << workspace_button('annotation-save', 'Save Changes', ui2.rect(14, y, 125,
 		32), true, ready && changed)
 	if target.instruction {

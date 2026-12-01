@@ -26,6 +26,7 @@ mut:
 	listing_result      Update
 	listing             CodeDocument
 	pseudocode          CodeDocument
+	displayed_signature string
 	listing_note        string
 	code_note           string
 	status              string = 'Open or drop an executable to begin.'
@@ -105,6 +106,7 @@ fn (mut app Workbench) open(path string) {
 	app.listing_result = Update{}
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
+	app.displayed_signature = ''
 	app.listing_note = 'Discovering functions…'
 	app.code_note = app.listing_note
 	app.scroll = 0
@@ -139,6 +141,7 @@ fn (mut app Workbench) select_function(index int) {
 	app.reveal_listing_site = app.listing_site != ''
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
+	app.displayed_signature = ''
 	app.listing_note = 'Loading disassembly…'
 	app.code_note = 'Decompiling function…'
 	app.status = 'Analyzing ${app.functions[index].name}…'
@@ -228,6 +231,7 @@ fn (mut app Workbench) collect_updates() {
 					app.listing = app.listing_result.document
 					app.listing_note = app.listing_result.err
 					app.pseudocode = update.document
+					app.displayed_signature = update.signature
 					app.code_note = update.err
 					app.status = '${function.name}  ·  ${function.address}'
 				} else {
