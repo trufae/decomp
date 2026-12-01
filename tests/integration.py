@@ -171,6 +171,7 @@ assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
 assert 'search_memory' in read_only[6]['result']['operations']
+assert 'find_memory' in read_only[6]['result']['operations']
 assert 'preview_memory_pattern' in read_only[6]['result']['operations']
 assert 'search_text' in read_only[6]['result']['operations']
 assert 'relocations_page' in read_only[6]['result']['operations']
@@ -251,6 +252,26 @@ assert [reply['result'] for reply in preview_replies[:4]] == [
     {'bytes': 'ffff3412', 'mask': 'ffffffff'},
 ]
 assert all(not reply['ok'] for reply in preview_replies[4:])
+header = int(header_address, 16)
+find_queries = [
+    ('forward', header),
+    ('backward', header + 2),
+    ('backward', header + 1),
+    ('forward', header + 1),
+    ('sideways', header),
+]
+find_replies = list(map(json.loads, run(
+    'serve', fixture, '--read-only', input=''.join(json.dumps({
+        'op': 'find_memory', 'scope': scope, 'origin': hex(origin), 'pattern': 'ELF',
+        'encoding': 'ascii', 'address': header_address, 'end': hex(header + 4),
+    }) + '\n' for scope, origin in find_queries)
+).splitlines()))
+assert [reply['result']['matches'] for reply in find_replies[:4]] == [
+    search_replies['literal']['result']['matches'],
+    search_replies['literal']['result']['matches'], [], [],
+]
+assert all(reply['result']['next'] == '' for reply in find_replies[:4])
+assert not find_replies[4]['ok']
 checksum_queries = [
     {'address': header_address, 'end': hex(int(header_address, 16) + 4)},
     {'address': header_address, 'end': hex(int(header_address, 16) + 4), 'scope': 'xor', 'complement': 'ones'},

@@ -2,6 +2,40 @@ module pipeline
 
 import image
 
+fn test_find_memory_respects_origin_direction_and_full_match_bounds() {
+	s := Session{
+		img: image.Image{
+			data:     [u8(0xba), 0xba, 0xba, 0xf5, 0xba, 0xba, 0]
+			mappings: [
+				image.Mapping{ va: 0x1000, size: 8, file_size: 4 },
+				image.Mapping{ va: 0x1020, size: 3, file_size: 3, file_offset: 4 },
+			]
+		}
+	}
+	query := MemorySearch{ pattern: 'b? ba' }
+	forward := s.find_memory(&query, 0x1000, false) or { panic(err) }
+	assert forward.matches.map(it.address) == ['0x1001']
+	assert forward.next == ''
+	backward := s.find_memory(&query, 0x1001, true) or { panic(err) }
+	assert backward.matches.map(it.address) == ['0x1000']
+	across_gap := s.find_memory(&query, 0x1020, true) or { panic(err) }
+	assert across_gap.matches.map(it.address) == ['0x1001']
+	bounded := s.find_memory(&MemorySearch{ ...query, end: '0x1021' }, ~u64(0), true) or {
+		panic(err)
+	}
+	assert bounded.matches.map(it.address) == ['0x1001']
+	empty := s.find_memory(&query, ~u64(0), false) or { panic(err) }
+	assert empty.matches.len == 0
+	start := s.find_memory(&query, 0, true) or { panic(err) }
+	assert start.matches.len == 0
+	zero := s.find_memory(&MemorySearch{ pattern: '00 00', alignment: 2 }, 0x1008, true) or {
+		panic(err)
+	}
+	assert zero.matches.map(it.address) == ['0x1006']
+	straddles := s.find_memory(&MemorySearch{ pattern: 'f5 00' }, 0x1004, true) or { panic(err) }
+	assert straddles.matches.map(it.address) == ['0x1003']
+}
+
 fn test_hex_patterns_apply_byte_order_to_each_group_and_carry_masks() {
 	query := MemorySearch{ pattern: '1234\tA.B\r\n. ? 56', encoding: 'hex' }
 	entered := parse_memory_pattern(&query) or { panic(err) }

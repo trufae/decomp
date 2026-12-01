@@ -23,6 +23,7 @@ mut:
 	pattern          string @[omitempty]
 	end              string @[omitempty]
 	resume           string @[omitempty]
+	origin           string @[omitempty]
 	referenced_only  bool   @[omitempty]
 	match_case       bool   @[omitempty]
 	ignore_case      bool   @[omitempty]
@@ -436,7 +437,7 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 			publish(cancel, updates, Update{ kind: .checksums, checksums: result })
 			continue
 		}
-		if request.op == 'search_memory' {
+		if request.op in ['search_memory', 'find_memory'] {
 			result := service.call[ServiceMemorySearch](request) or {
 				publish(cancel, updates, Update{ kind: .memory_search, err: err.msg() })
 				continue

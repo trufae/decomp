@@ -310,6 +310,12 @@ result list. **Recent** recalls up to eight searches from the current binary
 session. Select an entry to restore its pattern, format options, range, and
 alignment, then select **Search** to run it again.
 
+**Find Next** and **Find Previous** locate the nearest match strictly after
+or before **Find from**. Opening Search Memory starts from the current
+workbench location. Each hit updates that address and appears above the bulk
+results. Select the hit to inspect it in **Memory**. Searches stop at the
+range boundaries.
+
 ### Program text
 
 Open **Search Text** or press **Command/Ctrl + Shift + F** to find literal text
@@ -722,6 +728,10 @@ matching addresses and bytes in ascending address order. Pass the response's
 `preview_memory_pattern` accepts the same pattern and format options as
 `search_memory` and returns `bytes` and `mask` as hex strings without scanning the
 address space.
+
+`find_memory` uses the same pattern, address bounds, and alignment. Pass
+an `origin` address and a `scope` of `forward` or `backward`. The response
+contains at most one match and an empty continuation.
 
 `search_text` accepts a literal `grep` query, optional `category` of `labels`,
 `instructions`, or `comments`, a `match_case` boolean, and an optional exact

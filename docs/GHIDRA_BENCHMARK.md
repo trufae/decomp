@@ -245,6 +245,13 @@ In a headless check of Ghidra's history, rerunning the same hex input
 with a different byte order replaced the earlier entry.
 [Ghidra Search Memory controls](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L95)
 
+The production Decomp build and Ghidra 12.2 agreed on all nine directional
+searches on an x86-64 ELF data fixture. Each tool returned the same address
+and bytes for seven queries and zero hits for two. The fixture covered
+forward and backward searches, cursor exclusion, range boundaries,
+alignment, and a match spanning the starting address.
+[Ghidra incremental search actions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L306)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

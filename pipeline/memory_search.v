@@ -145,26 +145,51 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	if query.limit < 1 || query.limit > 500 {
 		return error('The memory search limit must be between 1 and 500.')
 	}
+	return s.scan_memory(query, none, false)
+}
+
+// Find the nearest match strictly before or after the origin.
+pub fn (s &Session) find_memory(query &MemorySearch, origin u64, backward bool) !MemorySearchResults {
+	return s.scan_memory(query, origin, backward)
+}
+
+fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
 	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
 	alignment := u64(query.alignment)
 	pattern := parse_memory_pattern(query)!
 	lower := memory_bound_address(&query.start, 0)!
 	upper := memory_bound_address(&query.end, ~u64(0))!
 	if lower >= upper { return error('The start address must be less than the end address.') }
-	resume := memory_bound_address(&query.resume, lower)!
-	if resume < lower || resume >= upper {
-		return error('The continuation is outside the address range.')
+	mut first_address := lower
+	mut stop_address := upper
+	if cursor := origin {
+		if backward {
+			stop_address = math.min(stop_address, cursor)
+		} else {
+			if cursor >= upper { return MemorySearchResults{} }
+			first_address = math.max(first_address, cursor + 1)
+		}
+	} else {
+		first_address = memory_bound_address(&query.resume, lower)!
+		if first_address < lower || first_address >= upper {
+			return error('The continuation is outside the address range.')
+		}
 	}
+	if first_address >= stop_address { return MemorySearchResults{} }
 	allows_zero := pattern.all(it.value == 0)
 	width := u64(pattern.len)
-	mut matches := []MemoryBytes{cap: query.limit}
-	for mapping in s.img.mappings {
-		start := if resume > mapping.va { resume } else { mapping.va }
+	limit := if origin != none { 1 } else { query.limit }
+	mut matches := []MemoryBytes{cap: limit}
+	for i in 0 .. s.img.mappings.len {
+		index := if backward { s.img.mappings.len - i - 1 } else { i }
+		mapping := s.img.mappings[index]
+		start := math.max(first_address, mapping.va)
 		mapping_end := mapping.va + mapping.size
 		end := if upper < mapping_end { upper } else { mapping_end }
 		if start >= end || width > end - start { continue }
 		file_end := mapping.va + mapping.file_size
-		stop := end - width + 1
+		// The origin bounds the start of a match. Its bytes can straddle the origin.
+		stop := math.min(end - width + 1, stop_address)
 		scan_end := if allows_zero || stop < file_end { stop } else { file_end }
 		if start >= scan_end { continue }
 		padding := (alignment - start % alignment) % alignment
@@ -175,15 +200,20 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 			return error('Mapped file bytes are truncated.')
 		}
 		file := s.img.data[int(file_offset)..int(file_offset + mapping.file_size)]
-		for address := start + padding; address < scan_end; address += math.min(alignment, scan_end - address) {
+		first := start + padding
+		count := (scan_end - 1 - first) / alignment + 1
+		for step := u64(0); step < count; step++ {
+			position := if backward { count - 1 - step } else { step }
+			address := first + position * alignment
 			if address < file_end && !memory_pattern_matches(&file, address - mapping.va, &pattern) {
 				continue
 			}
-			if matches.len == query.limit {
+			if matches.len == limit {
 				return MemorySearchResults{ matches: matches, next: '0x${address:x}' }
 			}
 			bytes := s.img.bytes_at(address, width)!
 			matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex() }
+			if origin != none { return MemorySearchResults{ matches: matches } }
 		}
 	}
 	return MemorySearchResults{ matches: matches }
