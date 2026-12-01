@@ -20,7 +20,22 @@ responses containing explicit markers for undecoded instructions or unresolved
 transfers. A response at a containing function's entry counts as missing.
 Semantic correctness and readability require separate checks.
 
-## Results
+## Current results
+
+One fresh process per tool and input on the same Apple M5 Max. Decomp used
+`v -ownership -prod -cc cc -cflags -fno-lto`. Each cell reports exact-entry
+responses and startup-to-output wall time. Marked responses count toward
+exact-entry coverage.
+
+| ELF input | Decomp `-prod` | Ghidra 12.2 |
+| --- | ---: | ---: |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.550 s | 9/9 · 40.240 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.680 s | 9/9 · 44.690 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.472 s | 8/9 · 42.119 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.340 s | 8/9 · 39.688 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.766 s · 2 marked | 9/9 · 40.304 s |
+
+## Initial results
 
 Measured on an Apple M5 Max running macOS 27.2. Both Decomp builds used
 `v -ownership -prod -cc cc` with V 0.5.2 (675daad). The baseline was
@@ -61,6 +76,27 @@ The production CLI emitted all seven selector cases for the unoptimized,
 optimized, and RIP-relative versions of `bench_switch`. All 12 sampled
 executions matched for each version. The whole optimized fixture's self-check
 reported zero failures, 68 matched samples, and 52 skips.
+
+## Follow-up
+
+The stripped x86-64 build without unwind data now reports `bench_mix` at its
+own entry. Its sole incoming jump has the caller's entry stack depth,
+and the target is a returning leaf separated by alignment padding. Decomp
+also reports the tail-call edge from `bench_switch`. Twelve bounded
+execution comparisons matched for the recovered leaf. Its emitted C matched
+the fixture's original `bench_mix` on 4,104 inputs.
+
+With ARM64 support merged, Decomp produces pseudocode for all nine AArch64
+entries. The optimized `bench_count` and `bench_dot` responses still contain
+unknown-instruction markers. The underlying instruction forms include
+`ushll`, `ushll2`, `addv`, and scalar extraction from a vector lane.
+
+The native `compare` command pairs functions across builds using symbols,
+exact recovered bytes and relocation-masked signatures. `cfg` exports
+function graphs with block instructions, branch directions, and switch
+slots as DOT or JSON. Remaining gaps include program-level difference
+merging, annotation transfer across versions, interactive debugging, and
+broader processor and loader coverage. [Program Diff](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/ProgramDiff/src/main/help/help/topics/Diff/Diff.htm), [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html), [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).
 
 ## Reproduce
 

@@ -375,6 +375,8 @@ and report host-feature skips; exact coverage is documented in
 the instruction table. Every V test compiles with `-ownership`; the runner also
 rejects allocator diagnostics even on exit status 0. The upstream 29-binary
 corpus has not been run, and no full output or performance parity is claimed.
+The [Ghidra benchmark](docs/GHIDRA_BENCHMARK.md) records results for a separate
+freestanding nine-function corpus.
 
 For a constrained development environment, `DECOMP_TEST_LOW_DISK=1` removes
 passing test binaries. `DECOMP_TEST_CC` selects the C compiler for V test builds
