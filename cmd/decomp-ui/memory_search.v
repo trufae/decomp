@@ -23,6 +23,7 @@ enum MemorySearchEncoding {
 	decimal
 	float
 	double
+	regex
 }
 
 fn (encoding MemorySearchEncoding) numeric() bool {
@@ -410,6 +411,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		'memory-search-utf16be',
 		'memory-search-ignore-case', 'memory-search-escape-sequences',
 		'memory-search-decimal', 'memory-search-float', 'memory-search-double',
+		'memory-search-regex',
 		'memory-search-little', 'memory-search-big', 'memory-search-unsigned' {
 			match event {
 				memory_search_pattern_id { app.memory_search.pattern = ui2.text(event) }
@@ -434,6 +436,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				'memory-search-decimal' { app.memory_search.encoding = .decimal }
 				'memory-search-float' { app.memory_search.encoding = .float }
 				'memory-search-double' { app.memory_search.encoding = .double }
+				'memory-search-regex' { app.memory_search.encoding = .regex }
 				'memory-search-little', 'memory-search-big' {
 					order := event.all_after_last('-')
 					if app.memory_search.encoding == .hex {

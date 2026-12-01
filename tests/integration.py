@@ -199,6 +199,9 @@ memory_search_requests = [
     {'id': 'negative-unsigned', 'pattern': '-1', 'encoding': 'decimal', 'unsigned': True},
     {'id': 'bad-float', 'pattern': '1.25xyz', 'encoding': 'float'},
     {'id': 'literal', 'pattern': 'ELF', 'encoding': 'utf8', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'regex', 'pattern': r'(?<=\x7f)E[L]F', 'encoding': 'regex',
+     'end': hex(int(header_address, 16) + 4)},
+    {'id': 'invalid-regex', 'pattern': '(', 'encoding': 'regex'},
     {'id': 'ignore-case', 'pattern': 'elf', 'encoding': 'ascii', 'ignore_case': True,
      'end': hex(int(header_address, 16) + 4)},
     {'id': 'match-value', 'pattern': 'elf', 'encoding': 'ascii', 'ignore_case': True,
@@ -233,6 +236,8 @@ assert search_replies['decimal']['result'] == search_replies['exact']['result']
 assert search_replies['literal']['result']['matches'] == [
     {'address': hex(int(header_address, 16) + 1), 'length': 3, 'hex': '454c46'}
 ]
+assert search_replies['regex']['result'] == search_replies['literal']['result']
+assert not search_replies['invalid-regex']['ok']
 assert search_replies['ignore-case']['result'] == search_replies['literal']['result']
 assert search_replies['match-value']['result']['matches'] == [
     {**search_replies['literal']['result']['matches'][0], 'value': 'ELF',

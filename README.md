@@ -18,7 +18,9 @@ not describe this implementation.
 ## Build
 
 Requirements: a recent V compiler with aggregate ownership support, a C compiler,
-and Make. Tests additionally use Python 3, a C++ compiler, and `strip`. CI covers
+Make, `pkg-config`, and the PCRE2 8-bit development library
+(`libpcre2-dev` on Debian/Ubuntu, `pcre2` on Homebrew). Tests additionally use
+Python 3, a C++ compiler, and `strip`. CI covers
 Linux x86-64 and ARM64 hosts. Both hosts can decompile either target architecture.
 The pinned compiler revision is
 [`bcc7f9b287e07a8f2dbaaeed4b01c659445840a4`](https://github.com/vlang/v/commit/bcc7f9b287e07a8f2dbaaeed4b01c659445840a4).
@@ -299,6 +301,11 @@ Enable **Ignore case** to match either case of ASCII letters. Enable
 **Float** and **Double** search for exact IEEE 754 encodings at 32 and 64 bits.
 For these numeric formats, select the byte order and separate consecutive
 values with spaces.
+**Regex** uses PCRE2 syntax on file-backed bytes. Use `\xNN` for a
+particular byte. A dot matches any byte by default, including line breaks.
+Matches are non-overlapping and contain at least one byte. The results show
+the full match length and preview the first 256 bytes. The preview validates the
+expression as you type. [PCRE2 pattern syntax](https://www.pcre.org/current/doc/html/pcre2pattern.html)
 The **Bytes** and **Mask** preview updates as you edit the pattern or change
 format options. Each mask bit set to 1 must match the corresponding bit in
 the byte sequence. Scroll the preview horizontally to inspect long patterns.
@@ -312,7 +319,8 @@ to reuse your manually entered address bounds.
 Toggle **Instructions**, **Defined data**, and **Undefined data** to filter
 matches by their starting byte. Defined data uses the same object symbols,
 pointer and import slots, and saved types as **Defined Data**.
-Results include mapped zero-fill and stay within one mapped range per match.
+Fixed-width searches include mapped zero-fill. Each match stays within one
+mapped range.
 The results show exact labels and the instruction or data unit containing
 each match's first byte.
 For text and numeric formats, **Match value** decodes the bytes found using
@@ -752,8 +760,8 @@ slice ends are exclusive.
 and the values in hexadecimal, decimal where applicable, and Ghidra byte order.
 
 `search_memory` accepts a `pattern`, an optional `encoding` of `hex` (default),
-`binary`, `ascii`, `utf8`, `utf16le`, `utf16be`, `decimal`, `float`, or
-`double`, and optional `address` and `end` bounds. Text encodings accept
+`binary`, `ascii`, `utf8`, `utf16le`, `utf16be`, `decimal`, `float`,
+`double`, or `regex`, and optional `address` and `end` bounds. Text encodings accept
 boolean `ignore_case` (ASCII letters) and `escape_sequences` options. Decimal
 accepts a `width` in bits (default 32) and an `unsigned` flag. Hex and numeric
 formats accept `byte_order` of `little` or `big`. Hex defaults to `big`,
@@ -766,8 +774,9 @@ and the optional address bounds. Overlapping and adjacent ranges merge.
 Set `include_context` to return the label and containing code unit for each
 match when available. The `context` object includes `kind`, `unit`, and the
 optional `label` and `unit_address` fields.
-With this option, text and numeric matches also include a decoded `value`
-string.
+With this option, text, numeric, and regular-expression matches also include
+a `value` string. A regex result reports its full `length` and includes up to
+256 bytes in its `hex` and `value` previews.
 Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.
@@ -775,7 +784,7 @@ matching addresses and bytes in ascending address order. Pass the response's
 
 `preview_memory_pattern` accepts the same pattern and format options as
 `search_memory` and returns `bytes` and `mask` as hex strings without scanning the
-address space.
+address space. For `regex` it validates the expression and leaves both strings empty.
 
 `find_memory` uses the same pattern, address bounds, selection ranges,
 alignment, code types, and context option. Pass

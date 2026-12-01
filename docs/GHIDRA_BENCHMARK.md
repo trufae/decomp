@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.059 s | 9/9 · 7.012 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.092 s | 9/9 · 7.718 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.072 s | 8/9 · 5.392 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.050 s | 8/9 · 4.435 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.089 s · 2 marked | 9/9 · 5.324 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.042 s | 9/9 · 4.155 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.044 s | 9/9 · 4.040 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.045 s | 8/9 · 3.495 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.046 s | 8/9 · 3.466 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.074 s · 2 marked | 9/9 · 3.920 s |
 
 ## Initial results
 
@@ -332,6 +332,14 @@ new query was being edited and paged the completed result separately.
 | New only | 299 |
 
 [Ghidra memory search combiner](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/combiner/Combiner.java)
+
+**Regex** in Decomp's native `-prod` UI matched Ghidra 12.2 on three
+variable-length hits of seven, eight, and nine bytes. The common expression
+used a lookbehind, a bounded quantifier, and a dot that matched NUL, newline,
+and `0xff`. Both tools returned the same bytes and addresses for the bulk
+results, the same next and previous addresses, and the same two aligned
+hits. Decomp uses PCRE2 syntax, and Ghidra uses Java regular expressions.
+[Ghidra regular-expression format](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Formats.htm#RegularExpressions)
 
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at

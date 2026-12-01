@@ -132,6 +132,11 @@ fn parse_memory_pattern(query &MemorySearch) ![]MaskedByte {
 
 // Encode a pattern using the same byte and mask representation as the scanner.
 pub fn preview_memory_pattern(query &MemorySearch) !MemoryPatternPreview {
+	if query.encoding == 'regex' {
+		regex := compile_memory_regex(&query.pattern)!
+		C.pcre2_code_free_8(regex)
+		return MemoryPatternPreview{}
+	}
 	pattern := parse_memory_pattern(query)!
 	return MemoryPatternPreview{
 		bytes: pattern.map(it.value).hex()
@@ -168,10 +173,14 @@ fn (s &Session) search_memory_with_context(query &MemorySearch, origin ?u64, bac
 	return s.describe_memory_matches(&result)
 }
 
-fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
-	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
-	alignment := u64(query.alignment)
-	pattern := parse_memory_pattern(query)!
+struct MemorySearchBounds {
+	lower u64
+	upper u64
+	first u64
+	stop  u64
+}
+
+fn memory_search_bounds(query &MemorySearch, origin ?u64, backward bool) !MemorySearchBounds {
 	lower := memory_bound_address(&query.start, 0)!
 	upper := memory_bound_address(&query.end, ~u64(0))!
 	if lower >= upper { return error('The start address must be less than the end address.') }
@@ -181,8 +190,7 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 		if backward {
 			stop_address = math.min(stop_address, cursor)
 		} else {
-			if cursor >= upper { return MemorySearchResults{} }
-			first_address = math.max(first_address, cursor + 1)
+			first_address = if cursor >= upper { upper } else { math.max(lower, cursor + 1) }
 		}
 	} else {
 		first_address = memory_bound_address(&query.resume, lower)!
@@ -190,13 +198,24 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 			return error('The continuation is outside the address range.')
 		}
 	}
+	return MemorySearchBounds{ lower: lower, upper: upper, first: first_address, stop: stop_address }
+}
+
+fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
+	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
+	if query.encoding == 'regex' { return s.scan_memory_regex(query, origin, backward) }
+	alignment := u64(query.alignment)
+	pattern := parse_memory_pattern(query)!
+	bounds := memory_search_bounds(query, origin, backward)!
+	first_address := bounds.first
+	stop_address := bounds.stop
 	if first_address >= stop_address { return MemorySearchResults{} }
 	spans := s.memory_search_spans(&query.code_types, first_address, stop_address)!
 	allows_zero := pattern.all(it.value == 0)
 	width := u64(pattern.len)
 	limit := if origin != none { 1 } else { query.limit }
 	mut matches := []MemoryBytes{cap: limit}
-	regions := s.memory_search_regions(query.selection_ranges, lower, upper)!
+	regions := s.memory_search_regions(query.selection_ranges, bounds.lower, bounds.upper)!
 	for i in 0 .. regions.len {
 		region := regions[if backward { regions.len - i - 1 } else { i }]
 		mapping := s.img.mappings[region.mapping]

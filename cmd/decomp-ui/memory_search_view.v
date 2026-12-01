@@ -49,6 +49,18 @@ fn (view &MemorySearchView) pattern_preview(frame ui2.Rect) ui2.Element {
 			ui2.Element{ ...message, tooltip: view.preview_error },
 		])
 	}
+	if view.encoding == .regex {
+		message := if view.pattern == '' {
+			'Regular expressions match raw bytes. Use \\xNN for a byte value.'
+		} else if view.preview_busy || view.preview_requested != view.preview_revision {
+			'Validating regular expression…'
+		} else {
+			'Valid regular expression'
+		}
+		return ui2.view('', frame, box, [
+			label(message, 8, 2, frame.width - 16, frame.height - 4, 12, text_fg, false),
+		])
+	}
 	length := view.preview.bytes.len / 2
 	bytes := if length == 0 { '—' } else { memory_search_hex_text(view.preview.bytes, length) }
 	mask := if length == 0 { '—' } else { memory_search_hex_text(view.preview.mask, length) }
@@ -364,8 +376,7 @@ fn memory_search_options_height(encoding MemorySearchEncoding) f64 {
 }
 
 fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2.Element, f64) {
-	narrow := width < memory_search_narrow_width
-	offset := if narrow { 34.0 } else { 0.0 }
+	offset := if width < 495 { 34.0 } else { 0.0 }
 	preview_bottom := y + 72 + offset + memory_search_preview_height
 	can_combine := view.can_combine()
 	show_combine := can_combine && view.combine_menu
@@ -381,6 +392,7 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 		.binary { 'Binary bytes, e.g. 01111111 01??01.1' }
 		.decimal { 'Decimal integers, e.g. 42 120' }
 		.float, .double { 'Floating-point values, e.g. 3.14 -0.0' }
+		.regex { 'Regular expression, e.g. ID=[0-9]+' }
 		else {
 			if view.escape_sequences { 'Text, e.g. Line\\n' } else { 'Literal text' }
 		}
@@ -390,7 +402,7 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 		workspace_button('memory-search-binary', 'Binary', ui2.rect(64, y, 59, 28), view.encoding == .binary, ready),
 		workspace_button('memory-search-text', 'Text', ui2.rect(129, y, 58, 28), view.encoding.text(), ready),
 	]
-	format_x := if narrow { 12.0 } else { 193.0 }
+	format_x := if offset > 0 { 12.0 } else { 193.0 }
 	format_y := y + offset
 	children << [
 		workspace_button('memory-search-decimal', 'Decimal', ui2.rect(format_x, format_y, 78, 28),
@@ -399,6 +411,8 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 			view.encoding == .float, ready),
 		workspace_button('memory-search-double', 'Double', ui2.rect(format_x + 145, format_y, 68, 28),
 			view.encoding == .double, ready),
+		workspace_button('memory-search-regex', 'Regex', ui2.rect(format_x + 219, format_y, 64, 28),
+			view.encoding == .regex, ready),
 	]
 	children << [
 		memory_search_field(memory_search_pattern_id, pattern_hint, 'Byte pattern', view.pattern,
