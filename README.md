@@ -343,6 +343,10 @@ comma. Use **Column Filters** to add rules for individual columns. **Apply
 Rules** combines them with the text filter across all result pages. AND
 binds before OR, and a column regex must match the entire cell. **Clear
 Rules** clears the column rules.
+Open **Presets…** in the column rule editor to save a named draft. Saved
+presets are available across binaries and launches. **Load Preset** fills
+the editor so you can review the rules before choosing **Apply Rules**.
+Removing a preset leaves any rules currently applied to the table in place.
 Click a column header to sort results across all pages.
 Click it again for descending order and a third time to restore search order.
 **Match value** sorts the displayed text. **Clear Filter** keeps the current

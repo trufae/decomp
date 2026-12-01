@@ -22,6 +22,7 @@ mut:
 	next_id int
 	draft   []MemoryColumnRule
 	error   string
+	presets MemoryColumnPresetsView
 }
 
 struct CompiledMemoryColumnRule {
@@ -57,6 +58,11 @@ fn (rule &MemoryColumnRule) compile() !MemoryResultFilter {
 		}
 	}
 	return MemoryResultFilterOptions{ ...rule.options, terms: .single }.compile(text)
+}
+
+fn validate_memory_column_rules(rules []MemoryColumnRule) ! {
+	compiled := compile_memory_column_rules(rules)!
+	for item in compiled { item.filter.release() }
 }
 
 fn (view &MemorySearchView) compile_match_filters() !MemorySearchFilters {
@@ -113,6 +119,7 @@ fn (mut app Workbench) handle_memory_column_filter(event string) bool {
 		return true
 	}
 	if !view.column_filter.open { return true }
+	if app.handle_memory_column_presets(event) { return true }
 	mut editor := &view.column_filter
 	match event {
 		'memory-search-rule-add' {
@@ -120,11 +127,10 @@ fn (mut app Workbench) handle_memory_column_filter(event string) bool {
 			editor.draft << MemoryColumnRule{ id: editor.next_id }
 		}
 		'memory-search-rule-apply' {
-			compiled := compile_memory_column_rules(editor.draft) or {
+			validate_memory_column_rules(editor.draft) or {
 				editor.error = err.msg()
 				return true
 			}
-			for item in compiled { item.filter.release() }
 			view.table.rules = editor.draft.clone()
 			app.update_memory_match_table()
 		}

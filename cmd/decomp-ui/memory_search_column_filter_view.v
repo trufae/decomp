@@ -11,7 +11,17 @@ fn memory_column_rule_height(width f64) f64 {
 fn (view &MemorySearchView) column_filter_height(width f64) f64 {
 	if !view.column_filter.open || !view.show_match_table() { return 0 }
 	note_height := if view.column_filter.error == '' { 0.0 } else { 30.0 }
-	return 48 + note_height + f64(view.column_filter.draft.len) * memory_column_rule_height(width - 24)
+	body_width := width - 24
+	return view.column_filter_controls_height(body_width) + 10 + note_height +
+		f64(view.column_filter.draft.len) * memory_column_rule_height(body_width)
+}
+
+fn (view &MemorySearchView) column_filter_controls_height(width f64) f64 {
+	header := if width < 360 { 70.0 } else { 38.0 }
+	if !view.column_filter.presets.open { return header }
+	presets := if width < 430 { 98.0 } else { 66.0 }
+	note := if view.column_filter.presets.note == '' { 0.0 } else { 28.0 }
+	return header + presets + note
 }
 
 fn (view &MemorySearchView) memory_column_filter_panel(width f64, y f64, enabled bool) ui2.Element {
@@ -25,10 +35,22 @@ fn (view &MemorySearchView) memory_column_filter_panel(width f64, y f64, enabled
 		workspace_button('memory-search-rule-clear', 'Clear Rules', ui2.rect(173, 6, 79, 27),
 			false, enabled && (editor.draft.len > 0 || view.table.rules.len > 0)),
 	]
-	if body_width >= 430 {
-		children << label('${view.table.rules.len} applied', 264, 6, 145, 27, 12, muted, false)
+	stack_presets := body_width < 360
+	children << workspace_button('memory-search-rule-preset-panel', 'Presets…',
+		ui2.rect(if stack_presets { 6.0 } else { 258.0 }, if stack_presets { 38.0 } else { 6.0 },
+			85, 27), editor.presets.open, enabled)
+	if body_width >= 460 {
+		children << label('${view.table.rules.len} applied', 355, 6, 96, 27, 12, muted, false)
 	}
-	mut row_y := 38.0
+	if editor.presets.open {
+		children << view.memory_column_preset_controls(body_width, if stack_presets {
+			70.0
+		} else {
+			38.0
+		},
+			enabled)
+	}
+	mut row_y := view.column_filter_controls_height(body_width)
 	if editor.error != '' {
 		children << ui2.Element{
 			...label(editor.error, 10, row_y, body_width - 20, 26, 12, text_fg, false)
@@ -42,6 +64,43 @@ fn (view &MemorySearchView) memory_column_filter_panel(width f64, y f64, enabled
 	}
 	return ui2.view('', ui2.rect(12, y, body_width, view.column_filter_height(width) - 6),
 		ui2.BoxStyle{ bg: workspace_bg, radius: 5 }, children)
+}
+
+fn (view &MemorySearchView) memory_column_preset_controls(width f64, y f64, enabled bool) []ui2.Element {
+	presets := &view.column_filter.presets
+	content_width := if width > 620 { 620.0 } else { width }
+	stack := content_width < 430
+	save_x := content_width - 108
+	load_x := if stack { 6.0 } else { content_width - 211 }
+	load_y := y + if stack { 64.0 } else { 32.0 }
+	choose_width := if stack { content_width - 12 } else { load_x - 12 }
+	choices := if presets.items.len > 0 { presets.items.map(it.name) } else { ['No saved presets'] }
+	selected := if presets.selected != '' { presets.selected } else { choices[0] }
+	mut children := [
+		ui2.Element{
+			...ui2.text_field_with_change(memory_column_preset_name_id, 'Preset name', presets.name,
+				ui2.rect(6, y, save_x - 12, 27), ui2.BoxStyle{ bg: header_bg, radius: 5 },
+				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
+			enabled:             enabled
+			autocorrect:         false
+			accessibility_label: 'Preset name'
+		},
+		workspace_button('memory-search-rule-preset-save', 'Save Preset', ui2.rect(save_x, y, 102, 27),
+			false, enabled && presets.name.trim_space() != '' && view.column_filter.draft.len > 0),
+		memory_column_dropdown(memory_column_preset_picker_id, selected, choices, 'Saved presets',
+			ui2.rect(6, y + 32, choose_width, 27), enabled && presets.items.len > 0),
+		workspace_button('memory-search-rule-preset-load', 'Load Preset', ui2.rect(load_x, load_y, 96, 27),
+			false, enabled && presets.selected != ''),
+		workspace_button('memory-search-rule-preset-remove', 'Remove Preset',
+			ui2.rect(load_x + 102, load_y, 103, 27), false, enabled && presets.selected != ''),
+	]
+	if presets.note != '' {
+		children << ui2.Element{
+			...label(presets.note, 6, load_y + 30, width - 12, 24, 12, muted, false)
+			tooltip: presets.note
+		}
+	}
+	return children
 }
 
 fn memory_column_dropdown(action string, value string, choices []string, title string, frame ui2.Rect, enabled bool) ui2.Element {

@@ -406,6 +406,13 @@ rules preserves the original page, that column rules combine with the
 general text filter, and that draft edits leave the applied rules in use.
 [Ghidra column filter model](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/columnfilter/ColumnBasedTableFilter.java)
 
+Decomp's native `-prod` **Presets…** controls saved two named rule sets and
+restored both in a fresh process. Applying the restored **Rare endings**
+filter selected the same two addresses from 602 ELF matches as Ghidra 12.2's
+serialized column filter. The native check also removed the other preset
+and confirmed the applied rules still produced the same rows.
+[Ghidra saved column filters](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/columnfilter/ColumnFilterSaveManager.java)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

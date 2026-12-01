@@ -150,7 +150,10 @@ fn (mut view MemorySearchView) clear_results() {
 	view.selected_matches.clear()
 	view.removed_matches.clear()
 	view.table = MemorySearchTable{}
-	view.column_filter = MemoryColumnFilterView{ open: view.column_filter.open }
+	view.column_filter.draft = []
+	view.column_filter.error = ''
+	view.column_filter.presets.name = ''
+	view.column_filter.presets.note = ''
 	view.highlighted_bulk.clear()
 	view.highlight_ranges.clear()
 	view.highlights_dirty = false
