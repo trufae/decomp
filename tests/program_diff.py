@@ -505,6 +505,46 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     old_code.write_bytes(reference_image(0x401000))
     rebased.write_bytes(reference_image(0x601000))
     new_code.write_bytes(reference_image(0x601000, 0x1004, 0x30, 0x1b))
+    navigator_project = work / 'navigator.fdproj'
+    run_cli('project', 'init', old_code, '--dir', navigator_project)
+    (navigator_project / 'annotations.jsonl').write_text('\n'.join(map(json.dumps, [
+        {'global': '0x402000', 'type': 'uint8_t'},
+        {'global': '0x402001', 'type': 'uint8_t'},
+        {'global': '0x402004', 'type': 'uint8_t', 'name': 'third_byte'},
+    ])) + '\n')
+    run_cli('bookmark', old_code, 'set', '--dir', navigator_project, '--address', '0x402006',
+            '--category', 'review')
+    destinations = [
+        ('instruction', 'next', '0x401000', '0x401018'),
+        ('instruction', 'previous', '0x401018', '0x401015'),
+        ('function', 'previous', '0x401036', '0x401030'),
+        ('data', 'next', '0x402000', '0x402004'),
+        ('data', 'previous', '0x402004', '0x402001'),
+        ('data', 'next', '0x401036', '0x402000'),
+        ('undefined', 'next', '0x402000', '0x402002'),
+        ('undefined', 'previous', '0x402004', '0x402003'),
+        ('undefined', 'next', '0x402002', '0x402005'),
+        ('label', 'next', '0x402000', '0x402004'),
+        ('bookmark', 'next', '0x402000', '0x402006'),
+        ('bookmark', 'next', '0x402006', None),
+        ('bookmark', 'around', '0x402000', None),
+    ]
+    requests = [dict(op='navigate_unit', category=category, scope=scope, address=address)
+                for category, scope, address, _ in destinations]
+    navigation = run_cli('serve', old_code, '--project', navigator_project, '--read-only',
+                         input='\n'.join(map(json.dumps, requests)) + '\n')
+    replies = list(map(json.loads, navigation.splitlines()))
+    assert len(replies) == len(destinations)
+    for query, reply in zip(destinations, replies):
+        category, _, _, expected = query
+        if expected is None:
+            assert not reply['ok'], (query, reply)
+        else:
+            assert reply['ok'], (query, reply)
+            location, = reply['result']['matches']
+            assert location['address'] == expected, (query, reply)
+            assert bool(location['function_address']) == (category in ('instruction', 'function'))
+
     assert 'references' not in json.loads(run(old_code, new_code, '--json'))
     aligned = json.loads(run(old_code, rebased, '--relative', '--references', '--json'))
     assert aligned['changed_bytes'] == 0
@@ -670,4 +710,4 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert [hit['address'] for hit in signed['matches']] == ['0x701000', '0x701006']
     assert wide['matches'] == first['matches'][2:] and zero['total'] == 0
 
-print('PASS native bookmarks, program diff, and defined data scalar search')
+print('PASS native bookmarks, program diff, code unit navigation, and defined data scalar search')

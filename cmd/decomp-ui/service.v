@@ -301,12 +301,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
-		if request.op == 'go_to' {
+		if request.op in ['go_to', 'navigate_unit'] {
+			query := if request.op == 'navigate_unit' { request.address } else { request.name }
+			update := Update{ kind: .go_to, query: query }
 			result := service.call[JumpResults](request) or {
-				publish(cancel, updates, Update{ kind: .go_to, query: request.name, err: err.msg() })
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .go_to, query: request.name, jump_results: result })
+			publish(cancel, updates, Update{ ...update, jump_results: result })
 			continue
 		}
 		if request.op == 'relocations_page' {

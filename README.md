@@ -513,6 +513,13 @@ address, or an exact symbol name. Decoded instruction starts open in
 **Code**, and other mapped addresses open at the requested byte in
 **Memory**. When several locations share a name, select an address from the list.
 
+Choose **Next/Previous…** in **Go To**, or press **Command/Ctrl + Shift + G**,
+to jump to a nearby instruction, function, defined data item, undefined byte,
+label, or bookmark. The dialog starts at the current Code or Memory address
+and accepts an edited start address. Instruction, Data, and Undefined skip
+the contiguous run containing that address. **Back** returns to where you
+started.
+
 Open **Types** to edit the project's `types.h` declarations. **Save Types**
 checks the header and the signatures and types that depend on it, then
 refreshes Code. If another edit changed the header, the editor keeps your
@@ -695,6 +702,13 @@ source instruction and owning function when available. Results support
 `instruction_info` accepts an exact decoded instruction `address` and an
 optional `function_address` to identify its listing when code is shared. It
 returns bytes, operand metadata, effects, flow, and listing neighbors.
+
+`navigate_unit` accepts a starting `address`, a `scope` of `next` or
+`previous`, and a `category` of `instruction`, `function`, `data`,
+`undefined`, `label`, or `bookmark`. It returns the same location shape as
+`go_to`. Data and instruction navigation skip the current contiguous run.
+Undefined navigation searches mapped bytes outside recovered instructions
+and known data definitions, and also skips the current run.
 
 `call_tree` takes an exact function entry `address` and a `scope` of
 `incoming` or `outgoing`. It returns call links in instruction address

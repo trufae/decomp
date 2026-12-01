@@ -168,6 +168,12 @@ definitions, the tools matched all 307 integer and enum leaves by address,
 width, and signed and unsigned value. The fixture included nested structures,
 a 300-element array, and a typed zero-fill word that yielded no scalar.
 
+**Next/Previous** in Go To matched seven of eight destinations derived from
+the Ghidra 12.2 listing on a synthetic x86-64 ELF. These covered instructions,
+functions, defined data, and undefined bytes. The remaining undefined-byte
+jump landed at `0x20218c` in Decomp, which includes the four mapped alignment
+bytes before Ghidra's `.bss` block at `0x202190`.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

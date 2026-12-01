@@ -486,9 +486,9 @@ fn on_key(event ui2.KeyEvent) {
 		}
 		return
 	}
-	if event.code == .g && (event.cmd || event.ctrl) && !event.alt && !event.shift {
+	if event.code == .g && (event.cmd || event.ctrl) && !event.alt {
 		ui2.consume_key()
-		app.open_go_to()
+		app.handle_workbench_event(if event.shift { 'go-to-units-open' } else { 'go-to-open' })
 		ui2.refresh()
 		return
 	}

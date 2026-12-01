@@ -24,20 +24,60 @@ mut:
 	results   JumpResults
 	selected  int
 	note      string
+	nearby    bool
+	unit_kind string = 'instruction'
+	origin    NavigationPoint
 }
 
 fn (mut app Workbench) open_go_to() {
 	if app.go_to.open || app.format == '' || app.annotations.busy || app.project_types.refreshing_project() {
 		return
 	}
-	app.go_to = GoToView{ open: true, pending: app.go_to.pending }
+	app.go_to = GoToView{
+		open:      true
+		pending:   app.go_to.pending
+		unit_kind: app.go_to.unit_kind
+	}
 	app.account_picker = ui2.SelectState{}
 	app.model_picker = ui2.SelectState{}
 	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
 }
 
 fn (mut app Workbench) close_go_to() {
-	app.go_to = GoToView{ pending: app.go_to.pending }
+	app.go_to = GoToView{ pending: app.go_to.pending, unit_kind: app.go_to.unit_kind }
+}
+
+fn (mut app Workbench) set_go_to_mode(nearby bool) {
+	if !app.go_to.open || app.go_to.pending || app.go_to.nearby == nearby { return }
+	mut origin := app.navigation_point()
+	if address := app.caret_instruction() {
+		origin = NavigationPoint{ ...origin, address: address }
+	}
+	app.go_to = GoToView{
+		open:      true
+		nearby:    nearby
+		unit_kind: app.go_to.unit_kind
+		origin:    origin
+		query:     if nearby {
+			if origin.address == '' { origin.function } else { origin.address }
+		} else {
+			''
+		}
+	}
+	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
+}
+
+fn (mut app Workbench) submit_nearby(direction string) {
+	query := app.go_to.query.trim_space()
+	if !app.go_to.nearby || query == '' || app.go_to.pending { return }
+	app.go_to.pending = true
+	app.go_to.submitted = query
+	app.requests <- ServiceRequest{
+		op:       'navigate_unit'
+		address:  query
+		category: app.go_to.unit_kind
+		scope:    direction
+	}
 }
 
 fn (mut app Workbench) edit_go_to(query string) {
@@ -71,7 +111,7 @@ fn (mut app Workbench) receive_go_to(update Update) {
 		return
 	}
 	if update.jump_results.total == 1 && update.jump_results.matches.len == 1 {
-		before := app.navigation_point()
+		before := if app.go_to.nearby { app.go_to.origin } else { app.navigation_point() }
 		app.jump_to_location(update.jump_results.matches[0])
 		app.history.record(before, app.navigation_point())
 		return
@@ -105,13 +145,27 @@ fn (mut app Workbench) handle_go_to_event(event string) bool {
 		app.open_go_to()
 		return true
 	}
+	if event == 'go-to-units-open' {
+		app.open_go_to()
+		app.set_go_to_mode(true)
+		return true
+	}
 	if !app.go_to.open { return false }
 	match event {
-		go_to_input_id { app.edit_go_to(ui2.text(go_to_input_id)) }
+		go_to_input_id {
+			if !app.go_to.nearby || !app.go_to.pending { app.edit_go_to(ui2.text(go_to_input_id)) }
+		}
 		'go-to-submit' { app.submit_go_to() }
+		'go-to-units' { app.set_go_to_mode(true) }
+		'go-to-address' { app.set_go_to_mode(false) }
+		'go-to-next' { app.submit_nearby('next') }
+		'go-to-previous' { app.submit_nearby('previous') }
 		'go-to-close' { app.close_go_to() }
 		else {
-			if event.starts_with('go-to-match:') {
+			if event.starts_with('go-to-unit:') && app.go_to.nearby && !app.go_to.pending {
+				app.go_to.unit_kind = event.all_after(':')
+				app.go_to.note = ''
+			} else if event.starts_with('go-to-match:') {
 				index := event.all_after(':').int()
 				if index >= 0 && index < app.go_to.results.matches.len {
 					app.jump_to_location(app.go_to.results.matches[index])
@@ -136,7 +190,14 @@ fn (mut app Workbench) handle_go_to_key(event ui2.KeyEvent) bool {
 					1, go_to_row_height)
 			}
 		}
-		.enter, .kp_enter { app.handle_workbench_event('go-to-submit') }
+		.enter, .kp_enter {
+			action := if app.go_to.nearby {
+				if event.shift { 'go-to-previous' } else { 'go-to-next' }
+			} else {
+				'go-to-submit'
+			}
+			app.handle_workbench_event(action)
+		}
 		else { return false }
 	}
 	return true
