@@ -194,6 +194,7 @@ fn (mut app Workbench) collect_translation() {
 			app.translation.running = false
 		}
 		app.translation.document = result.document
+		app.translation.elapsed = result.elapsed
 		if result.done || result.note != '' {
 			app.translation.note = result.note
 		}
@@ -220,8 +221,13 @@ fn (app &Workbench) decompiler_panel(id string, frame ui2.Rect) ui2.Element {
 	}
 	if app.translation.showing {
 		title := if app.translation.running { 'Translating…' } else { 'Translation' }
+		note := if app.translation.running && app.translation.elapsed > 0 {
+			'${app.translation.note}\n\n${app.translation.elapsed}s elapsed'
+		} else {
+			app.translation.note
+		}
 		return code_panel('translation-${id}', title, frame, app.translation.document,
-			app.translation.note, true, action)
+			note, true, action)
 	}
 	note := if app.code_note != '' {
 		app.code_note

@@ -15,17 +15,17 @@ const translation_prompt = 'Rewrite the following decompiled function as idiomat
 struct TranslationResult {
 	document CodeDocument
 	note     string
+	elapsed  int
 	done     bool
 }
 
-fn (provider TranslationProvider) translation_args(model string, output_path string) []string {
+fn (provider TranslationProvider) translation_args(model string) []string {
 	return match provider {
 		.codex {
-			['-a', 'never', 'exec', '--model', model, '--ignore-user-config', '--disable', 'shell_tool',
-				'--disable', 'view_image', '-c', 'web_search="disabled"', '-c',
-				'project_doc_max_bytes=0', '--sandbox', 'read-only', '--ephemeral',
-				'--skip-git-repo-check', '--color', 'never', '--json', '--output-last-message',
-				output_path, '--', '-']
+			['app-server', '--disable', 'shell_tool', '--disable', 'view_image', '--disable', 'hooks',
+				'--disable', 'plugins', '--disable', 'apps', '--disable', 'memories', '--disable',
+				'multi_agent_v2', '--disable', 'code_mode', '-c', 'web_search="disabled"', '-c',
+				'project_doc_max_bytes=0']
 		}
 		.claude {
 			['--print', '--model', model, '--output-format', 'stream-json', '--verbose',
@@ -41,6 +41,9 @@ fn run_translation(account TranslationAccount, model string, source string, upda
 	}
 	mut env := translation_environment(account, os.environ())
 	executable := find_translation_cli(account.provider, mut env)!
+	if account.provider == .codex {
+		env['CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED'] = '1'
+	}
 	mut bridge := configure_translation_proxy(mut env, os.home_dir())!
 	defer {
 		if bridge != unsafe { nil } {
@@ -52,15 +55,17 @@ fn run_translation(account TranslationAccount, model string, source string, upda
 	defer {
 		os.rmdir_all(work_dir) or {}
 	}
-	// Redirect from a file so the CLI receives EOF regardless of prompt size.
-	prompt_path := os.join_path(work_dir, 'prompt.txt')
-	os.write_file(prompt_path, translation_prompt + source)!
-	output_path := os.join_path(work_dir, 'translation.c')
+	prompt := translation_prompt + source
 	mut process := os.new_process(executable)
 	process.set_work_folder(work_dir)
 	process.set_environment(env)
-	process.set_args(account.provider.translation_args(model, output_path))
-	process.set_stdin_path(prompt_path)
+	process.set_args(account.provider.translation_args(model))
+	if account.provider == .claude {
+		// Claude reads the prompt through EOF. Codex uses the input pipe for RPC.
+		prompt_path := os.join_path(work_dir, 'prompt.txt')
+		os.write_file(prompt_path, prompt)!
+		process.set_stdin_path(prompt_path)
+	}
 	process.set_redirect_stdio()
 	process.create_no_window = true
 	process.use_pgroup = true
@@ -75,23 +80,41 @@ fn run_translation(account TranslationAccount, model string, source string, upda
 		process.wait()
 		process.close()
 	}
+	if account.provider == .codex {
+		process.stdin_write(codex_translation_initialize)
+	}
 
-	mut stream := TranslationStream{ provider: account.provider }
+	mut stream := TranslationStream{ provider: account.provider, model: model, prompt: prompt }
+	started := time.new_stopwatch()
 	mut since_preview := time.new_stopwatch()
+	mut last_elapsed := 0
+	mut received_preview := false
 	mut stderr := ''
 	for !cancelled(cancel) {
 		alive := process.is_alive()
 		out_chunk := process.stdout_read()
 		err_chunk := process.stderr_read()
 		stream.feed(out_chunk)!
+		if stream.codex.completed {
+			return stream.final_code(0, '')
+		}
+		if stream.codex.request != '' && alive && !cancelled(cancel) {
+			process.stdin_write(stream.codex.request)
+			stream.codex.request = ''
+		}
 		if err_chunk != '' {
 			stderr += err_chunk
 			if stderr.len > translation_error_limit {
 				stderr = stderr[stderr.len - translation_error_limit..]
 			}
 		}
-		if stream.changed && since_preview.elapsed() >= 100 * time.millisecond {
-			publish_translation(updates, cancel, stream.preview())
+		elapsed := int(started.elapsed() / time.second)
+		preview_ready := stream.changed && (!received_preview
+			|| since_preview.elapsed() >= 100 * time.millisecond)
+		if preview_ready || (stream.code.len == 0 && elapsed != last_elapsed) {
+			received_preview = received_preview || stream.changed
+			publish_translation(updates, cancel, stream.preview(elapsed))
+			last_elapsed = elapsed
 			since_preview.restart()
 		}
 		if out_chunk != '' || err_chunk != '' {
@@ -100,7 +123,7 @@ fn run_translation(account TranslationAccount, model string, source string, upda
 		if !alive {
 			process.wait()
 			stream.finish_line()!
-			return stream.final_code(process.code, output_path, stderr)
+			return stream.final_code(process.code, stderr)
 		}
 		time.sleep(25 * time.millisecond)
 	}

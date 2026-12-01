@@ -1,7 +1,6 @@
 module main
 
 import json2
-import os
 import strings
 
 // A JSON event can contain an escaped copy of the entire answer.
@@ -9,6 +8,8 @@ const translation_event_limit = 8 * translation_output_limit
 
 struct TranslationStream {
 	provider TranslationProvider
+	model    string
+	prompt   string
 mut:
 	line    strings.Builder = strings.new_builder(4096)
 	code    strings.Builder = strings.new_builder(4096)
@@ -16,22 +17,7 @@ mut:
 	detail  string
 	reply   ClaudeTranslationEvent
 	changed bool
-}
-
-struct CodexTranslationEvent {
-	kind    string @[json: 'type']
-	item    CodexTranslationItem
-	error   CodexTranslationError
-	message string
-}
-
-struct CodexTranslationItem {
-	kind string @[json: 'type']
-	text string
-}
-
-struct CodexTranslationError {
-	message string
+	codex   CodexTranslation
 }
 
 struct ClaudeTranslationEvent {
@@ -78,24 +64,6 @@ fn (mut stream TranslationStream) finish_line() ! {
 	}
 }
 
-fn (mut stream TranslationStream) read_codex(line string) ! {
-	event := json2.decode[CodexTranslationEvent](line) or { return }
-	match event.kind {
-		'item.completed' {
-			if event.item.kind == 'agent_message' && event.item.text != '' {
-				stream.code.clear()
-				stream.append_code(event.item.text)!
-			} else if event.item.kind == 'reasoning' && event.item.text != '' {
-				stream.summary = event.item.text
-				stream.changed = true
-			}
-		}
-		'turn.failed' { stream.detail = event.error.message }
-		'error' { stream.detail = event.message }
-		else {}
-	}
-}
-
 fn (mut stream TranslationStream) read_claude(line string) ! {
 	event := json2.decode[ClaudeTranslationEvent](line) or { return }
 	if event.kind == 'stream_event' && event.parent_tool_use_id == none {
@@ -128,17 +96,18 @@ fn (stream &TranslationStream) output_limit_error() IError {
 	return error('${stream.provider.label()} returned too much output.')
 }
 
-fn (mut stream TranslationStream) preview() TranslationResult {
+fn (mut stream TranslationStream) preview(elapsed int) TranslationResult {
 	stream.changed = false
 	code := unwrap_translation(stream.code.spart(0, stream.code.len), true)
 	return TranslationResult{
 		document: CodeDocument{ text: code }
 		note:     stream.summary
+		elapsed:  elapsed
 	}
 }
 
-fn (stream &TranslationStream) final_code(exit_code int, output_path string, stderr string) !string {
-	if exit_code != 0 || stream.reply.is_error {
+fn (stream &TranslationStream) final_code(exit_code int, stderr string) !string {
+	if exit_code != 0 || stream.reply.is_error || (stream.provider == .codex && !stream.codex.completed) {
 		for detail in [stream.detail, stderr] {
 			if detail.trim_space() != '' {
 				return error(detail.trim_space())
@@ -147,15 +116,12 @@ fn (stream &TranslationStream) final_code(exit_code int, output_path string, std
 		if exit_code != 0 {
 			return error('${stream.provider.label()} exited with status ${exit_code}.')
 		}
+		if stream.provider == .codex {
+			return error('Codex closed before the translation finished.')
+		}
 		return error('Claude reported a translation error.')
 	}
-	mut response := stream.reply.result
-	if stream.provider == .codex {
-		if os.file_size(output_path) > translation_output_limit {
-			return stream.output_limit_error()
-		}
-		response = os.read_file(output_path) or { '' }
-	}
+	response := if stream.provider == .codex { stream.codex.answer } else { stream.reply.result }
 	code := unwrap_translation(response, false)
 	if code == '' {
 		return error('No translated code returned.')

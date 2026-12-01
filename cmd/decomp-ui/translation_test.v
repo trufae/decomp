@@ -80,35 +80,56 @@ case ",$NO_PROXY," in
   *,localhost,127.0.0.1,::1,*) ;;
   *) exit 5 ;;
 esac
-case "$(cat)" in
-  *"return 73;"*) ;;
-  *) echo "missing function on stdin" >&2; exit 2 ;;
-esac
 wait_for() {
   while [ ! -f "$1" ]; do sleep 0.02; done
 }
 '
-		os.write_file(codex, fixture + r'check_model gpt-6.2-sol "$@" || exit 6
-case " $* " in *" --json "*) ;; *) exit 7 ;; esac
+		os.write_file(codex, fixture + r'[ "$1" = "app-server" ] || exit 6
+read -r request
+case "$request" in *"initialize"*) ;; *) exit 7 ;; esac
+echo "{\"id\":1,\"result\":{}}"
+read -r request
+case "$request" in *"initialized"*) ;; *) exit 7 ;; esac
+read -r request
+case "$request" in *"config/read"*) ;; *) exit 7 ;; esac
 cat <<\EVENTS
-{"type":"item.completed","item":{"type":"reasoning","text":"Checking integer widths."}}
+{"id":2,"result":{"config":{"mcp_servers":{"user-mcp":{"enabled":true,"command":"false"}}}}}
+EVENTS
+read -r request
+case "$request" in
+  *"thread/start"*"gpt-6.2-sol"*"read-only"*"user-mcp"*"false"*) ;;
+  *) exit 7 ;;
+esac
+cat <<\EVENTS
+{"id":3,"result":{"thread":{"id":"test-thread"}}}
+EVENTS
+read -r request
+case "$request" in *"turn/start"*"test-thread"*"return 73;"*) ;; *) exit 7 ;; esac
+wait_for "$0.start"
+cat <<\EVENTS
+{"method":"item/reasoning/summaryTextDelta","params":{"threadId":"test-thread","itemId":"summary","delta":"Checking integer widths."}}
+EVENTS
+wait_for "$0.code"
+cat <<\EVENTS
+{"method":"item/agentMessage/delta","params":{"threadId":"test-thread","itemId":"code","delta":"int answer(void) {"}}
 EVENTS
 wait_for "$0.continue"
 cat <<\EVENTS
-{"type":"item.completed","item":{"type":"agent_message","text":"int answer(void) { return 73; }"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"test-thread","itemId":"code","delta":" return 73; }"}}
 EVENTS
 wait_for "$0.finish"
-while [ "$1" != "--output-last-message" ]; do
-  [ "$#" -gt 0 ] || exit 3
-  shift
-done
-printf "int answer(void) { return 73; }\n" > "$2"
+cat <<\EVENTS
+{"method":"item/completed","params":{"threadId":"test-thread","item":{"type":"agentMessage","id":"code","text":"int answer(void) { return 73; }"}}}
+{"method":"turn/completed","params":{"threadId":"test-thread","turn":{"status":"completed","error":null,"items":[]}}}
+EVENTS
+exec sleep 30
 ') or { panic(err) }
 		os.write_file(claude, fixture + r'check_model opus "$@" || exit 6
 case " $* " in *" --output-format stream-json --verbose --include-partial-messages "*) ;; *) exit 7 ;; esac
+case "$(cat)" in *"return 73;"*) ;; *) exit 2 ;; esac
 cat <<\EVENTS
 {"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"ignored"}}}
-{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"```c\nint answer(void) {"}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"```c\nint answer(void) {"}}}
 EVENTS
 wait_for "$0.continue"
 cat <<\EVENTS
@@ -135,12 +156,22 @@ EVENTS
 				}
 			}
 			app.translation_action()
-			if provider == .codex {
-				wait_for_translation_preview(mut app, '', 'Checking integer widths.')
-			} else {
-				wait_for_translation_preview(mut app, 'int answer(void) {', '')
-			}
 			path := os.join_path(bin, provider.str())
+			if provider == .codex {
+				mut watchdog := time.new_stopwatch()
+				for app.translation.running && app.translation.elapsed == 0
+					&& watchdog.elapsed() < 5 * time.second {
+					app.collect_translation()
+					time.sleep(10 * time.millisecond)
+				}
+				assert app.translation.running
+				assert app.translation.elapsed > 0
+				assert app.translation.document.text == ''
+				os.write_file(path + '.start', '') or { panic(err) }
+				wait_for_translation_preview(mut app, '', 'Checking integer widths.')
+				os.write_file(path + '.code', '') or { panic(err) }
+			}
+			wait_for_translation_preview(mut app, 'int answer(void) {', '')
 			os.write_file(path + '.continue', '') or { panic(err) }
 			wait_for_translation_preview(mut app, 'int answer(void) { return 73; }', '')
 			os.write_file(path + '.finish', '') or { panic(err) }
@@ -171,7 +202,7 @@ EVENTS
 	mut stream := TranslationStream{ provider: .claude }
 	stream.feed('{"type":"result","result":"Sign in required",') or { panic(err) }
 	stream.feed('"is_error":true}\n') or { panic(err) }
-	if _ := stream.final_code(1, '', '') {
+	if _ := stream.final_code(1, '') {
 		panic('Expected an authentication error')
 	} else {
 		assert err.msg() == 'Sign in required'

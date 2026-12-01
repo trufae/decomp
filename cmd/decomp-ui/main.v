@@ -48,6 +48,7 @@ mut:
 	showing  bool
 	running  bool
 	note     string
+	elapsed  int
 	document CodeDocument
 	cancel   chan bool
 	updates  chan TranslationResult
