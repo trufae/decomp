@@ -390,6 +390,14 @@ searches those ranges and skips the gaps between them. Use the row checkboxes
 and **Remove selected** to trim the current result set. Removals stay in
 effect while paging. **Search** rebuilds
 the results, and **Find Next** or **Find Previous** can add a hit back.
+**Refresh** rereads match addresses in the executable on disk, including
+matches on later result pages. Changed byte and value cells are red, and
+their rows show the previous bytes on hover. Open **Scan…** and choose
+**Unchanged**, **Changed**, **Increased**, or **Decreased** to keep only those
+matches. Each action compares against the previous successful read or, for
+a new match, its original bytes. Numeric matches use their original width,
+byte order, and signedness. Other formats compare unsigned bytes in address
+order. Memory and Code show the analysis snapshot.
 **Highlight matches** marks returned hits in Memory’s hex and ASCII columns
 and in the instruction bytes shown in Code’s disassembly.
 It includes earlier result pages, directional hits, and combined results.

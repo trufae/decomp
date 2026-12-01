@@ -27,6 +27,7 @@ struct Request {
 	code_types       []string
 	selection_ranges []pipeline.MemorySearchRange
 	regions          []string
+	refresh_matches  []pipeline.MemoryRefreshMatch
 	include_context  bool
 	dynamic_labels   bool
 	minimum          string
@@ -79,6 +80,7 @@ mut:
 	prepared_ready bool
 	texts          map[u64]ResidentText
 	token          u64
+	memory_refresh pipeline.MemoryRefreshState
 }
 
 struct InputLine {
@@ -168,6 +170,7 @@ fn (mut state ServerState) refresh() ! {
 	state.prepared = next.prepared
 	state.texts = next.texts
 	state.token = next.token
+	state.memory_refresh = pipeline.MemoryRefreshState{}
 }
 
 fn serve(session pipeline.Session, mcp bool, read_only bool) ! {
@@ -238,7 +241,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","sections_page","section_details","bytes","checksums","search_memory","find_memory","preview_memory_pattern","search_text","search_scalars","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","navigate_unit","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","sections_page","section_details","bytes","checksums","search_memory","find_memory","refresh_memory","preview_memory_pattern","search_text","search_scalars","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","navigate_unit","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'strings_page', 'string_details', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -250,13 +253,24 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 		return mutate_request(mut state, req, raw)
 	}
 	if req.op == 'changes_since' { return changes_request(&state, req) }
+	if req.op == 'refresh_memory' {
+		match req.stage {
+			'begin' { state.memory_refresh.begin(&state.session)! }
+			'read' {
+				return json2.encode(state.memory_refresh.read(&state.session, &req.refresh_matches)!)
+			}
+			'finish' { state.memory_refresh.finish()! }
+			else { return error('Memory refresh stage must be begin, read, or finish.') }
+		}
+		return '[]'
+	}
 	return session_request(&state.session, &state.prepared, req)
 }
 
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","sections_page","section_details","bytes","checksums","search_memory","find_memory","preview_memory_pattern","search_text","search_scalars","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","navigate_unit","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","sections_page","section_details","bytes","checksums","search_memory","find_memory","refresh_memory","preview_memory_pattern","search_text","search_scalars","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","navigate_unit","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'function_annotations' {
 			address := project.parse_address(&req.address)!

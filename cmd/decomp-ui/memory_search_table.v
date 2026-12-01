@@ -6,18 +6,20 @@ const memory_search_filter_id = 'memory-search-filter'
 
 struct MemorySearchTable {
 mut:
-	text           string
-	filter_error   string
-	rules          []MemoryColumnRule
-	column         MemorySearchColumn
-	descending     bool
-	loading        bool
-	complete       bool
-	select_pending bool
-	show_all       bool
-	export_path    string
-	bulk           []ServiceMemoryBytes
-	rows           []ServiceMemoryBytes
+	text            string
+	filter_error    string
+	rules           []MemoryColumnRule
+	column          MemorySearchColumn
+	descending      bool
+	loading         bool
+	complete        bool
+	select_pending  bool
+	refresh_pending bool
+	refresh_mode    MemoryScanMode
+	show_all        bool
+	export_path     string
+	bulk            []ServiceMemoryBytes
+	rows            []ServiceMemoryBytes
 }
 
 fn (table &MemorySearchTable) active() bool {
@@ -33,11 +35,12 @@ fn (table &MemorySearchTable) has_filter() bool {
 }
 
 fn (table &MemorySearchTable) load_requested() bool {
-	return table.customized() || table.export_path != '' || table.select_pending
+	return table.customized() || table.export_path != '' || table.select_pending || table.refresh_pending
 }
 
 fn (view &MemorySearchView) has_bulk_results() bool {
 	return view.result.matches.len > 0 || view.previous.len > 0 || view.result.next != ''
+		|| (view.table.complete && view.table.bulk.len > 0)
 }
 
 fn (view &MemorySearchView) has_selectable_matches() bool {
@@ -46,7 +49,7 @@ fn (view &MemorySearchView) has_selectable_matches() bool {
 }
 
 fn (view &MemorySearchView) show_match_table() bool {
-	return !view.show_recent && (view.has_bulk_results() || view.table.customized()
+	return !view.show_recent && (view.has_bulk_results() || view.table.show_all || view.table.customized()
 		|| view.find_order.any(it !in view.removed_matches))
 }
 
@@ -113,6 +116,7 @@ fn (mut app Workbench) edit_memory_match_filter(text string) {
 fn (mut app Workbench) update_memory_match_table() {
 	mut view := &app.memory_search
 	view.note = ''
+	view.scan.note = ''
 	ui2.scroll_to_offset(memory_search_list_id, 0)
 	if view.table.loading { return }
 	if !view.table.active() {
@@ -168,6 +172,10 @@ fn (mut app Workbench) receive_memory_table_page(update Update) {
 		view.table.select_pending = false
 		view.show_all_memory_matches()
 		view.check_all_memory_matches()
+		return
+	}
+	if view.table.refresh_pending {
+		app.start_memory_refresh()
 		return
 	}
 	view.refresh_match_table()

@@ -67,23 +67,26 @@ fn (regex &MemoryRegex) next(subject &[]u8, offset int) !MemoryRegexMatch {
 fn memory_regex_bytes(subject &[]u8, hit MemoryRegexMatch, base u64, include_context bool) MemoryBytes {
 	last := hit.start + math.min(hit.end - hit.start, memory_regex_preview_size)
 	bytes := (*subject)[hit.start..last]
-	mut value := strings.new_builder(bytes.len)
-	if include_context {
-		for byte in bytes {
-			if byte >= 0x80 {
-				value.write_string('\\x${byte:02x}')
-			} else {
-				value.write_string(display_memory_text(byte.ascii_str()))
-			}
-		}
-		if last < hit.end { value.write_string('…') }
-	}
+	value := if include_context { memory_regex_value(&bytes, last < hit.end) } else { '' }
 	return MemoryBytes{
 		address: '0x${base + u64(hit.start):x}'
 		length:  hit.end - hit.start
 		hex:     bytes.hex()
-		value:   value.str()
+		value:   value
 	}
+}
+
+fn memory_regex_value(bytes &[]u8, clipped bool) string {
+	mut value := strings.new_builder(bytes.len)
+	for byte in *bytes {
+		if byte >= 0x80 {
+			value.write_string('\\x${byte:02x}')
+		} else {
+			value.write_string(display_memory_text(byte.ascii_str()))
+		}
+	}
+	if clipped { value.write_string('…') }
+	return value.str()
 }
 
 fn (s &Session) scan_memory_regex(query &MemorySearch, origin ?u64, backward bool, file_offsets bool) !MemorySearchResults {

@@ -27,7 +27,7 @@ mut:
 fn (view &MemorySearchView) can_combine() bool {
 	return view.result.next != '' || view.previous.len > 0
 		|| view.find_order.any(it !in view.removed_matches)
-		|| view.result.matches.any(it.address !in view.removed_matches)
+		|| view.all_bulk_matches().any(it.address !in view.removed_matches)
 }
 
 fn (mut app Workbench) handle_memory_combine(event string) bool {

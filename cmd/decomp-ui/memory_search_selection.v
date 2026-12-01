@@ -130,6 +130,7 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			}
 			view.selected_matches.clear()
 			view.note = ''
+			view.scan.note = ''
 			view.highlights_dirty = true
 			view.refresh_match_table()
 		}

@@ -48,8 +48,12 @@ mut:
 	offset           int
 	max_bytes        int = 512 * 1024
 
-	selection_ranges []MemorySelection @[omitempty]
-	regions          []string          @[omitempty]
+	selection_ranges []MemorySelection    @[omitempty]
+	regions          []string             @[omitempty]
+	stage            string               @[omitempty]
+	refresh_matches  []MemoryRefreshMatch @[omitempty]
+	refresh_rows     []ServiceMemoryBytes @[skip]
+	scan_mode        MemoryScanMode       @[skip]
 }
 
 struct ServiceReply[T] {
@@ -215,6 +219,7 @@ enum UpdateKind {
 	memory_seed_bytes
 	checksums
 	memory_search
+	memory_refresh
 	memory_pattern
 	program_text
 	scalar_search
@@ -456,7 +461,11 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				publish(cancel, updates, Update{ kind: .memory_search, err: err.msg() })
 				continue
 			}
-			mut update := Update{ kind: .memory_search, memory_search: result }
+			format := MemoryMatchFormat{ encoding: request.encoding, width: request.width, unsigned: request.unsigned, byte_order: request.byte_order }
+			mut update := Update{
+				kind:          .memory_search
+				memory_search: ServiceMemorySearch{ ...result, matches: result.matches.map(ServiceMemoryBytes{ ...it, search_format: format }) }
+			}
 			if request.find_in_listing && result.matches.len > 0 && !result.matches[0].address.starts_with('file:') {
 				location := service.call[JumpResults](ServiceRequest{
 					op:   'go_to'
@@ -465,6 +474,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				update = Update{ ...update, jump_results: location }
 			}
 			publish(cancel, updates, update)
+			continue
+		}
+		if request.op == 'refresh_memory' {
+			rows := service.refresh_memory_results(&request) or {
+				publish(cancel, updates, Update{ kind: .memory_refresh, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .memory_refresh, memory_search: ServiceMemorySearch{ matches: rows } })
 			continue
 		}
 		if request.op == 'preview_memory_pattern' {

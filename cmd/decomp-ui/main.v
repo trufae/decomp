@@ -357,6 +357,9 @@ fn (mut app Workbench) collect_updates() {
 			.memory_search {
 				app.receive_memory_search(update)
 			}
+			.memory_refresh {
+				app.receive_memory_refresh(update)
+			}
 			.memory_pattern {
 				app.memory_search.receive_pattern_preview(update)
 			}

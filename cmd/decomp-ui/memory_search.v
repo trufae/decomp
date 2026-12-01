@@ -131,6 +131,7 @@ mut:
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
 	table             MemorySearchTable
+	scan              MemoryScanView
 	filter_options    MemoryResultFilterOptions
 	show_filter_menu  bool
 	column_filter     MemoryColumnFilterView
@@ -162,6 +163,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.navigation.clear_focus()
 	view.removed_matches.clear()
 	view.table = MemorySearchTable{}
+	view.scan.note = ''
 	view.column_filter.draft = []
 	view.column_filter.error = ''
 	view.column_filter.presets.name = ''
@@ -175,6 +177,7 @@ fn (mut view MemorySearchView) clear_results() {
 fn (mut view MemorySearchView) query_edited() {
 	view.show_recent = false
 	view.note = ''
+	view.scan.note = ''
 	view.clear_find_highlight()
 }
 
@@ -398,6 +401,7 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 		return
 	}
 	app.memory_search.note = update.err
+	app.memory_search.scan.note = ''
 	if update.err != '' { return }
 	match app.memory_search.move {
 		.first {
@@ -487,6 +491,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	if event == memory_search_filter_id || event == 'memory-search-clear-filter' {
 		if !app.memory_search.show_recent && app.memory_search.table.export_path == ''
 			&& !app.memory_search.table.select_pending
+			&& !app.memory_search.table.refresh_pending
 			&& (!app.memory_search.busy || app.memory_search.table.loading) {
 			app.edit_memory_match_filter(if event == memory_search_filter_id {
 				ui2.text(event)
@@ -503,6 +508,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 			app.memory_search.table.descending = false
 			app.memory_search.table.export_path = ''
 			app.memory_search.table.select_pending = false
+			app.memory_search.table.refresh_pending = false
 			app.memory_search.table.rules = []
 		}
 		return true
@@ -515,6 +521,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	if app.handle_memory_column_filter(event) { return true }
 	if app.handle_memory_result_filter_options(event) { return true }
 	if app.handle_memory_result_export(event) { return true }
+	if app.handle_memory_refresh(event) { return true }
 	if event.starts_with(memory_search_sort_prefix) {
 		if app.memory_search.show_match_table() {
 			column := MemorySearchColumn.from(event.all_after(memory_search_sort_prefix)) or { return true }

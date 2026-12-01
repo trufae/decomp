@@ -13,6 +13,7 @@ const memory_search_output_width = 620.0
 const memory_search_pager_width = 424.0
 const memory_search_filter_height = 34.0
 const memory_search_open_match_height = 34.0
+const memory_search_changed_fg = u32(0xff9999)
 const memory_search_filter_settings_width = 560.0
 const memory_search_column_option_height = 32.0
 
@@ -139,6 +140,7 @@ fn layout_memory_search_column_row(columns []MemorySearchColumn, width f64, y f6
 
 fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns []MemorySearchColumnFrame, bg u32, enabled bool, double_click bool) ui2.Element {
 	preview := memory_search_preview(hit.hex)
+	value_color := if hit.changed { memory_search_changed_fg } else { text_fg }
 	context := &hit.context
 	description := [context.label, context.unit].filter(it != '').join(' · ')
 	mut cells := []ui2.Element{cap: columns.len}
@@ -147,8 +149,8 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 		span := ui2.rect(area.x + 10, area.y + 3, area.width - 18, 25)
 		cells << match field.column {
 			.address { memory_mono(hit.address, span, accent, .left, true) }
-			.bytes { memory_mono(preview, span, text_fg, .left, false) }
-			.value { memory_mono(hit.value, span, text_fg, .left, false) }
+			.bytes { memory_mono(preview, span, value_color, .left, false) }
+			.value { memory_mono(hit.value, span, value_color, .left, false) }
 			.label {
 				label(context.label, span.x, span.y, span.width, span.height, 12, text_fg, false)
 			}
@@ -163,7 +165,12 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 	}
 	caption := '${hit.address}, ${hit.length} bytes, ${preview}.'
 	value_hint := if hit.value == '' { '' } else { 'Match value ${hit.value}' }
-	details := [value_hint, hint].filter(it != '')
+	change_hint := if hit.changed {
+		'Changed · previous bytes ${memory_search_preview(hit.previous_hex)}'
+	} else {
+		''
+	}
+	details := [value_hint, change_hint, hint].filter(it != '')
 	action_hint := if double_click { 'Double-click to open in Memory.' } else { 'Open in Memory.' }
 	tooltip := if double_click {
 		'Double-click to open ${hit.address} in Memory'
@@ -403,7 +410,7 @@ fn (mut app Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	results_height := if view.show_match_table() {
 		columns := memory_search_column_frames(view.columns.visible(), width - 24 - memory_search_select_width)
 		memory_result_filter_controls_height(width) + view.match_filter_settings_height(width) +
-			view.column_filter_height(width) + view.match_column_options_height(width) + view.match_open_height() +
+			view.column_filter_height(width) + view.match_column_options_height(width) + view.match_open_height() + view.match_scan_height(width) +
 			2 * columns.last().frame.y +
 			if width < memory_search_output_width { 31.0 } else { 0.0 }
 	} else {
@@ -664,9 +671,13 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 			'Loading all results for export…'
 		} else if view.table.select_pending {
 			'Loading all matches for selection…'
+		} else if view.table.refresh_pending {
+			'Loading all matches for refresh…'
 		} else {
 			'Loading all search results…'
 		}
+	} else if view.scan.reading {
+		'Reading match bytes from disk…'
 	} else if view.busy {
 		'Searching mapped bytes…'
 	} else if view.show_recent {
@@ -675,6 +686,8 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 		view.table.filter_error
 	} else if view.selected_matches.len > 0 {
 		'${view.selected_matches.len} selected'
+	} else if view.scan.note != '' {
+		view.scan.note
 	} else if view.note != '' {
 		view.note
 	} else if view.table.active() && view.table.has_filter() {
@@ -711,12 +724,14 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 	rules_y := settings_y + view.match_filter_settings_height(width)
 	columns_y := rules_y + view.column_filter_height(width)
 	open_y := columns_y + view.match_column_options_height(width)
-	list_y := open_y + view.match_open_height()
+	scan_y := open_y + view.match_open_height()
+	list_y := scan_y + view.match_scan_height(width)
 	list_frame := ui2.rect(12, list_y, width - 24, math.max(height - list_y - 12, 1))
 	if view.show_recent {
 		children << view.recent_searches(list_frame)
 	} else if show_results {
 		address := view.focused_match()
+		has_matches := view.has_selectable_matches()
 		remove_x := width - if has_pager && !stack_pager { 268 } else { 144 }
 		children << workspace_button('memory-search-make-selection', 'Select in Memory',
 			ui2.rect(remove_x - 130, action_y, 124, 26), false, ready && view.selected_matches.len > 0)
@@ -743,7 +758,7 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 			},
 			ui2.Element{
 				...workspace_button('memory-search-export-csv', 'Export CSV…', ui2.rect(export_x, button_y, 104, 26),
-					false, ready && view.has_selectable_matches() && ui2.file_dialog_supported())
+					false, ready && has_matches && ui2.file_dialog_supported())
 				tooltip: 'Export checked rows, or all results when none are checked'
 			},
 		]
@@ -762,15 +777,27 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 				false, ready && address != ''),
 			ui2.Element{
 				...workspace_button('memory-search-check-all-matches', 'Select All', ui2.rect(117, open_y, 76, 28),
-					false, ready && view.has_selectable_matches())
+					false, ready && has_matches)
 				tooltip: 'Check every match in the current results, including on other pages'
 			},
-			label(if address == '' {
+			ui2.Element{
+				...workspace_button('memory-search-refresh', 'Refresh', ui2.rect(199, open_y, 70, 28),
+					false, ready && has_matches)
+				tooltip: 'Read current match bytes from the executable on disk'
+			},
+			workspace_button('memory-search-scan-panel', 'Scan…', ui2.rect(275, open_y, 63, 28),
+				view.scan.open, ready),
+		]
+		if width >= 455 {
+			children << label(if address == '' {
 				'↑/↓ select a match'
 			} else {
 				'${address} · Return opens · Space checks'
-			}, 201, open_y, width - 213, 28, 12, muted, false),
-		]
+			}, 346, open_y, width - 358, 28, 12, muted, false)
+		}
+		if view.scan.open {
+			children << view.match_scan_controls(width, scan_y, ready && has_matches)
+		}
 		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
@@ -785,7 +812,35 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 	}
 	children << ui2.Element{
 		...label(status, 12, status_y, width - reserved, 26, 12, muted, false)
-		tooltip: if view.limit_reached { status } else { view.table.filter_error }
+		tooltip: if view.limit_reached || view.scan.note != '' {
+			status
+		} else {
+			view.table.filter_error
+		}
+	}
+	return children
+}
+
+fn (view &MemorySearchView) match_scan_height(width f64) f64 {
+	if !view.scan.open || !view.show_match_table() { return 0 }
+	return if width < 490 { 93.0 } else { 60.0 }
+}
+
+fn (view &MemorySearchView) match_scan_controls(width f64, y f64, enabled bool) []ui2.Element {
+	mut children := []ui2.Element{}
+	modes := [MemoryScanMode.unchanged, .changed, .increased, .decreased]
+	titles := ['Unchanged', 'Changed', 'Increased', 'Decreased']
+	for i, mode in modes {
+		children << workspace_button('memory-search-scan-${mode}', titles[i],
+			ui2.rect(12 + f64(i) * 81, y, 78, 27), view.scan.mode == mode, enabled)
+	}
+	button_y := y + if width < 490 { 33.0 } else { 0.0 }
+	children << workspace_button('memory-search-scan', 'Scan Values',
+		ui2.rect(width - 112, button_y, 100, 27), false, enabled)
+	children << ui2.Element{
+		...label('Scans reread the file on disk. Memory and Code show the analysis snapshot.',
+			12, button_y + 29, width - 24, 25, 12, muted, false)
+		tooltip: 'Each scan compares against the most recent successful read.'
 	}
 	return children
 }
@@ -831,7 +886,7 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 			...ui2.text_field_with_change(memory_search_filter_id, hint, view.table.text,
 				ui2.rect(12, y, text_end - 18, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
-			enabled:             enabled && view.table.export_path == '' && !view.table.select_pending
+			enabled:             enabled && view.table.export_path == '' && !view.table.select_pending && !view.table.refresh_pending
 			autocorrect:         false
 			accessibility_label: 'Filter results'
 			tooltip:             'Filter all results by address, bytes, value, label, or code unit'

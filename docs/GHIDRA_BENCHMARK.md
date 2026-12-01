@@ -24,17 +24,17 @@ Semantic correctness and readability require separate checks.
 
 Three fresh processes per tool and input on the same shared Apple M5 Max. Decomp used
 `-ownership -no-parallel -prod -cc cc -cflags -fno-lto` with an ownership
-compiler built with `-no-prealloc`. Each cell reports exact-entry responses
+compiler at `edda834` built with `-no-prealloc`. Each cell reports exact-entry responses
 and median startup-to-output wall time. Marked responses count toward exact-entry
 coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.065 s | 9/9 · 7.080 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.078 s | 9/9 · 5.838 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.072 s | 8/9 · 5.535 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.055 s | 8/9 · 4.572 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.111 s · 2 marked | 9/9 · 5.514 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.050 s | 9/9 · 5.107 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.063 s | 9/9 · 4.885 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.057 s | 8/9 · 4.936 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.055 s | 8/9 · 4.944 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.098 s · 2 marked | 9/9 · 5.311 s |
 
 ## Initial results
 
@@ -460,6 +460,24 @@ filtering for `20245`, both selected `0x202451` and `0x202453`. In Decomp,
 no rows were checked. The native pattern field retained its text selection
 and copy shortcuts.
 [Ghidra table selection and copy actions](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/GTable.java)
+
+On the 602-match ELF fixture, two byte edits changed three overlapping matches.
+Decomp's native `-prod` UI reread the executable on disk. Ghidra 12.2 read the
+same edits from program memory. Both returned the same addresses and bytes in
+the same order for each action.
+
+| Action | Decomp `-prod` rows | Ghidra 12.2 rows |
+| --- | ---: | ---: |
+| Refresh | 602 | 602 |
+| Unchanged | 599 | 599 |
+| Changed | 3 | 3 |
+| Increased | 2 | 2 |
+| Decreased | 1 | 1 |
+
+Both marked the same three match rows as changed on refresh and kept all 602 rows
+when checking for unchanged values on a second read. The native check also
+verified that a failed disk read preserved the result rows.
+[Ghidra scan actions](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Scan_Controls)
 
 **Filter Options** in Decomp's native `-prod` UI matched Ghidra 12.2's table
 filter on seven cases drawn from 602 ELF matches. The cases covered prefix

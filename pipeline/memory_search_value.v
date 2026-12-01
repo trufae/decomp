@@ -52,11 +52,7 @@ fn numeric_memory_value(query &MemorySearch, bytes &[]u8) string {
 	size := width / 8
 	mut values := []string{cap: bytes.len / size}
 	for offset := 0; offset < bytes.len; offset += size {
-		mut value := u64(0)
-		for i in 0 .. size {
-			position := if query.byte_order == 'big' { size - i - 1 } else { i }
-			value |= u64((*bytes)[offset + i]) << (position * 8)
-		}
+		value := memory_numeric_bits(query, bytes, offset, size)
 		if query.encoding == 'decimal' {
 			shift := 64 - width
 			values << if query.unsigned {
@@ -69,6 +65,15 @@ fn numeric_memory_value(query &MemorySearch, bytes &[]u8) string {
 		}
 	}
 	return values.join(', ')
+}
+
+fn memory_numeric_bits(query &MemorySearch, bytes &[]u8, offset int, size int) u64 {
+	mut value := u64(0)
+	for i in 0 .. size {
+		position := if query.byte_order == 'big' { size - i - 1 } else { i }
+		value |= u64((*bytes)[offset + i]) << (position * 8)
+	}
+	return value
 }
 
 fn floating_memory_value(bits u64, single bool) string {

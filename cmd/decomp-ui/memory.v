@@ -24,11 +24,15 @@ struct ServiceMemoryMap {
 }
 
 struct ServiceMemoryBytes {
-	address string
-	length  int
-	hex     string
-	value   string
-	context ServiceMemoryMatchContext
+	address       string
+	length        int
+	hex           string
+	value         string
+	context       ServiceMemoryMatchContext
+	search_format MemoryMatchFormat @[skip]
+	refreshed     bool              @[skip]
+	changed       bool              @[skip]
+	previous_hex  string            @[skip]
 }
 
 struct ServiceMemoryMatchContext {
