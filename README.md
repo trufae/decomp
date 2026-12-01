@@ -270,6 +270,13 @@ the width and backing are known, the addend when available, and any resolved
 target. Open the relocation address in Memory, look up incoming references,
 or follow a mapped target.
 
+Open **Checksums…** in Mapped Ranges to calculate the arithmetic checksums,
+CRCs, Adler-32, and MD and SHA digests supported by Ghidra's generator.
+Use the current mapped range, enter start and exclusive end addresses, or
+choose **Whole Image**. The report counts file-backed bytes in address order,
+including ranges separated by holes. Choose **Byte Order** to compare the
+numeric checksum bytes directly with Ghidra.
+
 Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
 `48 8? ??`, where each `?` matches one nibble, or select **UTF-8** or
 **UTF-16LE** for case-sensitive literal text. Optional start and exclusive end
@@ -620,6 +627,11 @@ Read operations include `info`, `memory_map`, `bytes`, `search_memory`, `functio
 `offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes
 signatures/parameters, callers/callees, strings/globals/classes, assertions,
 diagnostics and verification. `callers` and `callees` are directional queries.
+
+`checksums` accepts optional `address` and exclusive `end` bounds, a `scope` of
+`sum` (default), `carry`, or `xor`, and an optional numeric `complement` of
+`ones` or `twos`. It returns the file-backed byte count, hashed span count,
+and the values in hexadecimal, decimal where applicable, and Ghidra byte order.
 
 `search_memory` accepts a `pattern`, an optional `encoding` of `hex` (default),
 `utf8`, or `utf16le`, and optional `address` and `end` bounds. It returns

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 module pipeline
 
+import strconv
 import strings
 
 pub const memory_read_limit = 65536
@@ -44,6 +45,13 @@ pub fn (s &Session) memory_map() []MemoryMapping {
 		}
 	}
 	return rows
+}
+
+fn memory_bound_address(text &string, fallback u64) !u64 {
+	address := text.trim_space()
+	if address == '' { return fallback }
+	base := if address.starts_with('0x') || address.starts_with('0X') { 0 } else { 10 }
+	return strconv.parse_uint(address, base, 64) or { return error('Invalid address ${address}.') }
 }
 
 fn (s &Session) read_memory(address u64, length int) ![]u8 {

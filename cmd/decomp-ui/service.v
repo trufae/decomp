@@ -13,6 +13,7 @@ mut:
 	address          string
 	function_address string @[omitempty]
 	scope            string
+	complement       string @[omitempty]
 	calls            bool   @[omitempty]
 	length           int    @[omitempty]
 	grep             string @[omitempty]
@@ -188,6 +189,7 @@ enum UpdateKind {
 	call_tree
 	memory_map
 	memory_bytes
+	checksums
 	memory_search
 	program_text
 	comments_page
@@ -218,6 +220,7 @@ struct Update {
 	call_tree         ServiceCallTreePage
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
+	checksums         ChecksumReport
 	memory_search     ServiceMemorySearch
 	program_text      ServiceProgramText
 	string_results    ServiceStrings
@@ -384,6 +387,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .memory_bytes, memory_bytes: result })
+			continue
+		}
+		if request.op == 'checksums' {
+			result := service.call[ChecksumReport](request) or {
+				publish(cancel, updates, Update{ kind: .checksums, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .checksums, checksums: result })
 			continue
 		}
 		if request.op == 'search_memory' {

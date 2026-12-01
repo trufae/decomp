@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.175 s | 9/9 · 15.838 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.101 s | 9/9 · 14.994 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.098 s | 8/9 · 12.032 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.113 s | 8/9 · 12.176 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.249 s · 2 marked | 9/9 · 14.655 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.131 s | 9/9 · 4.317 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.043 s | 9/9 · 4.060 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.044 s | 8/9 · 3.497 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.044 s | 8/9 · 3.538 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.079 s · 2 marked | 9/9 · 4.023 s |
 
 ## Initial results
 
@@ -131,6 +131,12 @@ The desktop Memory tab shows file-backed bytes and zero-fill from the mapped
 image. On the extended ELF fixture, Decomp and Ghidra agreed at the sampled
 file-backed addresses, the start and end of zero-fill, and the first unmapped
 address at `0x402130`.
+
+The **Checksums** generator in Memory matches Ghidra's 13 built-in algorithms
+in the byte-order view on a nine-byte ELF selection. The fixture matched with
+default arithmetic, end-around carry with one's complement, and XOR with
+two's complement. Separate Decomp fixtures verified hashing across mapping
+gaps and chunk boundaries.
 
 The **Defined Data** browser in Memory shows sized symbols, loader slots, and
 project-defined global types. With equivalent explicit definitions on a

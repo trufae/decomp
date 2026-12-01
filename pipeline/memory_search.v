@@ -2,7 +2,6 @@
 module pipeline
 
 import encoding.utf16
-import strconv
 
 const memory_pattern_limit = 256
 
@@ -73,13 +72,6 @@ fn parse_memory_pattern(input &string, encoding &string) ![]MaskedByte {
 	return pattern
 }
 
-fn search_address(text &string, fallback u64) !u64 {
-	address := text.trim_space()
-	if address == '' { return fallback }
-	base := if address.starts_with('0x') || address.starts_with('0X') { 0 } else { 10 }
-	return strconv.parse_uint(address, base, 64) or { return error('Invalid address ${address}.') }
-}
-
 fn memory_pattern_matches(file &[]u8, offset u64, pattern &[]MaskedByte) bool {
 	for index, part in pattern {
 		position := offset + u64(index)
@@ -97,10 +89,10 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	}
 	if query.pattern.len > 4096 { return error('The search pattern is too long.') }
 	pattern := parse_memory_pattern(&query.pattern, &query.encoding)!
-	lower := search_address(&query.start, 0)!
-	upper := search_address(&query.end, ~u64(0))!
+	lower := memory_bound_address(&query.start, 0)!
+	upper := memory_bound_address(&query.end, ~u64(0))!
 	if lower >= upper { return error('The start address must be less than the end address.') }
-	resume := search_address(&query.resume, lower)!
+	resume := memory_bound_address(&query.resume, lower)!
 	if resume < lower || resume >= upper {
 		return error('The continuation is outside the address range.')
 	}

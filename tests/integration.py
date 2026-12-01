@@ -9,6 +9,7 @@ import re
 import select
 import shutil
 import subprocess
+import zlib
 
 root = Path(__file__).resolve().parents[1]
 build = root / 'build' / 'integration'
@@ -201,6 +202,31 @@ assert search_replies['literal']['result']['matches'] == [
 assert search_replies['too-short']['result']['matches'] == []
 assert search_replies['zero']['result']['matches'] == [{'address': zero_address, 'hex': '00', 'length': 1}]
 assert all(not search_replies[key]['ok'] for key in ('bad-hex', 'bad-encoding', 'bad-bound'))
+checksum_queries = [
+    {'address': header_address, 'end': hex(int(header_address, 16) + 4)},
+    {'address': header_address, 'end': hex(int(header_address, 16) + 4), 'scope': 'xor', 'complement': 'ones'},
+    {'address': zero_address, 'end': zero_fill['end']},
+    {},
+]
+checksums, xor_checksums, uninitialized, whole_checksums = map(json.loads, run(
+    'serve', fixture, '--read-only',
+    input=''.join(json.dumps({'op': 'checksums', **query}) + '\n' for query in checksum_queries)
+).splitlines())
+assert 'checksums' in read_only[6]['result']['operations']
+assert checksums['result']['start'] == header_address and checksums['result']['bytes'] == 4
+values = {row['name']: row for row in checksums['result']['values']}
+header = bytes.fromhex(elf_bytes['hex'])
+assert len(values) == 13 and values['SHA-256']['hex'] == hashlib.sha256(header).hexdigest()
+assert values['CRC-32']['byte_order'] == zlib.crc32(header).to_bytes(4, 'little').hex()
+xor_values = {row['name']: row for row in xor_checksums['result']['values']}
+assert xor_values['Checksum-8']['hex'] == f'{(~(0x7f ^ 0x45 ^ 0x4c ^ 0x46)) & 255:02x}'
+assert xor_values['SHA-256'] == values['SHA-256'] and uninitialized['ok'] is False
+image_bytes = fixture.read_bytes()
+initialized = b''.join(image_bytes[m['file_offset']:m['file_offset'] + m['file_size']]
+                       for m in mappings if m['file_size'])
+whole = whole_checksums['result']
+assert whole['bytes'] == len(initialized) and whole['spans'] > 1
+assert next(row['hex'] for row in whole['values'] if row['name'] == 'SHA-256') == hashlib.sha256(initialized).hexdigest()
 instruction_rows = re.findall(r'^  (0x[0-9a-f]+)  ([0-9a-f]+) ', disasm, re.M)
 instruction, _ = next((address, encoded) for address, encoded in instruction_rows if len(encoded) > 2)
 interior = hex(int(instruction, 16) + 1)

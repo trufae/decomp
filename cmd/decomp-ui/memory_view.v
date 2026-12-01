@@ -49,19 +49,21 @@ fn (mut app Workbench) scroll_memory_ranges() {
 fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 	count := app.memory.ranges.len
 	mut children := [
-		label('Mapped Ranges', 12, 5, frame.width - 166, 27, 14, text_fg, true),
-		ui2.label('', count.str(), ui2.rect(frame.width - 154, 5, 28, 27),
+		label('Mapped Ranges', 12, 5, frame.width - 77, 27, 14, text_fg, true),
+		ui2.label('', count.str(), ui2.rect(frame.width - 56, 5, 44, 27),
 			ui2.TextStyle{ size: 12, color: muted, align: .right }),
 		workspace_button('workspace-relocations', 'Relocations…',
-			ui2.rect(frame.width - 119, 5, 107, 27), false, app.format != ''),
+			ui2.rect(12, 38, 107, 27), false, app.format != ''),
+		workspace_button('workspace-checksums', 'Checksums…',
+			ui2.rect(125, 38, 104, 27), false, app.format != ''),
 	]
 	if count > 0 {
 		layout := ui2.virtual_list_fixed(count, memory_range_height, 0) or { panic(err) }
-		app.memory.viewport = math.max(frame.height - 43, 1)
+		app.memory.viewport = math.max(frame.height - 80, 1)
 		app.memory.visible = layout.range(app.memory.viewport, app.memory.scroll, 3)
 		children << ui2.virtual_list(
 			id:                  memory_ranges_id
-			frame:               ui2.rect(1, 36, frame.width - 2, app.memory.viewport)
+			frame:               ui2.rect(1, 73, frame.width - 2, app.memory.viewport)
 			layout:              layout
 			offset:              app.memory.scroll
 			theme:               ui2.ComponentTheme{ background: panel_bg }
@@ -71,7 +73,7 @@ fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 			}
 		) or { panic(err) }
 	} else if app.format != '' && !app.memory.map_loading && !app.memory.map_ready {
-		children << workspace_button('memory-retry-map', 'Retry', ui2.rect(12, 42, 65, 28), false, true)
+		children << workspace_button('memory-retry-map', 'Retry', ui2.rect(12, 73, 65, 28), false, true)
 	}
 	return panel(frame, children)
 }

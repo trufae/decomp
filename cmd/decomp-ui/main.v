@@ -59,6 +59,7 @@ mut:
 	relocations          RelocationsView
 	call_tree            CallTreeView
 	memory               MemoryView
+	checksums            ChecksumsView
 	memory_search        MemorySearchView
 	program_text         ProgramTextView
 	string_browser       StringBrowser
@@ -108,6 +109,7 @@ fn (mut app Workbench) open(path string) {
 	app.relocations = RelocationsView{}
 	app.call_tree = CallTreeView{}
 	app.memory = MemoryView{}
+	app.checksums = ChecksumsView{}
 	app.memory_search = MemorySearchView{}
 	app.program_text = ProgramTextView{}
 	app.string_browser = StringBrowser{}
@@ -324,6 +326,9 @@ fn (mut app Workbench) collect_updates() {
 			.memory_bytes {
 				app.receive_memory_bytes(update)
 			}
+			.checksums {
+				app.receive_checksums(update)
+			}
 			.memory_search {
 				app.receive_memory_search(update)
 			}
@@ -420,6 +425,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_call_tree_event(event)
 		|| app.handle_instruction_info_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
+		|| app.handle_checksum_event(event)
 		|| app.handle_defined_data_event(event) || app.handle_relocations_event(event)
 		|| app.handle_program_text_event(event) || app.handle_comments_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)

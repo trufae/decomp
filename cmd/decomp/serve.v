@@ -28,6 +28,7 @@ struct Request {
 	offset           int
 	stage            string
 	scope            string
+	complement       string
 	category         string
 	calls            bool
 	method           string
@@ -220,7 +221,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","bytes","search_memory","search_text","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","checksums","search_memory","search_text","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'strings_page', 'string_details', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -238,7 +239,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","bytes","search_memory","search_text","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","checksums","search_memory","search_text","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'function_annotations' {
 			address := project.parse_address(&req.address)!
@@ -313,6 +314,14 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			if req.address.len == 0 { return error('bytes requires an image address') }
 			address := project.parse_address(&req.address)!
 			return json2.encode(s.memory_bytes(address, req.length)!)
+		}
+		'checksums' {
+			return json2.encode(s.memory_checksums(&pipeline.MemoryChecksumQuery{
+				start:      req.address.clone()
+				end:        req.end.clone()
+				mode:       req.scope.clone()
+				complement: req.complement.clone()
+			})!)
 		}
 		'search_memory' {
 			return json2.encode(s.search_memory(&pipeline.MemorySearch{
