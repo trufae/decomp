@@ -2,6 +2,7 @@
 """Exercise native program diffs, including instruction and data definitions."""
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import struct
@@ -56,11 +57,83 @@ def reference_image(base, data_target=0x1000, call_target=0x20, branch_target=0x
     return ((header + code_segment + data_segment).ljust(0x1000, b'\0') + code).ljust(0x2000, b'\0') + payload
 
 
+def check_bookmarks(work, old, new):
+    left, right = work / 'left-bookmarks.fdproj', work / 'right-bookmarks.fdproj'
+    for binary, directory in [(old, left), (new, right)]:
+        run_cli('project', 'init', binary, '--dir', directory)
+        assert json.loads(run_cli('bookmark', binary, 'list', '--dir', directory, '--json')) == []
+        assert not (directory / 'bookmarks.jsonl').exists() and not (directory / '.edit.lock').exists()
+
+    def bookmark(binary, directory, action, *args, expect=0):
+        return run_cli('bookmark', binary, action, '--dir', directory, *args, expect=expect)
+
+    bookmark(old, left, 'set', '--address', '0x401000', '--category', 'review', '--comment', 'draft')
+    bookmark(old, left, 'set', '--address', '0x00401000', '--category', 'review', '--comment', 'before')
+    bookmark(new, right, 'set', '--address', '0x601000', '--category', 'review', '--comment', 'after\nreview')
+    bookmark(old, left, 'set', '--address', '0x401002', '--category', 'legacy')
+    bookmark(new, right, 'set', '--address', '0x601006', '--type', 'Warning', '--category', 'new')
+    for binary, directory, address in [(old, left, 0x401007), (new, right, 0x601007)]:
+        bookmark(binary, directory, 'set', '--address', address, '--category', 'unchanged')
+    for kind, category in [('A:B', 'C'), ('A', 'B:C')]:
+        bookmark(old, left, 'set', '--address', '0x401000', '--type', kind, '--category', category)
+        bookmark(new, right, 'set', '--address', '0x601000', '--type', kind, '--category', category)
+
+    review = {'address': '0x401000', 'type': 'Note', 'category': 'review', 'comment': 'before'}
+    assert json.loads(bookmark(old, left, 'list', '--address', '0x401000',
+                               '--type', 'Note', '--category', 'review', '--json')) == [review]
+    assert '0x401000\t"Note"\t"review"\t"before"' in bookmark(old, left, 'list', '--category', 'review')
+    snapshot = {path: path.read_bytes() for directory in (left, right) for path in directory.iterdir()}
+    opts = ('--source-project', left, '--project', right)
+    diff = json.loads(run(old, new, *opts, '--relative', '--json'))['project']['bookmarks']
+    assert [(r['address'], r['status']) for r in diff] == [('0x0', 'changed'), ('0x2', 'removed'), ('0x6', 'added')]
+    assert diff[0]['before'] == review and diff[0]['after']['comment'] == 'after\nreview'
+    assert diff[0]['after']['address'] == '0x601000'
+    assert diff[1]['after'] is None and diff[2]['before'] is None
+    assert diff[2]['after']['type'] == 'Warning'
+    window = json.loads(run(old, new, *opts, '--relative', '--address', 0,
+                            '--length', 1, '--json'))['project']['bookmarks']
+    assert window == [diff[0]]
+    absolute = json.loads(run(old, new, *opts, '--address', '0x401000',
+                              '--length', 1, '--json'))['project']['bookmarks']
+    assert absolute and all(row['status'] == 'removed' for row in absolute)
+    assert 'bookmark\tchanged\t0x0\t{' in run(old, new, *opts, '--relative')
+    assert {path: path.read_bytes() for directory in (left, right) for path in directory.iterdir()} == snapshot
+
+    bookmark(old, left, 'set', '--address', '0x401000', '--category', 'review', '--comment', 'before')
+    assert (left / 'bookmarks.jsonl').read_bytes() == snapshot[left / 'bookmarks.jsonl']
+    for _ in range(2):
+        bookmark(old, left, 'remove', '--address', '0x401002', '--category', 'legacy')
+    assert json.loads(bookmark(old, left, 'list', '--category', 'legacy', '--json')) == []
+    bookmark(old, left, 'set', '--address', '0x123', expect=2)
+    bookmark(old, left, 'set', '--address', '0x401000', '--type', '', expect=2)
+    bookmark(old, left, 'set', expect=2)
+    bookmark(old, left, 'list', '--comment', 'invalid option', expect=2)
+    bookmark(new, left, 'list', '--json', expect=2)
+
+    def add_review(index):
+        bookmark(old, left, 'set', '--address', '0x401001', '--category', f'worker {index}')
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        list(executor.map(add_review, range(8)))
+    listed = json.loads(bookmark(old, left, 'list', '--address', '0x401001', '--json'))
+    assert [row['category'] for row in listed] == [f'worker {i}' for i in range(8)]
+    assert 'bookmarks: 12\n' in run_cli('project', 'check', old, '--dir', left)
+    path = left / 'bookmarks.jsonl'
+    saved = path.read_bytes()
+    path.write_bytes(saved + saved.splitlines(keepends=True)[0])
+    bookmark(old, left, 'list', '--json', expect=2)
+    bookmark(old, left, 'remove', '--address', '0x401000', expect=2)
+    run(old, new, *opts, '--relative', '--json', expect=2)
+    run_cli('project', 'check', old, '--dir', left, expect=2)
+    assert path.read_bytes() == saved + saved.splitlines(keepends=True)[0]
+
+
 with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as temporary:
     work = Path(temporary)
     old, new = work / 'old.elf', work / 'new.elf'
     old.write_bytes(data_image(0x401000, bytes(range(1, 9)), 12, 4))
     new.write_bytes(data_image(0x601000, bytes([1, 9, 9, 4, 0, 6, 7, 0]), 13, 6))
+    check_bookmarks(work, old, new)
     before, after = old.read_bytes(), new.read_bytes()
     raw = json.loads(run(old, new, '--json'))
     assert raw['before_file'] == str(old) and raw['after_file'] == str(new)
@@ -333,4 +406,4 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert same['data'] == empty
     assert {p: p.read_bytes() for directory in (left_types, right_types) for p in directory.iterdir()} == snapshot
 
-print('PASS program diff of mapped bytes, metadata, projects, references, instructions, and data')
+print('PASS native bookmarks and program diff of bytes, projects, references, instructions, and data')

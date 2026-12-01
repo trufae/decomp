@@ -60,6 +60,9 @@ fn run_diff(a &Args) ! {
 		for row in projects.annotations {
 			println('annotation\t${row.status}\t${row.subject}\t${row.property}\t${json2.encode(row.before)}\t${json2.encode(row.after)}')
 		}
+		for row in projects.bookmarks {
+			println('bookmark\t${row.status}\t${row.address}\t${json2.encode(row.before)}\t${json2.encode(row.after)}')
+		}
 		if header := projects.type_header {
 			println('type_header\t${json2.encode(header.before)}\t${json2.encode(header.after)}')
 		}

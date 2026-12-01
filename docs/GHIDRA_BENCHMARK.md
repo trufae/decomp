@@ -105,7 +105,8 @@ comments, names, signatures, type assertions, and type header text.
 pointer and import references. `diff --instructions` compares recovered
 instruction starts, sizes, and encodings. `diff --data` compares sized object
 symbols, loader slots, and optional project-defined global types. Program Diff
-gaps include variable references, bookmarks, and broader defined-data recovery.
+compares project bookmarks by address, type, and category. Program Diff gaps
+include variable references and broader defined-data recovery.
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

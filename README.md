@@ -112,6 +112,8 @@ subjects and values on each side. Addressed subjects follow the same absolute or
 relative coordinates as the memory diff. A full diff includes field annotations
 and changes to the contents of `types.h`. A range includes annotations whose
 addresses fall within it. Comparing projects is read-only.
+The project diff also lists added, removed, and edited bookmarks using the same
+address coordinates and range.
 
 With `--references`, native discovery compares instruction-level data accesses,
 calls, branches, and bounded jump-table slots, plus loader pointer and import
@@ -293,6 +295,18 @@ Use the address printed by `functions` in the next command:
 ./bin/decomp project check build/demo
 ./bin/decomp project compact build/demo
 ```
+
+Use bookmarks to mark addresses for review in a verified project.
+
+```sh
+./bin/decomp bookmark build/demo set --address 0xADDRESS --category review --comment 'Check bounds'
+./bin/decomp bookmark build/demo list --category review --json
+./bin/decomp bookmark build/demo remove --address 0xADDRESS --category review
+```
+
+Address, type, and category identify a bookmark. Setting the same bookmark
+updates its comment. The default type is `Note` and the default category is
+empty. Projects store bookmarks in `bookmarks.jsonl` when first edited.
 
 The type parser supports structures, unions, enumerations, typedefs, pointers,
 function-pointer declarators, arrays, qualifiers, flexible array members,

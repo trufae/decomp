@@ -30,6 +30,7 @@ pub:
 	before      string
 	after       string
 	annotations []ProjectAnnotationDiff
+	bookmarks   []BookmarkChange
 	type_header ?ProjectTypeHeaderDiff
 }
 
@@ -60,8 +61,16 @@ pub fn diff_projects(before &image.Image, after &image.Image, left &project.Proj
 		if p.diagnostics.len > 0 { return error('${p.path}: ${p.diagnostics.join('\n')}') }
 	}
 	start, end := diff_window(opts)!
-	left_keys := diff_subjects(left, diff_origin(before, opts.relative), opts.window, start, end)
-	right_keys := diff_subjects(right, diff_origin(after, opts.relative), opts.window, start, end)
+	left_origin := diff_origin(before, opts.relative)
+	right_origin := diff_origin(after, opts.relative)
+	left_bookmarks := left.bookmarks()!
+	right_bookmarks := right.bookmarks()!
+	mut old_marks := map[string]DiffBookmark{}
+	mut new_marks := map[string]DiffBookmark{}
+	diff_bookmark_entries(&left_bookmarks, left_origin, opts.window, start, end, mut old_marks)
+	diff_bookmark_entries(&right_bookmarks, right_origin, opts.window, start, end, mut new_marks)
+	left_keys := diff_subjects(left, left_origin, opts.window, start, end)
+	right_keys := diff_subjects(right, right_origin, opts.window, start, end)
 	left_facts := left.effective()
 	right_facts := right.effective()
 	mut keys := left_keys.keys()
@@ -99,6 +108,7 @@ pub fn diff_projects(before &image.Image, after &image.Image, left &project.Proj
 		before:      left.path.clone()
 		after:       right.path.clone()
 		annotations: changes
+		bookmarks:   diff_bookmark_sets(&old_marks, &new_marks)
 		type_header: if !opts.window && left.types != right.types {
 			ProjectTypeHeaderDiff{ before: left.types.clone(), after: right.types.clone() }
 		} else {

@@ -24,7 +24,7 @@ pub fn lock_edits(path &string, preview bool) !filelock.FileLock {
 	return guard
 }
 
-fn transfer_file_path(project_path &string, name string) !string {
+fn regular_project_file(project_path &string, name string) !string {
 	path := os.join_path(*project_path, name)
 	if os.is_link(path) || (os.exists(path) && !os.is_file(path)) {
 		return error('expected a regular project file: ${path}')
@@ -32,7 +32,7 @@ fn transfer_file_path(project_path &string, name string) !string {
 	return path
 }
 
-fn stage_transfer_file(dir &string, name string, text &string, original &string) !string {
+fn stage_project_file(dir &string, name string, text &string, original &string) !string {
 	path := os.join_path(*dir, name)
 	os.write_file(path.clone(), *text)!
 	if os.file_size(path) != u64(text.len) { return error('incomplete write to ${path}') }
@@ -66,7 +66,7 @@ pub fn (mut p Project) append_transferred(records &[]Annotation, types &string, 
 	mut log := ''
 	mut staged_log := ''
 	if records.len > 0 {
-		log = transfer_file_path(&p.path, 'annotations.jsonl')!
+		log = regular_project_file(&p.path, 'annotations.jsonl')!
 		previous := read_bounded(log.clone(), annotation_bytes_limit, true)!
 		separator := if previous.len == 0 || previous.ends_with('\n') { '' } else { '\n' }
 		addition := separator + lines.join('\n') + '\n'
@@ -74,16 +74,16 @@ pub fn (mut p Project) append_transferred(records &[]Annotation, types &string, 
 			return error('annotation log would exceed 256 MiB')
 		}
 		combined := previous + addition
-		staged_log = stage_transfer_file(&dir, 'annotations.jsonl', &combined, &log)!
+		staged_log = stage_project_file(&dir, 'annotations.jsonl', &combined, &log)!
 	}
 	if types.len == 0 {
 		replace_project_file(&staged_log, &log)!
 		return
 	}
-	header := transfer_file_path(&p.path, 'types.h')!
-	staged_header := stage_transfer_file(&dir, 'types.h', types, &header)!
+	header := regular_project_file(&p.path, 'types.h')!
+	staged_header := stage_project_file(&dir, 'types.h', types, &header)!
 	backup := if records.len > 0 && os.exists(header) {
-		stage_transfer_file(&dir, 'previous-types.h', &old_types, &header)!
+		stage_project_file(&dir, 'previous-types.h', &old_types, &header)!
 	} else {
 		''
 	}

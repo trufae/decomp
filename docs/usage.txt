@@ -31,6 +31,8 @@ Commands:
   mcp           MCP read tools over stdin/stdout
   libsig        build|merge|info|match|archive (libsig --help for options)
   project       init|check|status|compact FILE [--dir PATH]
+  bookmark      FILE list|set|remove [--address VA] [--type TYPE] [--category NAME]
+                [--comment TEXT on set] [--json on list]
   annotate      FILE func|line|global ADDRESS [--name NAME] [--comment TEXT]
                 [--sig SIGNATURE] [--type TYPE] [--delete]
                 [--by AUTHOR] [--note PROVENANCE]
@@ -56,13 +58,16 @@ first mapped address. Use --address VA --length N to compare one memory range.
 --max-ranges N caps listed byte ranges, with 1,000 by default.
 --projects includes verified OLD.fdproj and NEW.fdproj overlays. Set
 --source-project DIR or --project DIR to select a project directory and enable
-overlay comparison. A range limits annotations to addressed subjects within it.
+overlay comparison, including bookmarks. A range limits annotations and
+bookmarks to addressed subjects within it.
 --references compares recovered code and data references. A range filters their
 source addresses. In relative mode, the source, destination, and slot use offsets.
 --instructions compares recovered instructions at matching starts. A range
 includes any instruction whose bytes intersect it.
 --data compares sized object symbols and loader slots. With --projects, it also
 compares the resolved types and extents of annotated globals.
+Bookmark set and remove require a verified project and --address. The default
+type is Note with an empty category. Use --project DIR to select a project.
 Transfer uses verified projects at OLD.fdproj and NEW.fdproj by default.
 Use --source-project DIR and --project DIR to select their directories.
 Review the preview before adding --apply to write eligible properties.

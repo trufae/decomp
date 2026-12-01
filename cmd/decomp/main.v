@@ -29,7 +29,7 @@ fn parse(argv &[]string) !Args {
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
-		'source-project', 'max-ranges']
+		'source-project', 'max-ranges', 'category']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
 		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply',
 		'relative', 'projects', 'references', 'instructions', 'data']
@@ -88,6 +88,8 @@ fn validate_options(a &Args) ! {
 		['no-project', 'no-gap-scan', 'no-debug', 'help']
 	} else if a.command == 'transfer' {
 		['project', 'source-project', 'no-gap-scan', 'no-debug', 'help']
+	} else if a.command == 'bookmark' {
+		['project', 'help']
 	} else if a.command == 'diff' {
 		['help']
 	} else {
@@ -114,6 +116,7 @@ fn validate_options(a &Args) ! {
 		'bench', 'selfcheck' { ['verify', 'seeds', 'addresses'] }
 		'serve' { ['read-only'] }
 		'project' { ['dir'] }
+		'bookmark' { ['dir', 'address', 'type', 'category', 'comment', 'json'] }
 		'annotate' { ['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'by', 'note'] }
 		else { []string{} }
 	}
@@ -128,10 +131,13 @@ fn validate_options(a &Args) ! {
 	if a.command == 'project' && a.positionals.len != 2 {
 		return error('project requires exactly ACTION FILE')
 	}
+	if a.command == 'bookmark' && a.positionals.len != 2 {
+		return error('bookmark requires FILE list|set|remove')
+	}
 	if a.command in ['compare', 'transfer', 'diff'] && a.positionals.len != 2 {
 		return error('${a.command} requires exactly OLD NEW')
 	}
-	if a.command !in ['project', 'annotate', 'compare', 'transfer', 'diff'] && a.positionals.len != 1 {
+	if a.command !in ['project', 'annotate', 'bookmark', 'compare', 'transfer', 'diff'] && a.positionals.len != 1 {
 		return error('${a.command} requires exactly one FILE')
 	}
 }
@@ -184,6 +190,10 @@ fn run(a &Args) ! {
 	}
 	if a.command == 'project' {
 		run_project(a)!
+		return
+	}
+	if a.command == 'bookmark' {
+		run_bookmark(a)!
 		return
 	}
 	if a.command == 'annotate' {
@@ -458,8 +468,10 @@ fn run_project(a &Args) ! {
 	match action {
 		'check', 'status' {
 			p.validate_for_target(pipeline.image_project_abi(&img))!
+			bookmarks := p.bookmarks()!
 			session := pipeline.open(&a.file, &pipeline.Options{ project_dir: path.clone(), force: a.has('force'), gap_scan: !a.has('no-gap-scan'), no_debug: a.has('no-debug'), pdb_path: a.option('pdb'), no_string_names: a.has('no-strnames'), libsig: pipeline.LibsigOptions{ off: a.has('no-libsig'), files: a.libsig_files.clone(), only_files: a.has('libsig-only') } })!
 			println('project: ${path}\nverified: ${p.verified}\nrecords: ${p.records.len}\ndiagnostics: ${p.diagnostics.len + session.program.diagnostics.len}')
+			println('bookmarks: ${bookmarks.len}')
 			for d in p.diagnostics { eprintln(d) }
 			for d in session.program.diagnostics { eprintln(d) }
 		}
