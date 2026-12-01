@@ -80,7 +80,7 @@ fn (mut app Workbench) receive_annotations(update Update) {
 
 fn (app &Workbench) annotation_ready() bool {
 	return app.selected >= 0 && app.annotations.target == app.annotation_target()
-		&& app.annotations.current.has_project && !app.annotations.busy
+		&& app.annotations.current.has_project && !app.annotations.busy && !app.project_types.refreshing_project()
 }
 
 fn annotation_changes(current ServiceAnnotationFields, draft_name string, draft_sig string, comment string) []string {
@@ -201,7 +201,7 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 		}
 		'annotation-init' {
 			if app.selected >= 0 && app.annotations.target == app.annotation_target()
-				&& app.annotations.loaded && !app.annotations.current.has_project && !app.annotations.busy {
+				&& app.annotations.loaded && !app.annotations.current.has_project && !app.annotations.busy && !app.project_types.refreshing_project() {
 				app.write_annotations(['project', 'init', app.path], 'Project created.')
 			}
 		}
@@ -253,17 +253,26 @@ fn (mut app Workbench) collect_annotation_write() {
 	app.annotations.busy = false
 	app.annotations.error = result.error
 	app.annotations.note = result.note
-	if result.error != '' || app.selected < 0 || !os.is_file(app.path) {
+	if result.error != '' {
 		return
 	}
-	address := app.functions[app.selected].address
+	app.reload_project()
+	app.annotations.note = result.note
+}
+
+fn (mut app Workbench) reload_project() {
+	if !os.is_file(app.path) {
+		return
+	}
+	address := if app.selected >= 0 { app.functions[app.selected].address } else { '' }
 	instruction := app.annotations.instruction
 	listing_site := app.listing_site
 	filter := app.filter
+	types := app.project_types
 	app.open(app.path)
 	app.restore_function = address
 	app.filter = filter
 	app.annotations.instruction = instruction
 	app.listing_site = listing_site
-	app.annotations.note = result.note
+	app.project_types = types
 }

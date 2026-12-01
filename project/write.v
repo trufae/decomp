@@ -4,8 +4,10 @@ module project
 import os
 import os.filelock
 import time
+import crypto.sha256
 
 const annotation_bytes_limit = 256 * 1024 * 1024
+const type_header_limit = 4 * 1024 * 1024
 
 // The lock inode stays in the project, including when annotations are replaced
 // or compacted. Writers acquire it before loading their destination snapshot.
@@ -42,11 +44,42 @@ fn stage_project_file(dir &string, name string, text &string, original &string) 
 	return path
 }
 
+pub fn (p &Project) type_header_revision() string {
+	return sha256.sum(p.types.bytes()).hex()
+}
+
+pub fn read_type_header_file(path &string) !string {
+	if !os.is_file(*path) { return error('expected a C header file: ${*path}') }
+	return read_bounded(*path, type_header_limit, false)
+}
+
+// The caller loads the project under lock. The expected revision is the
+// header the editor started from, so edits made elsewhere cannot be lost.
+pub fn (mut p Project) replace_type_header(text &string, expected &string, abi TargetAbi) ! {
+	if expected.len > 0 && *expected != p.type_header_revision() {
+		return error('types.h changed on disk. Reload declarations before saving.')
+	}
+	if text.len > type_header_limit { return error('types.h exceeds 4 MiB') }
+	previous := p.types.clone()
+	p.types = text.clone()
+	mut committed := false
+	defer { if !committed { p.types = previous.clone() } }
+	p.validate_for_target(abi)!
+	header := regular_project_file(&p.path, 'types.h')!
+	dir := os.join_path(p.path, '.type-header-${os.getpid()}-${time.now().unix_nano()}')
+	os.mkdir(dir.clone(), mode: 0o700)!
+	defer { os.rmdir_all(dir) or {} }
+	staged := stage_project_file(&dir, 'types.h', text, &header)!
+	replace_project_file(&staged, &header)!
+	committed = true
+}
+
 // The caller holds the edit lock and loaded this snapshot under that lock.
 // Stage both files before publishing. The header alone must remain valid with
 // the original log, so an interrupted apply can be safely retried.
 pub fn (mut p Project) append_transferred(records &[]Annotation, types &string, abi TargetAbi) ! {
 	if records.len == 0 && types.len == 0 { return }
+	if types.len > type_header_limit { return error('types.h exceeds 4 MiB') }
 	old_types := p.types.clone()
 	if types.len > 0 {
 		p.types = types.clone()

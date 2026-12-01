@@ -31,6 +31,7 @@ Commands:
   mcp           MCP read tools over stdin/stdout
   libsig        build|merge|info|match|archive (libsig --help for options)
   project       init|check|status|compact FILE [--dir PATH]
+                types FILE [--json] [--replace-from HEADER [--expect-types SHA256]]
   bookmark      FILE list|set|remove [--address VA] [--type TYPE] [--category NAME]
                 [--comment TEXT on set] [--json on list]
   annotate      FILE func|line|global ADDRESS [--name NAME] [--comment TEXT]

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Black-box checks using a compiled upstream C fixture, including stripped ELF."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import re
@@ -166,6 +167,9 @@ assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
 assert not project_dir.exists()
+assert json.loads(run('project', 'types', fixture, '--dir', project_dir, '--json')) == {
+    'has_project': False, 'text': '', 'revision': '',
+}
 mcp = run('mcp', fixture, input='\n'.join(map(json.dumps, [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},
     {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
@@ -178,6 +182,27 @@ assert {'decompile', 'bytes', 'memory_map'} <= {tool['name'] for tool in respons
 assert json.loads(responses[2]['result']['content'][0]['text']) == elf_bytes
 
 run('project', 'init', fixture, '--dir', project_dir)
+
+
+def type_header():
+    return json.loads(run('project', 'types', fixture, '--dir', project_dir, '--json'))
+
+
+def replace_header(path, snapshot, expect=0):
+    return run('project', 'types', fixture, '--dir', project_dir, '--json',
+               '--replace-from', path, '--expect-types', snapshot['revision'], expect=expect)
+
+
+header_path = project_dir / 'types.h'
+draft_path = build / 'draft types.h'
+initial_header = type_header()
+assert initial_header['has_project'] and initial_header['text'] == header_path.read_text()
+assert initial_header['revision'] == hashlib.sha256(header_path.read_bytes()).hexdigest()
+draft_path.write_text('')
+empty_header = json.loads(replace_header(draft_path, initial_header))
+assert empty_header['has_project'] and empty_header['text'] == '' and header_path.read_bytes() == b''
+draft_path.write_text(initial_header['text'])
+assert json.loads(replace_header(draft_path, empty_header)) == initial_header
 run('annotate', fixture, 'types', '--project', project_dir, '--decl', 'struct node { int32_t key; int32_t flags; struct node *next; };')
 run('annotate', fixture, 'func', sum_address, '--project', project_dir, '--name', 'sum_keys', '--sig', 'int32_t sum_keys(struct node *list)', '--comment', 'sum linked-list keys')
 renamed = run('decompile', fixture, '--function', 'sum_keys', '--project', project_dir)
@@ -244,6 +269,23 @@ assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address
 run('annotate', fixture, 'line', sum_address, '--project', project_dir, '--clear-comment')
 assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--project', project_dir)
 before_types = (project_dir / 'types.h').read_bytes()
+baseline_header = type_header()
+draft_path.write_text(baseline_header['text'] + 'typedef struct node ListNode;\n')
+with_alias = json.loads(replace_header(draft_path, baseline_header))
+assert with_alias['text'] == draft_path.read_text() and with_alias['revision'] != baseline_header['revision']
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--sig', 'int32_t sum_keys(ListNode *head)')
+draft_path.write_text(baseline_header['text'])
+replace_header(draft_path, baseline_header, expect=2)  # A stale editor cannot replace the header.
+replace_header(draft_path, with_alias, expect=2)  # A live signature still needs ListNode.
+assert type_header() == with_alias
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--sig', 'int32_t sum_keys(struct node *list)')
+header_path.write_text('struct broken { broken')
+broken_header = type_header()
+assert broken_header['text'] == 'struct broken { broken'
+assert json.loads(replace_header(draft_path, broken_header))['text'] == baseline_header['text']
+assert header_path.read_bytes() == before_types
 run('annotate', fixture, 'types', '--project', project_dir, '--decl', 'struct invalid { struct invalid by_value; };', expect=2)
 assert before_types == (project_dir / 'types.h').read_bytes()
 run('project', 'check', fixture, '--dir', project_dir)

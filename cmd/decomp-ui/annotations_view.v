@@ -44,7 +44,7 @@ fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 				ui2.rect(14, y, width, 46), 13)
 			y += 50
 			children << workspace_button('annotation-init', 'Create Project',
-				ui2.rect(14, y, 125, 32), true, !state.busy)
+				ui2.rect(14, y, 125, 32), true, !state.busy && !app.project_types.refreshing_project())
 			y += 39
 		}
 		if message != '' {

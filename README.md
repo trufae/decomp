@@ -376,6 +376,13 @@ panel if needed. Empty fields clear saved overrides. In the CLI,
 For example,
 `--name sum_keys --clear-comment` applies both changes together.
 
+Open **Types** to edit the project's `types.h` declarations. **Save Types**
+checks the header and the signatures and types that depend on it, then
+refreshes Code. If another edit changed the header, the editor keeps your
+draft and offers **Discard & Reload** to load the saved version. The CLI
+can read the header with `decomp project types FILE` or replace it with
+`decomp project types FILE --replace-from HEADER`.
+
 To comment on an instruction, place the caret on its row in **Disassembly**
 and click **Annotate…**, or select the **Annotations** tab. The comment
 appears under that instruction in the listing and at its address in the

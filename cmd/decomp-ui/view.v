@@ -163,6 +163,7 @@ fn build() ui2.Element {
 	app.schedule_translation_clock()
 	app.collect_parity_updates()
 	app.collect_annotation_write()
+	app.collect_project_types()
 	bounds := ui2.bounds()
 	width := math.max(bounds.width, 310)
 	height := math.max(bounds.height, 275)
@@ -217,6 +218,7 @@ fn build() ui2.Element {
 			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
 			children << app.annotation_panel(ui2.rect(main_x, body_y, main_width, body_height))
 		}
+		.types { children << app.project_types_panel(tool_frame) }
 		.control_flow {
 			if width >= 600 {
 				children << app.function_panel(ui2.rect(13, body_y, side, body_height))

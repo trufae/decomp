@@ -54,6 +54,7 @@ mut:
 	string_browser      StringBrowser
 	symbol_browser      SymbolBrowser
 	annotations         AnnotationView
+	project_types       ProjectTypesView
 }
 
 const workbench = &Workbench{}
@@ -92,6 +93,7 @@ fn (mut app Workbench) open(path string) {
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
+	app.project_types = ProjectTypesView{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -173,6 +175,9 @@ fn (mut app Workbench) collect_updates() {
 				app.architecture = update.architecture
 				app.functions = update.functions
 				app.filter_functions(app.filter)
+				if app.page == .types {
+					app.ensure_project_types()
+				}
 				if app.page == .memory {
 					app.request_memory_map()
 				}
@@ -216,6 +221,9 @@ fn (mut app Workbench) collect_updates() {
 				app.status = 'Could not open ${os.file_name(app.path)}.'
 				app.listing_note = update.err
 				app.code_note = 'Open an executable to see pseudocode.'
+				if app.page == .types {
+					app.ensure_project_types()
+				}
 			}
 			.disassembly {
 				app.listing_result = update
@@ -324,6 +332,10 @@ fn on_event(event string) {
 		return
 	}
 	if app.handle_annotation_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_project_types_event(event) {
 		ui2.refresh()
 		return
 	}

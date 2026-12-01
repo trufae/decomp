@@ -27,7 +27,7 @@ fn test_program_diff_formats_analysis_and_project_changes() {
 fn test_workspace_tabs_dispatch_and_preserve_bookmark_draft() {
 	mut app := Workbench{}
 	tabs := workspace_tabs(.code, 67, 310)
-	assert tabs.children.map(it.text) == ['Code', 'Annotations', 'Control Flow', 'References',
+	assert tabs.children.map(it.text) == ['Code', 'Annotations', 'Types', 'Control Flow', 'References',
 		'Memory', 'Strings', 'Symbols', 'Program Diff', 'Bookmarks']
 	assert app.handle_annotation_event('workspace-annotations')
 	assert app.page == .annotations

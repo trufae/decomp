@@ -104,7 +104,7 @@ pub fn load(path &string, bytes &[]u8, force bool) !Project {
 	// Transfers publish declarations before any records that refer to them.
 	// Reading the log first keeps readers compatible with either snapshot.
 	p.read_annotations()!
-	p.types = read_bounded(os.join_path(*path, 'types.h'), 4 * 1024 * 1024, true)!
+	p.types = read_bounded(os.join_path(*path, 'types.h'), type_header_limit, true)!
 	return p
 }
 

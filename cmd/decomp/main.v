@@ -29,7 +29,7 @@ fn parse(argv &[]string) !Args {
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
-		'source-project', 'max-ranges', 'category']
+		'source-project', 'max-ranges', 'category', 'replace-from', 'expect-types']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
 		'delete', 'clear-name', 'clear-sig', 'clear-comment', 'help', 'no-libsig', 'libsig-only',
 		'no-debug', 'no-strnames', 'read-only', 'apply', 'relative', 'projects', 'references',
@@ -67,7 +67,7 @@ fn parse(argv &[]string) !Args {
 	}
 	if a.command == 'project' {
 		if a.positionals.len < 2 && 'help' !in a.flags {
-			return error('project requires init|check|status|compact and FILE')
+			return error('project requires init|check|status|compact|types and FILE')
 		}
 		if a.positionals.len >= 2 { a.file = a.positionals[1].clone() }
 	} else if a.positionals.len > 0 {
@@ -117,7 +117,13 @@ fn validate_options(a &Args) ! {
 		'vtables', 'vcalls' { ['json'] }
 		'bench', 'selfcheck' { ['verify', 'seeds', 'addresses'] }
 		'serve' { ['read-only'] }
-		'project' { ['dir'] }
+		'project' {
+			if a.positionals.len > 0 && a.positionals[0] == 'types' {
+				['dir', 'json', 'replace-from', 'expect-types']
+			} else {
+				['dir']
+			}
+		}
 		'bookmark' { ['dir', 'address', 'type', 'category', 'comment', 'json'] }
 		'annotate' {
 			['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'clear-name', 'clear-sig',
@@ -460,6 +466,10 @@ fn project_path(a &Args) string {
 fn run_project(a &Args) ! {
 	action := a.positionals[0].clone()
 	path := project_path(a)
+	if action == 'types' {
+		run_project_types(a, &path)!
+		return
+	}
 	bytes := os.read_bytes(a.file)!
 	if action == 'init' {
 		project.init(&a.file, &path, &bytes)!
