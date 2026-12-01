@@ -62,6 +62,7 @@ mut:
 	string_browser       StringBrowser
 	symbol_browser       SymbolBrowser
 	annotations          AnnotationView
+	comments             CommentsView
 	function_tags        FunctionTagView
 	project_types        ProjectTypesView
 	history              NavigationHistory
@@ -109,6 +110,7 @@ fn (mut app Workbench) open(path string) {
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
+	app.comments = CommentsView{}
 	app.function_tags = FunctionTagView{}
 	app.project_types = ProjectTypesView{}
 	app.history = NavigationHistory{}
@@ -203,6 +205,9 @@ fn (mut app Workbench) collect_updates() {
 				app.architecture = update.architecture
 				app.functions = update.functions
 				app.filter_functions(app.filter)
+				if app.page == .comments {
+					app.show_comments()
+				}
 				if app.page == .function_tags {
 					app.load_function_tags()
 				}
@@ -310,6 +315,12 @@ fn (mut app Workbench) collect_updates() {
 			.memory_search {
 				app.receive_memory_search(update)
 			}
+			.comments_page {
+				app.receive_comments(update)
+			}
+			.comment_details {
+				app.receive_comment_details(update)
+			}
 			.program_text {
 				app.receive_program_text(update)
 			}
@@ -397,7 +408,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_instruction_info_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
 		|| app.handle_defined_data_event(event)
-		|| app.handle_program_text_event(event)
+		|| app.handle_program_text_event(event) || app.handle_comments_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
 		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
 		return true
@@ -526,6 +537,10 @@ fn on_scroll(id string) {
 	}
 	if id == frame_list_id {
 		app.scroll_frame_slots()
+		return
+	}
+	if id == comments_list_id {
+		app.scroll_comments()
 		return
 	}
 	if id == defined_data_list_id {

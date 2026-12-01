@@ -86,6 +86,19 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 			}
 			NavigationPoint{ page: app.page, function: function, selection: selection, calls: flow.show_calls }
 		}
+		.comments {
+			view := &app.comments
+			row := app.selected_comment() or { ProgramTextHit{} }
+			NavigationPoint{
+				page:      app.page
+				function:  function
+				query:     view.applied_query
+				category:  view.applied_category
+				cursor:    view.cursor
+				address:   row.address
+				selection: row.kind
+			}
+		}
 		.annotations {
 			view := &app.annotations
 			address := if view.data_address != '' { view.data_address } else { view.instruction }
@@ -178,6 +191,7 @@ fn (app &Workbench) can_navigate(forward bool) bool {
 	return match stack.last().page {
 		.references { !app.references.busy }
 		.defined_data { !app.defined_data.busy }
+		.comments { !app.comments.busy }
 		.symbols { !app.symbol_browser.busy }
 		.strings { app.string_browser.pending == .idle }
 		.bookmarks { !app.bookmarks.busy }
@@ -249,6 +263,20 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 		}
 		.call_tree { app.ensure_call_tree() }
 		.function_tags { app.load_function_tags() }
+		.comments {
+			view := &app.comments
+			reload := !view.loaded || view.applied_query != point.query
+				|| view.applied_category != point.category || view.cursor != point.cursor
+			app.comments.query = point.query
+			app.comments.category = point.category
+			app.history.pending = point
+			if reload {
+				app.request_comments(point.cursor)
+			} else {
+				app.restore_result_selection(.comments)
+				app.request_comment_details()
+			}
+		}
 		.annotations {
 			if point.address != '' && !point.instruction {
 				app.show_data_annotations(point.address)
@@ -339,6 +367,18 @@ fn (mut app Workbench) restore_result_selection(page WorkbenchPage) {
 			index := app.flow.layout.nodes.map(it.address).index(point.selection)
 			app.flow.selected = if index >= 0 { index } else { app.flow.layout.entry }
 			app.flow.reveal = true
+		}
+		.comments {
+			for index, row in app.comments.result.matches {
+				if row.kind != point.selection || row.address != point.address { continue }
+				app.select_comment(index)
+				y := f64(index) * comment_row_height
+				if y < app.comments.scroll || y + comment_row_height > app.comments.scroll + app.comments.viewport {
+					app.comments.scroll = y
+					ui2.scroll_to_offset(comments_list_id, y)
+				}
+				break
+			}
 		}
 		.defined_data {
 			index := app.defined_data.result.rows.map(it.address).index(point.selection)

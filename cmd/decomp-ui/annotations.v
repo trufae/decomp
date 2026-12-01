@@ -64,6 +64,17 @@ fn (app &Workbench) annotation_target() AnnotationTarget {
 	return AnnotationTarget{ address: app.functions[app.selected].address }
 }
 
+fn annotation_request(target AnnotationTarget, scope string) ServiceRequest {
+	op := if target.data {
+		'global_annotations'
+	} else if target.instruction {
+		'line_annotations'
+	} else {
+		'function_annotations'
+	}
+	return ServiceRequest{ op: op, address: target.address, scope: scope }
+}
+
 fn (mut app Workbench) request_annotations() {
 	if app.page != .annotations || app.annotations.pending {
 		return
@@ -71,14 +82,7 @@ fn (mut app Workbench) request_annotations() {
 	target := app.annotation_target()
 	if target.address != '' && app.annotations.target != target {
 		app.annotations.pending = true
-		op := if target.data {
-			'global_annotations'
-		} else if target.instruction {
-			'line_annotations'
-		} else {
-			'function_annotations'
-		}
-		app.requests <- ServiceRequest{ op: op, address: target.address }
+		app.requests <- annotation_request(target, '')
 	}
 }
 

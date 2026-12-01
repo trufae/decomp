@@ -185,6 +185,8 @@ enum UpdateKind {
 	memory_bytes
 	memory_search
 	program_text
+	comments_page
+	comment_details
 	strings_page
 	string_details
 	symbols_page
@@ -310,11 +312,17 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 		}
 		if request.op in ['function_annotations', 'line_annotations', 'global_annotations'] {
 			target := AnnotationTarget{ address: request.address, instruction: request.op == 'line_annotations', data: request.op == 'global_annotations' }
+			kind := if request.scope == 'comments' {
+				UpdateKind.comment_details
+			} else {
+				.annotations
+			}
+			update := Update{ kind: kind, annotation_target: target }
 			annotations := service.call[ServiceAnnotationFields](request) or {
-				publish(cancel, updates, Update{ kind: .annotations, annotation_target: target, err: err.msg() })
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .annotations, annotation_target: target, annotations: annotations })
+			publish(cancel, updates, Update{ ...update, annotations: annotations })
 			continue
 		}
 		if request.op == 'symbols_page' {
@@ -365,12 +373,18 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 			publish(cancel, updates, Update{ kind: .memory_search, memory_search: result })
 			continue
 		}
-		if request.op == 'search_text' {
+		if request.op in ['search_text', 'comments_page'] {
+			kind := if request.op == 'comments_page' {
+				UpdateKind.comments_page
+			} else {
+				.program_text
+			}
+			update := Update{ kind: kind, cursor: request.cursor }
 			result := service.call[ServiceProgramText](request) or {
-				publish(cancel, updates, Update{ kind: .program_text, err: err.msg() })
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .program_text, program_text: result, cursor: request.cursor })
+			publish(cancel, updates, Update{ ...update, program_text: result })
 			continue
 		}
 		if request.op == 'cfg' {

@@ -30,9 +30,11 @@ struct AnnotationButton {
 fn (mut app Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 	width := frame.width - 28
 	target := app.annotation_target()
+	comments := workspace_button('workspace-comments', 'Comments…',
+		ui2.rect(frame.width - 110, 9, 96, 28), false, app.format != '' && !app.annotations.busy)
 	if target.address == '' {
-		return panel(frame, [label('Select a function to edit its annotations.', 14, 12, width,
-			28, 14, muted, false)])
+		return panel(frame, [comments, label('Select a function to edit its annotations.', 14,
+			43, width, 28, 14, muted, false)])
 	}
 	state := &app.annotations
 	name := if target.data {
@@ -45,7 +47,10 @@ fn (mut app Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 		app.functions[app.selected].name
 	}
 	address := if target.data { target.address } else { app.functions[app.selected].address }
-	mut children := [label('${name}  ·  ${address}', 14, 9, width, 28, 16, text_fg, true)]
+	mut children := [
+		label('${name}  ·  ${address}', 14, 9, width - 102, 28, 16, text_fg, true),
+		comments,
+	]
 	mut x := 14.0
 	mut y := 43.0
 	buttons := if target.data {

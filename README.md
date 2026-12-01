@@ -194,6 +194,13 @@ register and memory effects, control flow, and encoding fields. **Previous**
 and **Next** move in listing order. Open the instruction in Code or Memory,
 or follow its mapped direct target or the first mapped memory operand.
 
+### Comments
+
+Open **Comments…** in Annotations to browse saved function, instruction, and
+data comments. Filter by comment text or address, or by subject. Select a row
+to read the full comment, open its exact location in Code or Memory, or edit
+it in Annotations. **Back** returns to the list and restores its filter.
+
 ### Function tags
 
 Open **Tags…** in Disassembly or **Function Tags** in Annotations. Create a
@@ -607,6 +614,13 @@ matching addresses and bytes in ascending address order. Pass the response's
 function entry `address` to limit the search. Results use `cursor` and `limit`
 and include the matching field, address, owning function when known, and a
 preview around the match.
+
+`comments_page` lists saved function, instruction, and data comments in address
+order. It accepts `cursor`, `limit`, a case-insensitive `grep` filter on text
+or address, and an optional `category` of `function-comment`,
+`instruction-comment`, or `data-comment`. Rows contain text previews. Read the
+full comment using `function_annotations`, `line_annotations`, or
+`global_annotations` with the row's address.
 
 The `references` operation takes `address` and a `scope` of `to`, `from`, or
 `function`. It returns individual recovered reference sites, including their

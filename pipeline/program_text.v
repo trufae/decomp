@@ -115,7 +115,8 @@ fn (s &Session) search_program_labels(first int, end int, scoped bool, mut scan 
 
 fn (s &Session) search_program_comments(index int, mut scan ProgramTextScan) {
 	for subject in s.project.subjects() {
-		if subject.kind !in [.func, .line, .global] { continue }
+		kind := project_comment_kind(subject.kind)
+		if kind == '' { continue }
 		facts := s.annotations[subject.key()]
 		if facts.comment == '' { continue }
 		mut owner := if subject.kind == .func { ?u64(subject.address) } else { none }
@@ -128,11 +129,6 @@ fn (s &Session) search_program_comments(index int, mut scan ProgramTextScan) {
 			}
 			if !in_scope { continue }
 			owner = ?u64(s.program.functions[index].address)
-		}
-		kind := match subject.kind {
-			.func { 'function-comment' }
-			.line { 'instruction-comment' }
-			else { 'data-comment' }
 		}
 		scan.add(s, subject.address, owner, kind, &facts.comment)
 	}

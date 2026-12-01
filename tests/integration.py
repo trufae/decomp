@@ -391,10 +391,36 @@ assert instructions['result']['matches']
 assert all(hit['function_address'] == sum_address and 'ret' in hit['text']
            for hit in instructions['result']['matches'])
 assert invalid['ok'] is False
+
+
+def list_comments(*queries):
+    requests = ({'id': i, 'op': 'comments_page', **query} for i, query in enumerate(queries))
+    return list(map(json.loads, run('serve', fixture, '--project', project_dir, '--read-only',
+                                    input='\n'.join(map(json.dumps, requests)) + '\n').splitlines()))
+
+
+run('annotate', fixture, 'global', zero_address, '--project', project_dir, '--comment', 'Mapped data note')
+by_kind, first, second, data_page, bad_page = list_comments(
+    {'grep': 'NOTE — Λ', 'category': 'instruction-comment'},
+    {'grep': sum_address.upper(), 'limit': 1},
+    {'grep': sum_address, 'limit': 1, 'cursor': 1},
+    {'category': 'data-comment'},
+    {'cursor': -1},
+)
+assert by_kind['result'] == comments['result']
+assert first['result']['total'] == second['result']['total'] == 2
+assert first['result']['matches'][0]['kind'] == 'function-comment'
+assert second['result']['matches'] == by_kind['result']['matches']
+assert data_page['result'] == {'total': 1, 'matches': [
+    {'address': zero_address, 'function_address': '', 'kind': 'data-comment', 'text': 'Mapped data note'},
+]}
+assert not bad_page['ok']
+run('annotate', fixture, 'global', zero_address, '--project', project_dir, '--clear-comment')
 assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--no-project')
 run('annotate', fixture, 'line', sum_address, '--project', project_dir, '--clear-comment')
 assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--project', project_dir)
 assert search_text({'grep': 'Instruction note', 'category': 'comments'})[0]['result']['total'] == 0
+assert list_comments({'category': 'instruction-comment'})[0]['result']['total'] == 0
 before_types = (project_dir / 'types.h').read_bytes()
 baseline_header = type_header()
 draft_path.write_text(baseline_header['text'] + 'typedef struct node ListNode;\n')

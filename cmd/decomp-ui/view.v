@@ -246,6 +246,7 @@ fn build() ui2.Element {
 			children << app.decompiler_panel(selection, second)
 		}
 		.instruction_info { children << app.instruction_info_panel(tool_frame) }
+		.comments { children << app.comments_panel(tool_frame) }
 		.annotations {
 			if app.annotations.data_address != '' {
 				children << app.annotation_panel(tool_frame)

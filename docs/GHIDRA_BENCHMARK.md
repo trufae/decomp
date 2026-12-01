@@ -131,6 +131,11 @@ project-defined global types. With equivalent explicit definitions on a
 synthetic x86-64 ELF, both tools showed the same eight struct bytes and field
 offsets, a 48-byte array of 24 elements, and the same code pointer destination.
 
+The **Comments** browser in Annotations lists saved function, instruction, and
+data comments. On an x86-64 fixture, the two tools returned the same text and
+addresses for equivalent explicit comments, including separate function and
+instruction comments at one address and multiline Unicode text.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

@@ -11,6 +11,7 @@ enum WorkbenchPage {
 	code
 	instruction_info
 	annotations
+	comments
 	function_tags
 	types
 	control_flow

@@ -95,3 +95,34 @@ fn test_history_restores_linked_instruction_and_bounds_the_saved_points() {
 	assert history.back.len == navigation_limit
 	assert history.back[0].address == '5'
 }
+
+fn test_history_reselects_the_comment_subject_at_a_shared_address() {
+	rows := [
+		ProgramTextHit{ address: '0x4010', function_address: '0x4010', kind: 'function-comment', text: 'review function' },
+		ProgramTextHit{ address: '0x4010', function_address: '0x4010', kind: 'instruction-comment', text: 'review instruction' },
+	]
+	mut app := Workbench{
+		format:    'elf'
+		page:      .comments
+		functions: [Function{ address: '0x4010', name: 'main' }]
+		selected:  0
+		comments:  CommentsView{
+			applied_query: 'review'
+			result:        ServiceProgramText{ matches: rows, total: rows.len }
+			selected:      1
+			loaded:        true
+		}
+	}
+	assert app.handle_workbench_event('comments-open')
+	assert app.page == .code && app.listing_site == '0x4010'
+	app.comments = CommentsView{}
+	app.navigate_history(false)
+	mut request := ServiceRequest{}
+	assert app.requests.try_pop(mut request) == .success
+	assert request.op == 'comments_page' && request.grep == 'review'
+	app.receive_comments(Update{ program_text: ServiceProgramText{ matches: rows, total: rows.len } })
+	assert app.comments.selected == 1
+	assert app.requests.try_pop(mut request) == .success
+	assert request.op == 'line_annotations' && request.address == '0x4010'
+	assert request.scope == 'comments'
+}
