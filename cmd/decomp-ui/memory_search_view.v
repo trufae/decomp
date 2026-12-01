@@ -11,6 +11,7 @@ const memory_search_select_width = 30.0
 const memory_search_actions_width = 680.0
 const memory_search_pager_width = 424.0
 const memory_search_filter_height = 34.0
+const memory_search_column_option_height = 32.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
 	submit := if id == memory_search_find_from_id {
@@ -84,73 +85,68 @@ fn (view &MemorySearchView) pattern_preview(frame ui2.Rect) ui2.Element {
 	])
 }
 
-struct MemorySearchColumns {
-	bytes_x    f64
-	value_x    f64
-	label_x    f64
-	unit_x     f64
-	row_height f64
-	compact    bool
-	has_value  bool
+struct MemorySearchColumnFrame {
+	column MemorySearchColumn
+	frame  ui2.Rect
 }
 
-fn memory_search_columns(width f64, has_value bool) MemorySearchColumns {
-	minimum_width := if has_value { 700.0 } else { 600.0 }
-	if width < minimum_width {
-		return MemorySearchColumns{
-			bytes_x:    153
-			value_x:    width
-			label_x:    width
-			row_height: if has_value { 68 } else { 49 }
-			compact:    true
-			has_value:  has_value
+fn memory_search_column_size(column MemorySearchColumn) ui2.TableColumn {
+	return match column {
+		.address { ui2.TableColumn{ width: 145, min_width: 145 } }
+		.bytes { ui2.TableColumn{ min_width: 111, flex: 1.5 } }
+		.value { ui2.TableColumn{ min_width: 100 } }
+		.label { ui2.TableColumn{ min_width: 84 } }
+		.unit { ui2.TableColumn{ min_width: 108, flex: 1.5 } }
+		.search_order { ui2.TableColumn{} }
+	}
+}
+
+fn memory_search_column_frames(columns []MemorySearchColumn, width f64) []MemorySearchColumnFrame {
+	mut frames := []MemorySearchColumnFrame{cap: columns.len}
+	mut start := 0
+	mut y := 0.0
+	mut used := 0.0
+	for index, column in columns {
+		minimum := memory_search_column_size(column).min_width
+		if index > start && used + minimum > width {
+			layout_memory_search_column_row(columns[start..index], width, y, mut frames)
+			start = index
+			y += 25
+			used = 0
 		}
+		used += minimum
 	}
-	value_x := 155 + math.min((width - 155) * 0.26, 245.0)
-	label_x := if has_value {
-		value_x + 0.39 * (width - value_x)
-	} else {
-		math.min(width * 0.53, 510.0)
-	}
-	return MemorySearchColumns{
-		bytes_x:    155
-		value_x:    if has_value { value_x } else { label_x }
-		label_x:    label_x
-		unit_x:     label_x + 0.43 * (width - label_x)
-		row_height: memory_search_row_height
-		has_value:  has_value
+	layout_memory_search_column_row(columns[start..], width, y, mut frames)
+	return frames
+}
+
+fn layout_memory_search_column_row(columns []MemorySearchColumn, width f64, y f64, mut frames []MemorySearchColumnFrame) {
+	sizes := ui2.table_column_widths(columns.map(memory_search_column_size(it)), width)
+	mut x := 0.0
+	for index, column in columns {
+		frames << MemorySearchColumnFrame{ column: column, frame: ui2.rect(x, y, sizes[index], 25) }
+		x += sizes[index]
 	}
 }
 
-fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns MemorySearchColumns, bg u32, enabled bool) ui2.Element {
+fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns []MemorySearchColumnFrame, bg u32, enabled bool) ui2.Element {
 	preview := memory_search_preview(hit.hex)
 	context := &hit.context
 	description := [context.label, context.unit].filter(it != '').join(' · ')
-	mut cells := [
-		memory_mono(hit.address, ui2.rect(10, 0, columns.bytes_x - 20, memory_search_row_height), accent, .left, true),
-		memory_mono(preview, ui2.rect(columns.bytes_x, 0, columns.value_x - columns.bytes_x - 10,
-			memory_search_row_height), text_fg, .left, false),
-	]
-	if columns.compact {
-		if columns.has_value && hit.value != '' {
-			cells << [
-				label('Value', 10, 26, 41, 18, 12, muted, false),
-				memory_mono(hit.value, ui2.rect(55, 26, frame.width - 65, 18), text_fg, .left, false),
-			]
+	mut cells := []ui2.Element{cap: columns.len}
+	for field in columns {
+		area := field.frame
+		span := ui2.rect(area.x + 10, area.y + 3, area.width - 18, 25)
+		cells << match field.column {
+			.address { memory_mono(hit.address, span, accent, .left, true) }
+			.bytes { memory_mono(preview, span, text_fg, .left, false) }
+			.value { memory_mono(hit.value, span, text_fg, .left, false) }
+			.label {
+				label(context.label, span.x, span.y, span.width, span.height, 12, text_fg, false)
+			}
+			.unit { label(context.unit, span.x, span.y, span.width, span.height, 12, muted, false) }
+			.search_order { continue }
 		}
-		context_y := if columns.has_value { 45.0 } else { 26.0 }
-		cells << label(description, 10, context_y, frame.width - 20, 18, 12, muted, false)
-	} else {
-		if columns.has_value {
-			cells << memory_mono(hit.value, ui2.rect(columns.value_x, 0, columns.label_x - columns.value_x - 10,
-				memory_search_row_height), text_fg, .left, false)
-		}
-		cells << [
-			label(context.label, columns.label_x, 0, columns.unit_x - columns.label_x - 10,
-				memory_search_row_height, 12, text_fg, false),
-			label(context.unit, columns.unit_x, 0, frame.width - columns.unit_x - 10,
-				memory_search_row_height, 12, muted, false),
-		]
 	}
 	hint := if context.unit_address != '' && context.unit_address != hit.address {
 		'${description} at ${context.unit_address}'
@@ -176,7 +172,7 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 	}
 }
 
-fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns MemorySearchColumns, highlighted bool, alternate bool) ui2.Element {
+fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns []MemorySearchColumnFrame, highlighted bool, alternate bool) ui2.Element {
 	selected := hit.address in view.selected_matches
 	bg := if selected || highlighted {
 		selected_bg
@@ -198,37 +194,11 @@ fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id str
 
 fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBytes) ui2.Element {
 	width := frame.width - memory_search_select_width
-	columns := memory_search_columns(width, view.table.column == .value || matches.any(it.value != ''))
-	header_height := if columns.compact { 50.0 } else { 25.0 }
-	mut header := [
-		view.match_sort_header(.address, 'Address', ui2.rect(0, 0, columns.bytes_x - 10, 25), matches.len),
-		view.match_sort_header(.bytes, 'Bytes', ui2.rect(columns.bytes_x - 10, 0,
-			columns.value_x - columns.bytes_x, 25), matches.len),
-	]
-	if columns.compact {
-		field_width := width / if columns.has_value { 3.0 } else { 2.0 }
-		mut field_x := 0.0
-		if columns.has_value {
-			header << view.match_sort_header(.value, 'Value', ui2.rect(0, 25, field_width, 25), matches.len)
-			field_x = field_width
-		}
-		header << [
-			view.match_sort_header(.label, 'Label', ui2.rect(field_x, 25, field_width, 25), matches.len),
-			view.match_sort_header(.unit, 'Code unit', ui2.rect(field_x + field_width, 25, field_width, 25), matches.len),
-		]
-	} else {
-		if columns.has_value {
-			header << view.match_sort_header(.value, 'Match value', ui2.rect(columns.value_x - 10,
-				0, columns.label_x - columns.value_x, 25), matches.len)
-		}
-		header << [
-			view.match_sort_header(.label, 'Label', ui2.rect(columns.label_x - 10, 0,
-				columns.unit_x - columns.label_x, 25), matches.len),
-			view.match_sort_header(.unit, 'Code unit', ui2.rect(columns.unit_x - 10, 0,
-				width - columns.unit_x + 10, 25), matches.len),
-		]
-	}
-	layout := ui2.virtual_list_fixed(matches.len, columns.row_height, 0) or { panic(err) }
+	columns := memory_search_column_frames(view.columns.visible(), width)
+	header_height := columns.last().frame.y + 25
+	header := columns.map(view.match_sort_header(it.column, it.frame, matches.len))
+	match_height := columns.last().frame.y + memory_search_row_height
+	layout := ui2.virtual_list_fixed(matches.len, match_height, 0) or { panic(err) }
 	list := ui2.virtual_list(
 		id:                  memory_search_list_id
 		frame:               ui2.rect(0, header_height, frame.width, math.max(frame.height - header_height, 1))
@@ -259,7 +229,8 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBy
 	])
 }
 
-fn (view &MemorySearchView) match_sort_header(column MemorySearchColumn, title string, frame ui2.Rect, count int) ui2.Element {
+fn (view &MemorySearchView) match_sort_header(column MemorySearchColumn, frame ui2.Rect, count int) ui2.Element {
+	title := column.title()
 	active := view.table.column == column
 	indicator := if !active {
 		''
@@ -268,7 +239,6 @@ fn (view &MemorySearchView) match_sort_header(column MemorySearchColumn, title s
 	} else {
 		' ↑'
 	}
-	name := if column == .value { 'Match value' } else { title }
 	direction := if !active {
 		'Search order'
 	} else if view.table.descending {
@@ -285,9 +255,9 @@ fn (view &MemorySearchView) match_sort_header(column MemorySearchColumn, title s
 				12, if active { accent } else { muted }, true),
 		])
 		enabled:             !view.busy && (count > 0 || view.table.active())
-		accessibility_label: 'Sort by ${name}'
+		accessibility_label: 'Sort by ${title}'
 		accessibility_value: direction
-		tooltip:             '${name} · ${direction}'
+		tooltip:             '${title} · ${direction}'
 	}
 }
 
@@ -411,8 +381,14 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	body << find_controls
 	action_height := if width < memory_search_actions_width { 31.0 } else { 0.0 }
 	pager_height := if width < memory_search_pager_width { 31.0 } else { 0.0 }
-	filter_height := if view.show_match_table() { memory_search_filter_height } else { 0.0 }
-	height := math.max(viewport_height, status_y + 119 + action_height + pager_height + filter_height)
+	results_height := if view.show_match_table() {
+		columns := memory_search_column_frames(view.columns.visible(), width - 24 - memory_search_select_width)
+		memory_search_filter_height + view.match_column_options_height(width) + 2 * columns.last().frame.y
+	} else {
+		0.0
+	}
+	height := math.max(viewport_height,
+		status_y + 119 + action_height + pager_height + results_height)
 	body << app.memory_search_results(width, height, status_y, ready)
 	if height > viewport_height {
 		children << ui2.scroll_with_mode('memory-search-panel-scroll', viewport, panel_bg, .vertical_only, [
@@ -670,7 +646,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'Leave addresses blank to search all mapped ranges.'
 	}
 	mut children := []ui2.Element{}
-	list_y := pager_y + 32 + if show_results { memory_search_filter_height } else { 0.0 }
+	columns_y := pager_y + 32 + if show_results { memory_search_filter_height } else { 0.0 }
+	list_y := columns_y + view.match_column_options_height(width)
 	list_frame := ui2.rect(12, list_y, width - 24, math.max(height - list_y - 12, 1))
 	if view.show_recent {
 		children << view.recent_searches(list_frame)
@@ -692,6 +669,9 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 				false, ready && view.result.next != '')
 		}
 		children << view.match_filter_controls(width, pager_y + 32, ready || view.table.loading)
+		if view.show_columns {
+			children << view.match_column_options(width, columns_y, ready)
+		}
 		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
@@ -711,21 +691,77 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 		'memory-search-clear-filter'
 	}
 	title := if view.table.loading { 'Cancel Loading' } else { 'Clear Filter' }
+	button_x := width - button_width - 102
 	return [
 		ui2.Element{
 			...ui2.text_field_with_change(memory_search_filter_id, 'Filter results', view.table.text,
-				ui2.rect(12, y, width - button_width - 30, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
+				ui2.rect(12, y, button_x - 18, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
 			enabled:             enabled
 			autocorrect:         false
 			accessibility_label: 'Filter results'
 			tooltip:             'Filter all results by address, bytes, value, label, or code unit'
 		},
-		workspace_button(action, title, ui2.rect(width - button_width - 12, y, button_width, 28),
+		workspace_button(action, title, ui2.rect(button_x, y, button_width, 28),
 			false, enabled && if view.table.loading {
 				view.table.customized()
 			} else {
 				view.table.text != ''
 			}),
+		workspace_button('memory-search-columns', 'Columns…', ui2.rect(width - 96, y, 84, 28),
+			view.show_columns, enabled && !view.busy),
 	]
+}
+
+fn memory_search_column_option_count(width f64) int {
+	return if width >= 754 {
+		3
+	} else if width >= 512 {
+		2
+	} else {
+		1
+	}
+}
+
+fn (view &MemorySearchView) match_column_options_height(width f64) f64 {
+	if !view.show_columns || !view.show_match_table() { return 0 }
+	columns := memory_search_column_option_count(width)
+	rows := (memory_search_column_order.len + columns - 1) / columns
+	return 39 + f64(rows) * memory_search_column_option_height
+}
+
+fn (view &MemorySearchView) match_column_options(width f64, y f64, enabled bool) ui2.Element {
+	columns := memory_search_column_option_count(width)
+	item_width := math.min((width - 44) / f64(columns), 252)
+	mut children := [
+		label('Result columns', 10, 4, width - 188, 25, 13, text_fg, true),
+		workspace_button('memory-search-reset-columns', 'Reset Columns', ui2.rect(width - 145, 4, 112, 25),
+			false, enabled && (view.columns.hidden.len > 0 || view.columns.ordered() != memory_search_column_order)),
+	]
+	visible_count := view.columns.visible().len
+	order := view.columns.ordered()
+	for index, column in order {
+		x := 10 + f64(index % columns) * item_width
+		row_y := 34 + f64(index / columns) * memory_search_column_option_height
+		visible := column !in view.columns.hidden
+		title := column.title()
+		children << [
+			diff_option('memory-search-column-toggle:${column}', title, visible,
+				ui2.rect(x, row_y, 114, 26), enabled && (!visible || visible_count > 1)),
+			ui2.Element{
+				...workspace_button('memory-search-column-earlier:${column}', '←',
+					ui2.rect(x + 119, row_y, 29, 26), false, enabled && index > 0)
+				accessibility_label: 'Move ${title} earlier'
+				tooltip:             'Move ${title} earlier'
+			},
+			ui2.Element{
+				...workspace_button('memory-search-column-later:${column}', '→',
+					ui2.rect(x + 153, row_y, 29, 26), false, enabled && index + 1 < order.len)
+				accessibility_label: 'Move ${title} later'
+				tooltip:             'Move ${title} later'
+			},
+		]
+	}
+	return ui2.view('', ui2.rect(12, y, width - 24, view.match_column_options_height(width) - 6),
+		ui2.BoxStyle{ bg: workspace_bg, radius: 5 }, children)
 }

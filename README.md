@@ -339,6 +339,10 @@ and combined hits. Click a column header to sort results across all pages.
 Click it again for descending order and a third time to restore search order.
 **Match value** sorts the displayed text. **Clear Filter** keeps the current
 sort. Clearing both the filter and the sort returns to the original page.
+Open **Columns…** beside the filter to show, hide, or reorder the result
+columns. Decomp saves the layout across launches. **Reset Columns** restores
+the five default columns and their order. Hiding the sorted column restores
+search order.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. Check rows and choose **Select in Memory** to highlight their
 full byte ranges. Overlapping and adjacent matches merge. **Search selection**

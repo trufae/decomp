@@ -122,6 +122,8 @@ mut:
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
 	table             MemorySearchTable
+	columns           MemorySearchColumnPreferences
+	show_columns      bool
 	show_highlights   bool = true
 	highlighted_bulk  map[string]MemorySelection
 	highlight_ranges  []MemorySelection
@@ -480,7 +482,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		}
 		return true
 	}
-	if app.handle_memory_combine(event) { return true }
+	if app.handle_memory_columns(event) || app.handle_memory_combine(event) { return true }
 	if app.memory_search.handle_match_selection(event) { return true }
 	match event {
 		memory_search_pattern_id, memory_search_start_id, memory_search_end_id,

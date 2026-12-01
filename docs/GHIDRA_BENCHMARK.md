@@ -378,6 +378,12 @@ that filtering kept the sort and restoring search order returned to the
 original page.
 [Ghidra memory search table model](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemoryMatchTableModel.java)
 
+Decomp's native `-prod` **Columns…** control and Ghidra 12.2's table both
+hid **Match value** and **Label** and moved **Bytes** ahead of **Address**
+while retaining both ELF fixture matches. A second Decomp process restored
+the saved order and visibility, and **Reset Columns** restored the defaults.
+[Ghidra table controls](https://ghidra.re/ghidra_docs/GhidraClass/Beginner/Introduction_to_Ghidra_Student_Guide.html)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at
