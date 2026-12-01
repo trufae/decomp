@@ -185,6 +185,11 @@ symbol matcher on a C++ ELF fixture. The queries covered relative and
 global-rooted paths, immediate-child matching, recursive namespace matching,
 and a single-character wildcard.
 
+The Go To **Ignore case** option matched Ghidra 12.2 on four C++ symbol
+queries in both case modes. Native workbench checks verified that **Recent**
+recalls the query and case setting and replays relative expressions from the
+current location.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

@@ -72,6 +72,7 @@ mut:
 	project_types        ProjectTypesView
 	history              NavigationHistory
 	go_to                GoToView
+	go_to_recent         []GoToQuery
 }
 
 const workbench = &Workbench{}
@@ -124,6 +125,7 @@ fn (mut app Workbench) open(path string) {
 	app.project_types = ProjectTypesView{}
 	app.history = NavigationHistory{}
 	app.go_to = GoToView{}
+	app.go_to_recent = []
 	app.generation++
 	app.format = ''
 	app.architecture = ''

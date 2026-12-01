@@ -1,6 +1,7 @@
 module pipeline
 
 import discover
+import encoding.utf8
 import project
 import strconv
 
@@ -68,12 +69,19 @@ fn (s &Session) location_at(address u64, name &string) !LocationMatch {
 	return LocationMatch{ address: '0x${address:x}', name: name.clone() }
 }
 
-fn (s &Session) location_symbols(query &string, limit int) SymbolPageBuilder {
-	mut builder := SymbolPageBuilder{ exact: query.clone(), limit: limit }
+fn (s &Session) location_symbols(query &string, limit int, ignore_case bool) SymbolPageBuilder {
+	exact := if ignore_case { utf8.to_lower(*query) } else { query.clone() }
+	mut builder := SymbolPageBuilder{ exact: exact, ignore_case: ignore_case, limit: limit }
 	for f in s.program.functions {
-		if !f.matches_name(query) { continue }
+		matches := if ignore_case {
+			f.matches_folded_name(&builder.exact)
+		} else {
+			f.matches_name(query)
+		}
+		if !matches { continue }
 		address := '0x${f.address:x}'
-		builder.add(&SymbolBrowserRow{ address: address, mapped: s.img.mapping_at(f.address) != none, name: query.clone() }, &address)
+		name := if ignore_case && f.short_name != '' { f.short_name.clone() } else { query.clone() }
+		builder.add_location_match(&SymbolBrowserRow{ address: address, mapped: s.img.mapping_at(f.address) != none }, &name)
 	}
 	all := ''
 	s.symbol_definitions(&all, mut builder)
@@ -113,13 +121,17 @@ pub fn (s &Session) resolve_location(input &string) !LocationMatches {
 }
 
 pub fn (s &Session) resolve_location_from(input &string, origin ?u64) !LocationMatches {
+	return s.resolve_location_query(input, origin, false)
+}
+
+pub fn (s &Session) resolve_location_query(input &string, origin ?u64, ignore_case bool) !LocationMatches {
 	query := input.trim_space()
 	if query == '' { return error('Enter an address, symbol, or file offset.') }
 	if query.starts_with('file(') { return s.locations_for_file_offset(&query) }
 	arithmetic := query.contains_any('+-*/()<>"')
 	wildcards := query.contains_any('*?')
 	if (query.contains('::') && !arithmetic) || (query.starts_with('::') && wildcards) {
-		return s.locations_for_symbol_pattern(&query)
+		return s.locations_for_symbol_pattern(&query, ignore_case)
 	}
 	hexadecimal := query.starts_with('0x') || query.starts_with('0X')
 	if !arithmetic && (hexadecimal || query.bytes().all(it.is_digit())) {
@@ -129,22 +141,22 @@ pub fn (s &Session) resolve_location_from(input &string, origin ?u64) !LocationM
 		empty := ''
 		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
 	}
-	builder := s.location_symbols(&query, location_match_limit)
+	builder := s.location_symbols(&query, location_match_limit, ignore_case)
 	if builder.total != 0 { return s.symbol_match_locations(&builder) }
 	if arithmetic {
-		address := s.evaluate_location(&query, origin) or {
+		address := s.evaluate_location(&query, origin, ignore_case) or {
 			// A single * can also be an operand wildcard. Preserve successful
 			// arithmetic and errors in explicitly written numeric expressions.
 			if wildcards && !hexadecimal && !query.contains_any('+-/()<>"')
 				&& !query.bytes().any(it.is_space()) {
-				return s.locations_for_symbol_pattern(&query)
+				return s.locations_for_symbol_pattern(&query, ignore_case)
 			}
 			return err
 		}
 		empty := ''
 		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
 	}
-	return s.locations_for_symbol_pattern(&query)
+	return s.locations_for_symbol_pattern(&query, ignore_case)
 }
 
 fn (s &Session) symbol_match_locations(builder &SymbolPageBuilder) !LocationMatches {

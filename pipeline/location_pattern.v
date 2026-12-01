@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 module pipeline
 
+import encoding.utf8
 import metadata
 
 struct LocationSymbolPart {
@@ -9,17 +10,19 @@ struct LocationSymbolPart {
 }
 
 struct LocationSymbolPattern {
-	parts     []LocationSymbolPart
-	qualified bool
+	parts       []LocationSymbolPart
+	qualified   bool
+	ignore_case bool
 }
 
-fn parse_location_symbol_pattern(query &string) !LocationSymbolPattern {
+fn parse_location_symbol_pattern(query &string, ignore_case bool) !LocationSymbolPattern {
 	if query.len > 1024 { return error('Symbol patterns must fit in 1024 bytes.') }
 	rooted := query.starts_with('::')
 	path := if rooted { (*query)[2..] } else { query.clone() }
 	mut parts := []LocationSymbolPart{}
 	if !rooted { parts << LocationSymbolPart{ text: '**' } }
-	for text in metadata.split_qualified(&path) {
+	for component in metadata.split_qualified(&path) {
+		text := if ignore_case { utf8.to_lower(component) } else { component.clone() }
 		if text == '' { return error('Enter a symbol name after the namespace separator.') }
 		if text.contains('**') && text != '**' {
 			return error('Use ** as a complete namespace component.')
@@ -33,10 +36,18 @@ fn parse_location_symbol_pattern(query &string) !LocationSymbolPattern {
 	if parts.last().text == '**' {
 		parts << LocationSymbolPart{ text: '*', wildcard: [rune(`*`)] }
 	}
-	return LocationSymbolPattern{ parts: parts, qualified: query.contains('::') }
+	return LocationSymbolPattern{ parts: parts, qualified: query.contains('::'), ignore_case: ignore_case }
 }
 
-fn (part &LocationSymbolPart) matches(name &string) bool {
+fn (part &LocationSymbolPart) matches(name &string, ignore_case bool) bool {
+	if ignore_case {
+		folded := utf8.to_lower(*name)
+		return part.matches_spelling(&folded)
+	}
+	return part.matches_spelling(name)
+}
+
+fn (part &LocationSymbolPart) matches_spelling(name &string) bool {
 	if name.len == 0 { return false }
 	if part.wildcard.len == 0 { return part.text == *name }
 	if part.text == '*' { return true }
@@ -85,7 +96,7 @@ fn (pattern &LocationSymbolPattern) matches(name &string) bool {
 				retry_name = j
 				continue
 			}
-			if j < components.len && part.matches(&components[j]) {
+			if j < components.len && part.matches(&components[j], pattern.ignore_case) {
 				i++
 				j++
 				continue
@@ -99,8 +110,8 @@ fn (pattern &LocationSymbolPattern) matches(name &string) bool {
 	return true
 }
 
-fn (s &Session) locations_for_symbol_pattern(query &string) !LocationMatches {
-	pattern := parse_location_symbol_pattern(query)!
+fn (s &Session) locations_for_symbol_pattern(query &string, ignore_case bool) !LocationMatches {
+	pattern := parse_location_symbol_pattern(query, ignore_case)!
 	mut builder := SymbolPageBuilder{ location_pattern: &pattern, limit: location_match_limit }
 	// Prefer the signature-free display name when both spellings match.
 	for f in s.program.functions {

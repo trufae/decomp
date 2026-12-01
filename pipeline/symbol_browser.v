@@ -42,6 +42,7 @@ pub:
 struct SymbolPageBuilder {
 	needle           string
 	exact            string
+	ignore_case      bool
 	location_pattern ?&LocationSymbolPattern
 	cursor           int
 	limit            int
@@ -62,7 +63,12 @@ fn (mut builder SymbolPageBuilder) add(row &SymbolBrowserRow, key &string) {
 		return
 	}
 	if builder.exact != '' {
-		if row.name != builder.exact && row.demangled != builder.exact { return }
+		matches := if builder.ignore_case {
+			utf8.to_lower(row.name) == builder.exact || utf8.to_lower(row.demangled) == builder.exact
+		} else {
+			row.name == builder.exact || row.demangled == builder.exact
+		}
+		if !matches { return }
 		address := row.navigation_address()
 		if address != '' { builder.add_match(row, &address) }
 		return

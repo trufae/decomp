@@ -515,7 +515,8 @@ to the current location. Expressions support `+`, `-`, `*`, `/`, `<<`,
 `>>`, and parentheses. Numbers in expressions are hexadecimal. Use double
 quotes around symbol names that contain spaces or expression operators.
 
-Symbol patterns are case-sensitive. Use `*` for any number of characters
+Symbol patterns are case-sensitive by default. Enable **Ignore case** to
+match symbols regardless of case. Use `*` for any number of characters
 and `?` for one character within a name. Use `**` as a full namespace
 component to cross namespace levels, as in `alpha::**::run*`. A leading
 `::` anchors the path at the global namespace. For example,
@@ -527,6 +528,10 @@ File offsets are decimal unless prefixed with `0x`, as in `file(0x1000)`.
 Decoded instruction starts open in **Code**, and other mapped addresses
 open at the requested byte in **Memory**. When a symbol or file offset maps
 to several addresses, select a destination from the list.
+
+**Recent** recalls up to eight successful Go To queries for the open binary.
+Selecting one restores its text and case setting. Press **Go** to run it
+again from the current location.
 
 Choose **Next/Previous…** in **Go To**, or press **Command/Ctrl + Shift + G**,
 to jump to a nearby instruction, function, defined data item, undefined byte,
@@ -720,7 +725,8 @@ returns bytes, operand metadata, effects, flow, and listing neighbors.
 
 `go_to` accepts an address, symbol name or pattern, expression, or
 `file(offset)` in `name`.
-Supply the current location in `address` for relative expressions such as
+Set `ignore_case` to true for case-insensitive symbol lookup. Supply the
+current location in `address` for relative expressions such as
 `+20`. File offset results report the total number of mapped addresses backed
 by the byte and return up to 40 destinations.
 

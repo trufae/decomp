@@ -9,10 +9,13 @@ fn (app &Workbench) go_to_dialog(frame ui2.Rect) ui2.Element {
 	view := &app.go_to
 	width := math.max(270, math.min(560, frame.width - 28))
 	if view.nearby { return app.nearby_dialog(frame, width) }
-	list_height := math.min(math.max(0, frame.height - 174),
-		math.min(258, f64(view.results.matches.len) * go_to_row_height))
-	height := 139 + list_height
-	note := if view.pending {
+	row_count := if view.show_recent { app.go_to_recent.len } else { view.results.matches.len }
+	list_height := math.min(math.max(0, frame.height - 205),
+		math.min(258, f64(row_count) * go_to_row_height))
+	height := 170 + list_height
+	note := if view.show_recent {
+		'Recent queries for this binary'
+	} else if view.pending {
 		'Finding location…'
 	} else if view.note != '' {
 		view.note
@@ -36,9 +39,15 @@ fn (app &Workbench) go_to_dialog(frame ui2.Rect) ui2.Element {
 				!view.pending && view.query.trim_space() != '')
 			accessibility_label: 'Go to location'
 		},
-		code_panel_note('go-to-status', note, ui2.rect(16, 95, width - 32, 33), 13),
+		diff_option('go-to-ignore-case', 'Ignore case', view.ignore_case,
+			ui2.rect(16, 92, 118, 28), !view.pending),
+		workspace_button('go-to-recent', 'Recent', ui2.rect(width - 90, 92, 74, 27),
+			view.show_recent, !view.pending && app.go_to_recent.len > 0),
+		code_panel_note('go-to-status', note, ui2.rect(16, 126, width - 32, 30), 13),
 	]
-	if view.results.matches.len > 0 {
+	if view.show_recent {
+		children << app.go_to_recent_rows(ui2.rect(16, 156, width - 32, list_height))
+	} else if view.results.matches.len > 0 {
 		mut rows := []ui2.Element{cap: view.results.matches.len}
 		for index, location in view.results.matches {
 			kind := if location.function_address == '' { 'Memory' } else { 'Code' }
@@ -58,9 +67,25 @@ fn (app &Workbench) go_to_dialog(frame ui2.Rect) ui2.Element {
 				accessibility_label: '${caption}, ${kind}'
 			}
 		}
-		children << ui2.scroll('go-to-results', ui2.rect(16, 125, width - 32, list_height), header_bg, rows)
+		children << ui2.scroll('go-to-results', ui2.rect(16, 156, width - 32, list_height), header_bg, rows)
 	}
 	return go_to_modal(frame, width, height, children)
+}
+
+fn (app &Workbench) go_to_recent_rows(frame ui2.Rect) ui2.Element {
+	mut rows := []ui2.Element{cap: app.go_to_recent.len}
+	for index, entry in app.go_to_recent {
+		mode := if entry.ignore_case { 'Ignore case' } else { 'Match case' }
+		rows << ui2.Element{
+			...ui2.button_view('go-to-recent:${index}', ui2.rect(0, f64(index) * go_to_row_height,
+				frame.width, go_to_row_height), ui2.BoxStyle{ bg: header_bg }, [
+				label(entry.text, 9, 3, frame.width - 22, 21, 13, text_fg, false),
+				label(mode, 9, 24, frame.width - 22, 16, 11, muted, false),
+			])
+			accessibility_label: '${entry.text}, ${mode}'
+		}
+	}
+	return ui2.scroll('go-to-recent-queries', frame, header_bg, rows)
 }
 
 fn (app &Workbench) nearby_dialog(frame ui2.Rect, width f64) ui2.Element {

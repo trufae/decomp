@@ -25,6 +25,7 @@ mut:
 	resume           string @[omitempty]
 	referenced_only  bool   @[omitempty]
 	match_case       bool   @[omitempty]
+	ignore_case      bool   @[omitempty]
 	minimum          string @[omitempty]
 	maximum          string @[omitempty]
 	signed           bool   @[omitempty]

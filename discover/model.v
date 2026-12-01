@@ -1,6 +1,7 @@
 // Copyright (c) 2026 fast-decomp contributors and V decomp contributors. MIT license.
 module discover
 
+import encoding.utf8
 import x86
 
 pub enum End {
@@ -147,6 +148,13 @@ pub fn (p &Program) find_name(name &string) !int {
 pub fn (f &Function) matches_name(name &string) bool {
 	return f.name == *name || f.c_name == *name || f.demangled == *name || f.short_name == *name
 		|| identifier(&f.name) == *name || 'sub_${f.address:x}' == *name
+}
+
+// folded_name is already lowercased by the caller for the symbol scan.
+pub fn (f &Function) matches_folded_name(folded_name &string) bool {
+	return [f.name, f.c_name, f.demangled, f.short_name].any(it != ''
+		&& utf8.to_lower(it) == *folded_name)
+		|| utf8.to_lower(identifier(&f.name)) == *folded_name || 'sub_${f.address:x}' == *folded_name
 }
 
 pub fn identifier(name &string) string {

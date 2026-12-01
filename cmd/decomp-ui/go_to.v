@@ -3,6 +3,7 @@ module main
 import ui2
 
 const go_to_input_id = 'go-to-query'
+const go_to_recent_limit = 8
 
 struct JumpLocation {
 	address          string
@@ -15,18 +16,25 @@ struct JumpResults {
 	total   int
 }
 
+struct GoToQuery {
+	text        string
+	ignore_case bool
+}
+
 struct GoToView {
 mut:
-	open      bool
-	pending   bool
-	query     string
-	submitted string
-	results   JumpResults
-	selected  int
-	note      string
-	nearby    bool
-	unit_kind string = 'instruction'
-	origin    NavigationPoint
+	open        bool
+	pending     bool
+	query       string
+	submitted   string
+	results     JumpResults
+	selected    int
+	note        string
+	nearby      bool
+	ignore_case bool
+	show_recent bool
+	unit_kind   string = 'instruction'
+	origin      NavigationPoint
 }
 
 fn (mut app Workbench) open_go_to() {
@@ -34,10 +42,11 @@ fn (mut app Workbench) open_go_to() {
 		return
 	}
 	app.go_to = GoToView{
-		open:      true
-		pending:   app.go_to.pending
-		unit_kind: app.go_to.unit_kind
-		origin:    app.go_to_origin()
+		open:        true
+		pending:     app.go_to.pending
+		unit_kind:   app.go_to.unit_kind
+		ignore_case: app.go_to.ignore_case
+		origin:      app.go_to_origin()
 	}
 	app.account_picker = ui2.SelectState{}
 	app.model_picker = ui2.SelectState{}
@@ -45,7 +54,11 @@ fn (mut app Workbench) open_go_to() {
 }
 
 fn (mut app Workbench) close_go_to() {
-	app.go_to = GoToView{ pending: app.go_to.pending, unit_kind: app.go_to.unit_kind }
+	app.go_to = GoToView{
+		pending:     app.go_to.pending
+		unit_kind:   app.go_to.unit_kind
+		ignore_case: app.go_to.ignore_case
+	}
 }
 
 fn (app &Workbench) go_to_origin() NavigationPoint {
@@ -64,11 +77,12 @@ fn (mut app Workbench) set_go_to_mode(nearby bool) {
 	if !app.go_to.open || app.go_to.pending || app.go_to.nearby == nearby { return }
 	origin := app.go_to_origin()
 	app.go_to = GoToView{
-		open:      true
-		nearby:    nearby
-		unit_kind: app.go_to.unit_kind
-		origin:    origin
-		query:     if nearby { go_to_start(&origin) } else { '' }
+		open:        true
+		nearby:      nearby
+		unit_kind:   app.go_to.unit_kind
+		ignore_case: app.go_to.ignore_case
+		origin:      origin
+		query:       if nearby { go_to_start(&origin) } else { '' }
 	}
 	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
 }
@@ -89,16 +103,44 @@ fn (mut app Workbench) submit_nearby(direction string) {
 fn (mut app Workbench) edit_go_to(query string) {
 	if query == app.go_to.query { return }
 	app.go_to.query = query
-	app.go_to.submitted = ''
-	app.go_to.results = JumpResults{}
-	app.go_to.selected = 0
-	app.go_to.note = ''
+	app.go_to.clear_results()
+}
+
+fn (mut view GoToView) clear_results() {
+	view.submitted = ''
+	view.results = JumpResults{}
+	view.selected = 0
+	view.note = ''
+	view.show_recent = false
+}
+
+fn (mut app Workbench) recall_go_to(index int) {
+	if !app.go_to.show_recent || app.go_to.pending || index < 0 || index >= app.go_to_recent.len {
+		return
+	}
+	entry := app.go_to_recent[index]
+	app.go_to.query = entry.text
+	app.go_to.ignore_case = entry.ignore_case
+	app.go_to.clear_results()
+	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
+}
+
+fn (mut app Workbench) remember_go_to() {
+	if app.go_to.nearby || app.go_to.submitted == '' { return }
+	entry := GoToQuery{ text: app.go_to.submitted, ignore_case: app.go_to.ignore_case }
+	mut recent := [entry]
+	for older in app.go_to_recent {
+		if recent.len == go_to_recent_limit { break }
+		if older != entry { recent << older }
+	}
+	app.go_to_recent = recent
 }
 
 fn (mut app Workbench) submit_go_to() {
 	view := &app.go_to
 	query := view.query.trim_space()
 	if query == '' || view.pending { return }
+	app.go_to.show_recent = false
 	if view.submitted == query && view.results.matches.len > 0 {
 		app.jump_to_location(view.results.matches[view.selected])
 		return
@@ -106,7 +148,12 @@ fn (mut app Workbench) submit_go_to() {
 	app.go_to.pending = true
 	app.go_to.submitted = query
 	app.go_to.note = 'Finding location…'
-	app.requests <- ServiceRequest{ op: 'go_to', name: query, address: go_to_start(&view.origin) }
+	app.requests <- ServiceRequest{
+		op:          'go_to'
+		name:        query
+		address:     go_to_start(&view.origin)
+		ignore_case: view.ignore_case
+	}
 }
 
 fn (mut app Workbench) receive_go_to(update Update) {
@@ -147,6 +194,7 @@ fn (mut app Workbench) jump_to_location(location JumpLocation) {
 	} else {
 		app.open_memory_at(location.address)
 	}
+	app.remember_go_to()
 	app.close_go_to()
 }
 
@@ -170,9 +218,22 @@ fn (mut app Workbench) handle_go_to_event(event string) bool {
 		'go-to-address' { app.set_go_to_mode(false) }
 		'go-to-next' { app.submit_nearby('next') }
 		'go-to-previous' { app.submit_nearby('previous') }
+		'go-to-ignore-case' {
+			if !app.go_to.nearby && !app.go_to.pending {
+				app.go_to.ignore_case = !app.go_to.ignore_case
+				app.go_to.clear_results()
+			}
+		}
+		'go-to-recent' {
+			if !app.go_to.nearby && !app.go_to.pending && app.go_to_recent.len > 0 {
+				app.go_to.show_recent = !app.go_to.show_recent
+			}
+		}
 		'go-to-close' { app.close_go_to() }
 		else {
-			if event.starts_with('go-to-unit:') && app.go_to.nearby && !app.go_to.pending {
+			if event.starts_with('go-to-recent:') {
+				app.recall_go_to(event.all_after(':').int())
+			} else if event.starts_with('go-to-unit:') && app.go_to.nearby && !app.go_to.pending {
 				app.go_to.unit_kind = event.all_after(':')
 				app.go_to.note = ''
 			} else if event.starts_with('go-to-match:') {
@@ -189,7 +250,9 @@ fn (mut app Workbench) handle_go_to_event(event string) bool {
 fn (mut app Workbench) handle_go_to_key(event ui2.KeyEvent) bool {
 	if event.alt || event.cmd || event.ctrl { return false }
 	match event.code {
-		.escape { app.close_go_to() }
+		.escape {
+			if app.go_to.show_recent { app.go_to.show_recent = false } else { app.close_go_to() }
+		}
 		.tab { ui2.focus(go_to_input_id) }
 		.up, .down {
 			count := app.go_to.results.matches.len

@@ -245,6 +245,20 @@ assert jump_replies[3]['result']['matches'][0]['address'] == sum_address
 assert jump_replies[4]['result']['matches'][0]['function_address'] == ''
 assert all(not reply['ok'] for reply in jump_replies[5:])
 
+case_requests = [
+    dict(op='go_to', name='LIST_SUM'),
+    dict(op='go_to', name='LIST_SUM', ignore_case=True),
+    dict(op='go_to', name='::LIST_S?M', ignore_case=True),
+    dict(op='go_to', name='LIST_SUM + 1', ignore_case=True),
+]
+strict, insensitive, wildcard, expression = map(json.loads, run(
+    'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, case_requests)) + '\n',
+).splitlines())
+assert not strict['ok']
+for reply in (insensitive, wildcard):
+    assert reply['result']['total'] == 1 and reply['result']['matches'][0]['address'] == sum_address
+assert expression['result']['matches'][0]['address'] == hex(int(sum_address, 16) + 1)
+
 go_to_cases = [
     ('list_sum + (3*2-5)', '', hex(int(sum_address, 16) + 1)),
     ('"list_sum" + 1', '', hex(int(sum_address, 16) + 1)),

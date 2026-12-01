@@ -21,6 +21,7 @@ struct Request {
 	resume           string
 	referenced_only  bool
 	match_case       bool
+	ignore_case      bool
 	minimum          string
 	maximum          string
 	signed           bool
@@ -264,7 +265,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			} else {
 				?u64(project.parse_address(&req.address)!)
 			}
-			return json2.encode(s.resolve_location_from(&req.name, origin)!)
+			return json2.encode(s.resolve_location_query(&req.name, origin, req.ignore_case)!)
 		}
 		'navigate_unit' {
 			return json2.encode(s.navigate_unit(&req.address, &req.category, &req.scope)!)
