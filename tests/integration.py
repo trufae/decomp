@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Black-box checks using a compiled upstream C fixture, including stripped ELF."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import hashlib
 import json
@@ -223,6 +224,41 @@ assert {'decompile', 'bytes', 'memory_map'} <= {tool['name'] for tool in respons
 assert json.loads(responses[2]['result']['content'][0]['text']) == elf_bytes
 
 run('project', 'init', fixture, '--dir', project_dir)
+
+def tag_command(action, *options, expect=0):
+    output = run('function-tag', fixture, action, '--project', project_dir, '--json',
+                 *options, expect=expect)
+    return json.loads(output) if expect == 0 else None
+
+
+tag_file = project_dir / 'function-tags.jsonl'
+assert tag_command('list') == [] and not tag_file.exists()
+assert not (project_dir / '.edit.lock').exists()
+tag_name = 'Needs review'
+tag_comment = 'Checked manually\nFollow up — λ'
+assert tag_command('create', '--name', tag_name, '--comment', tag_comment) == [
+    {'name': tag_name, 'comment': tag_comment, 'functions': []},
+]
+before_tags = tag_file.read_bytes()
+tag_command('assign', '--name', tag_name, '--address', interior, expect=2)
+assert tag_file.read_bytes() == before_tags
+other_address = named['main']['address']
+with ThreadPoolExecutor(max_workers=2) as executor:
+    assignments = [executor.submit(tag_command, 'assign', '--name', tag_name, '--address', address)
+                   for address in (sum_address, other_address)]
+    for assignment in assignments:
+        assignment.result()
+assert set(tag_command('list')[0]['functions']) == {sum_address, other_address}
+before_tags = tag_file.read_bytes()
+tag_command('assign', '--name', tag_name, '--address', sum_address)
+assert tag_file.read_bytes() == before_tags
+renamed_tag = tag_command('edit', '--name', tag_name, '--new-name', 'Reviewed', '--comment', '')[0]
+assert renamed_tag['name'] == 'Reviewed' and renamed_tag['comment'] == ''
+assert set(renamed_tag['functions']) == {sum_address, other_address}
+assert tag_command('list', '--address', sum_address) == [renamed_tag]
+assert tag_command('unassign', '--name', 'Reviewed', '--address', sum_address)[0]['functions'] == [other_address]
+assert tag_command('delete', '--name', 'Reviewed') == []
+assert tag_command('list') == []
 
 
 def type_header():

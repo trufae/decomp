@@ -186,6 +186,24 @@ an executable onto the window. The app defaults to `main` when discovered.
 Keep `decomp-ui` and `decomp` in the same directory. The **Code** tab gets
 disassembly and pseudocode from the CLI over a read-only stdio session.
 
+### Function tags
+
+Open **Tags…** in Disassembly or **Function Tags** in Annotations. Create a
+tag with a name and optional comment, then use **Assign Tag** on the current
+function. Tags can be reused across functions. Select a tag to see its
+members and select a function to open its entry in Code. Rename a tag or edit
+its comment with **Save Changes**. **Remove Tag** detaches it from the current
+function. **Delete Tag** removes the tag and all its assignments.
+
+Decomp saves tags in the verified project's `function-tags.jsonl`. The CLI
+uses the same tags.
+
+```sh
+./bin/decomp function-tag build/demo create --name Reviewed --comment 'Checked against source'
+./bin/decomp function-tag build/demo assign --name Reviewed --address 0xADDRESS
+./bin/decomp function-tag build/demo list --name Reviewed --json
+```
+
 ### Control flow
 
 Select a function and open **Control Flow** to see its basic blocks and recovered

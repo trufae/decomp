@@ -68,7 +68,8 @@ fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
 	frames := workspace_tab_frames(width)
 	mut buttons := []ui2.Element{cap: frames.len}
 	for index, tab in workspace_tab_items {
-		buttons << workspace_button(tab.id, tab.title, frames[index], tab.page == page, true)
+		active := tab.page == page || (tab.page == .annotations && page == .function_tags)
+		buttons << workspace_button(tab.id, tab.title, frames[index], active, true)
 	}
 	return ui2.view('workspace-tabs', ui2.rect(0, y, width, frames.last().y + 38),
 		ui2.BoxStyle{ bg: panel_bg }, buttons)

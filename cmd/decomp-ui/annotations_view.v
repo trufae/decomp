@@ -59,6 +59,7 @@ fn (mut app Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 			AnnotationButton{ id: 'annotation-instruction', title: 'Instruction', width: 87, active: target.instruction },
 			AnnotationButton{ id: 'annotation-parameters', title: 'Parameters', width: 96, active: state.parameter_mode },
 			AnnotationButton{ id: 'annotation-frame', title: 'Stack Frame', width: 99, active: state.frame_mode },
+			AnnotationButton{ id: 'workspace-function-tags', title: 'Function Tags', width: 112 },
 		]
 	}
 	for button in buttons {

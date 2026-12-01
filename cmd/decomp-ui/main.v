@@ -60,6 +60,7 @@ mut:
 	string_browser       StringBrowser
 	symbol_browser       SymbolBrowser
 	annotations          AnnotationView
+	function_tags        FunctionTagView
 	project_types        ProjectTypesView
 	history              NavigationHistory
 	go_to                GoToView
@@ -104,6 +105,7 @@ fn (mut app Workbench) open(path string) {
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
+	app.function_tags = FunctionTagView{}
 	app.project_types = ProjectTypesView{}
 	app.history = NavigationHistory{}
 	app.go_to = GoToView{}
@@ -197,6 +199,9 @@ fn (mut app Workbench) collect_updates() {
 				app.architecture = update.architecture
 				app.functions = update.functions
 				app.filter_functions(app.filter)
+				if app.page == .function_tags {
+					app.load_function_tags()
+				}
 				if app.page == .types {
 					app.ensure_project_types()
 				}
@@ -327,7 +332,7 @@ fn open_picker() {
 
 fn on_event(event string) {
 	mut app := unsafe { workbench }
-	if event == 'open' && !app.go_to.open {
+	if event == 'open' && !app.go_to.open && !app.function_tags.deleting {
 		open_picker()
 		return
 	}
@@ -335,6 +340,9 @@ fn on_event(event string) {
 }
 
 fn (mut app Workbench) handle_workbench_event(event string) bool {
+	if app.function_tags.deleting {
+		return app.handle_function_tag_event(event)
+	}
 	if !app.go_to.open && event in ['navigation-back', 'navigation-forward'] {
 		app.navigate_history(event == 'navigation-forward')
 		return true
@@ -367,6 +375,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		}
 	}
 	if app.handle_parity_event(event) || app.handle_transfer_event(event)
+		|| app.handle_function_tag_event(event)
 		|| app.handle_reference_event(event) || app.handle_control_flow_event(event)
 		|| app.handle_call_tree_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
@@ -404,6 +413,14 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 
 fn on_key(event ui2.KeyEvent) {
 	mut app := unsafe { workbench }
+	if app.function_tags.deleting {
+		ui2.consume_key()
+		if choice := ui2.alert_dialog_key_choice(app.tag_delete_alert(ui2.bounds()), event) {
+			app.finish_tag_deletion(choice == .confirm)
+			ui2.refresh()
+		}
+		return
+	}
 	if event.code == .g && (event.cmd || event.ctrl) && !event.alt && !event.shift {
 		ui2.consume_key()
 		app.open_go_to()
@@ -468,6 +485,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id in [tag_catalog_id, tag_members_id] {
+		app.scroll_tag_list(id)
+		return
+	}
 	if id == transfer_list_id {
 		app.scroll_transfer_rows()
 		return

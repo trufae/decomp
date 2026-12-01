@@ -214,13 +214,17 @@ fn build() ui2.Element {
 		.code {
 			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
 			mut actions := []ui2.Element{}
-			if first_width >= 240 && app.selected >= 0 {
-				actions << workspace_button('references-selection', 'Find References',
-					ui2.rect(first_width - 117, 3, 109, 27), false, !app.references.busy)
+			if first_width >= 415 && app.selected >= 0 {
+				actions << workspace_button('workspace-function-tags', 'Tags…',
+					ui2.rect(first_width - 282, 3, 64, 27), false, true)
 			}
 			if first_width >= 335 && app.selected >= 0 {
 				actions << workspace_button('annotate-selection', 'Annotate…',
 					ui2.rect(first_width - 212, 3, 89, 27), false, true)
+			}
+			if first_width >= 240 && app.selected >= 0 {
+				actions << workspace_button('references-selection', 'Find References',
+					ui2.rect(first_width - 117, 3, 109, 27), false, !app.references.busy)
 			}
 			children << code_panel('listing-${selection}', 'Disassembly',
 				ui2.rect(main_x, body_y, first_width, first_height), app.listing,
@@ -240,6 +244,14 @@ fn build() ui2.Element {
 			} else {
 				children << app.function_panel(ui2.rect(13, body_y, side, body_height))
 				children << app.annotation_panel(ui2.rect(main_x, body_y, main_width, body_height))
+			}
+		}
+		.function_tags {
+			if width >= 880 {
+				children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+				children << app.function_tags_panel(ui2.rect(main_x, body_y, main_width, body_height))
+			} else {
+				children << app.function_tags_panel(tool_frame)
 			}
 		}
 		.types { children << app.project_types_panel(tool_frame) }
@@ -270,7 +282,9 @@ fn build() ui2.Element {
 		.bookmarks { children << app.bookmarks_panel(tool_frame) }
 	}
 	children << label(app.status, 14, height - 34, width - 28, 27, 12, muted, false)
-	if app.go_to.open {
+	if app.function_tags.deleting {
+		children << ui2.alert_dialog(app.tag_delete_alert(ui2.rect(0, 0, width, height))) or { panic(err) }
+	} else if app.go_to.open {
 		children << app.go_to_dialog(ui2.rect(0, 0, width, height))
 	} else if accounts.state.open {
 		children << ui2.select_popup(accounts) or { panic(err) }

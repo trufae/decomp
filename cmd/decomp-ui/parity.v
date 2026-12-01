@@ -10,6 +10,7 @@ import ui2
 enum WorkbenchPage {
 	code
 	annotations
+	function_tags
 	types
 	control_flow
 	call_tree
@@ -313,6 +314,7 @@ fn run_parity_command(cli string, args []string) !string {
 
 fn (mut app Workbench) collect_parity_updates() {
 	app.collect_transfer_updates()
+	app.collect_function_tags()
 	mut diff := DiffResult{}
 	if app.program_diff.results.try_pop(mut diff) == .success {
 		app.program_diff.busy = false
