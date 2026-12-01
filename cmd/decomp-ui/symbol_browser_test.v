@@ -1,5 +1,36 @@
 module main
 
+fn test_mapped_data_symbol_opens_address_annotation_without_selected_function() {
+	mut app := Workbench{
+		page:           .symbols
+		symbol_browser: SymbolBrowser{
+			rows:     [
+				WorkbenchSymbol{ name: 'slot', kind: 'import', slot: '0x403000', slot_mapped: true },
+				WorkbenchSymbol{ name: 'counter', kind: 'object', address: '0x404020', mapped: true },
+			]
+			selected: 0
+		}
+	}
+	assert app.handle_symbol_event('symbols-annotate-data')
+	assert app.page == .symbols
+	assert app.handle_symbol_event('symbol-row:1')
+	assert app.handle_symbol_event('symbols-annotate-data')
+	assert app.page == .annotations
+	mut request := ServiceRequest{}
+	assert app.requests.try_pop(mut request) == .success
+	assert request.op == 'global_annotations' && request.address == '0x404020'
+	app.receive_annotations(Update{
+		annotation_target: app.annotation_target()
+		annotations:       ServiceAnnotationFields{ has_project: true, name: 'count', typ: 'int32_t', comment: 'Keep' }
+	})
+	assert app.annotation_ready()
+	assert data_annotation_changes(app.annotations.current, 'new_count', '', 'Keep') == [
+		'--name',
+		'new_count',
+		'--clear-type',
+	]
+}
+
 fn test_symbol_browser_preserves_distinct_import_locations() {
 	mut app := Workbench{
 		format:    'elf'

@@ -70,6 +70,39 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     run('annotate', binary, 'param', function, '1', '--name', 'head')
     creator = json.loads(run('decompile', binary, '--function', 'node_new', '--json'))
     assert any(row['name'] == 'g_counter' and 'write' in row['kinds'] for row in creator['globals'])
+    counter = next(row['address'] for row in creator['globals'] if row['name'] == 'g_counter')
+    data_requests = [
+        {'id': 'data', 'op': 'global_annotations', 'address': counter},
+        {'id': 'symbols', 'op': 'symbols_page', 'category': 'data', 'name': 'allocation_count'},
+        {'id': 'code', 'op': 'global_annotations', 'address': function},
+        {'id': 'unmapped', 'op': 'global_annotations', 'address': '0xffffffffffffffff'},
+    ]
+    def data_query():
+        return {item['id']: item for item in map(json.loads, run(
+            'serve', binary, '--read-only', input='\n'.join(map(json.dumps, data_requests)) + '\n',
+        ).splitlines())}
+
+    before_data = data_query()
+    assert before_data['data']['result'] == {
+        'name': '', 'type': '', 'comment': '', 'display_name': 'g_counter', 'has_project': True, 'can_rename': True,
+    }
+    assert not before_data['code']['ok'] and not before_data['unmapped']['ok']
+    data_note = 'Number of allocations\nUpdated by node_new'
+    run('annotate', binary, 'global', counter, '--name', 'allocation_count', '--type', 'int32_t', '--comment', data_note)
+    with_data = data_query()
+    assert with_data['data']['result'] == {
+        'name': 'allocation_count', 'type': 'int32_t', 'comment': data_note,
+        'display_name': 'allocation_count', 'has_project': True, 'can_rename': True,
+    }
+    alias = with_data['symbols']['result']['symbols'][0]
+    assert alias['address'] == counter and alias['mapped'] and alias['source'] == 'project'
+    named_counter = json.loads(run('decompile', binary, '--function', 'node_new', '--json'))
+    assert any(row['name'] == 'allocation_count' and row['comment'] == data_note for row in named_counter['globals'])
+    before_invalid = records_file.read_bytes()
+    run('annotate', binary, 'global', counter, '--name', 'rejected_count', '--type', 'UnknownType', expect=2)
+    assert records_file.read_bytes() == before_invalid
+    run('annotate', binary, 'global', counter, '--clear-type', '--clear-comment', '--clear-name')
+    assert data_query() == before_data
     main_description = json.loads(run('decompile', binary, '--function', 'main', '--json'))
     stack_slots = main_description['frame_slots']
     assert len(stack_slots) == len(main_description['facts']['frame']['slots'])

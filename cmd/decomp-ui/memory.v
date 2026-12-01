@@ -231,6 +231,16 @@ fn (mut app Workbench) receive_memory_bytes(update Update) {
 	}
 }
 
+fn (app &Workbench) memory_data_address() string {
+	memory := &app.memory
+	if memory.bytes.len > 0 && memory.region >= 0 && memory.region < memory.ranges.len
+		&& !memory.ranges[memory.region].permissions.contains('x') {
+		address := '0x${memory.selection:x}'
+		if app.function_index(address) < 0 { return address }
+	}
+	return ''
+}
+
 fn (mut app Workbench) handle_memory_event(event string) bool {
 	match event {
 		'workspace-memory' {
@@ -270,6 +280,7 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 				app.open_reference_location(app.function_index(address), address)
 			}
 		}
+		'memory-annotate-data' { app.show_data_annotations(app.memory_data_address()) }
 		else {
 			if event.starts_with('memory-region:') {
 				index := event.all_after(':').int()

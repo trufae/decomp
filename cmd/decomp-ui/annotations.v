@@ -5,24 +5,29 @@ import ui2
 
 const annotation_name_id = 'annotation-name'
 const annotation_signature_id = 'annotation-signature'
+const annotation_type_id = 'annotation-type'
 const annotation_comment_id = 'annotation-comment'
 
 struct ServiceAnnotationFields {
-	name        string
-	sig         string
-	comment     string
-	has_project bool
-	can_rename  bool
+	name         string
+	sig          string
+	typ          string @[json: 'type']
+	display_name string
+	comment      string
+	has_project  bool
+	can_rename   bool
 }
 
 struct AnnotationTarget {
 	address     string
 	instruction bool
+	data        bool
 }
 
 struct AnnotationView {
 mut:
 	instruction    string
+	data_address   string
 	parameter_mode bool
 	parameter      ParameterEditor
 	frame_mode     bool
@@ -33,6 +38,7 @@ mut:
 	loaded         bool
 	name           string
 	sig            string
+	typ            string
 	comment        string
 	error          string
 	note           string
@@ -46,6 +52,9 @@ struct AnnotationWrite {
 }
 
 fn (app &Workbench) annotation_target() AnnotationTarget {
+	if app.annotations.data_address != '' {
+		return AnnotationTarget{ address: app.annotations.data_address, data: true }
+	}
 	if app.selected < 0 {
 		return AnnotationTarget{}
 	}
@@ -56,13 +65,19 @@ fn (app &Workbench) annotation_target() AnnotationTarget {
 }
 
 fn (mut app Workbench) request_annotations() {
-	if app.page != .annotations || app.selected < 0 || app.annotations.pending {
+	if app.page != .annotations || app.annotations.pending {
 		return
 	}
 	target := app.annotation_target()
-	if app.annotations.target != target {
+	if target.address != '' && app.annotations.target != target {
 		app.annotations.pending = true
-		op := if target.instruction { 'line_annotations' } else { 'function_annotations' }
+		op := if target.data {
+			'global_annotations'
+		} else if target.instruction {
+			'line_annotations'
+		} else {
+			'function_annotations'
+		}
 		app.requests <- ServiceRequest{ op: op, address: target.address }
 	}
 }
@@ -78,13 +93,21 @@ fn (mut app Workbench) receive_annotations(update Update) {
 	app.annotations.current = update.annotations
 	app.annotations.name = update.annotations.name
 	app.annotations.sig = update.annotations.sig
+	app.annotations.typ = update.annotations.typ
 	app.annotations.comment = update.annotations.comment
 	app.annotations.error = update.err
 }
 
 fn (app &Workbench) annotation_ready() bool {
-	return app.selected >= 0 && app.annotations.target == app.annotation_target()
+	return app.annotations.target.address != '' && app.annotations.target == app.annotation_target()
 		&& app.annotations.current.has_project && !app.annotations.busy && !app.project_types.refreshing_project()
+}
+
+fn data_annotation_changes(current ServiceAnnotationFields, name string, typ string, comment string) []string {
+	mut args := annotation_field_args('name', current.name, name.trim_space())
+	args << annotation_field_args('type', current.typ.trim_space(), typ.trim_space())
+	args << annotation_field_args('comment', current.comment, comment)
+	return args
 }
 
 fn annotation_field_args(key string, saved string, value string) []string {
@@ -134,6 +157,7 @@ fn listing_instruction_at(text string, location int) ?string {
 fn (mut app Workbench) show_annotations(instruction string) {
 	app.page = .annotations
 	app.annotations.instruction = instruction
+	app.annotations.data_address = ''
 	app.annotations.parameter_mode = false
 	app.annotations.frame_mode = false
 	if instruction != '' {
@@ -142,6 +166,17 @@ fn (mut app Workbench) show_annotations(instruction string) {
 	if !app.annotations.loaded {
 		app.annotations.target = AnnotationTarget{}
 	}
+	app.request_annotations()
+}
+
+fn (mut app Workbench) show_data_annotations(address string) {
+	if address == '' || app.annotations.busy { return }
+	app.page = .annotations
+	app.annotations.data_address = address
+	app.annotations.instruction = ''
+	app.annotations.parameter_mode = false
+	app.annotations.frame_mode = false
+	if !app.annotations.loaded { app.annotations.target = AnnotationTarget{} }
 	app.request_annotations()
 }
 
@@ -188,19 +223,30 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 		'annotation-open-code' {
 			app.open_reference_location(app.selected, app.annotations.instruction)
 		}
+		'annotation-open-data' {
+			app.open_memory_at(app.annotations.data_address)
+		}
+		'annotation-data-references' {
+			if app.annotations.data_address != '' && !app.references.busy {
+				app.show_incoming_references(app.annotations.data_address)
+			}
+		}
 		'annotation-use-displayed-signature' {
-			if app.annotation_ready() && !app.annotations.target.instruction && app.displayed_signature != '' {
+			if app.annotation_ready() && !app.annotations.target.instruction && !app.annotations.target.data
+				&& app.displayed_signature != '' {
 				app.annotations.sig = app.displayed_signature
 				app.annotations.note = ''
 				app.annotations.error = ''
 			}
 		}
-		annotation_name_id, annotation_signature_id, annotation_comment_id {
+		annotation_name_id, annotation_signature_id, annotation_type_id, annotation_comment_id {
 			if app.annotation_ready() {
 				if app.annotations.current.can_rename {
 					app.annotations.name = ui2.text(annotation_name_id)
 				}
-				if !app.annotations.target.instruction {
+				if app.annotations.target.data {
+					app.annotations.typ = ui2.text(annotation_type_id)
+				} else if !app.annotations.target.instruction {
 					app.annotations.sig = ui2.text(annotation_signature_id)
 				}
 				app.annotations.comment = ui2.text(annotation_comment_id)
@@ -209,7 +255,7 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 			}
 		}
 		'annotation-init' {
-			if app.selected >= 0 && app.annotations.target == app.annotation_target()
+			if app.annotations.target.address != '' && app.annotations.target == app.annotation_target()
 				&& app.annotations.loaded && !app.annotations.current.has_project && !app.annotations.busy && !app.project_types.refreshing_project() {
 				app.write_annotations(['project', 'init', app.path], 'Project created.')
 			}
@@ -218,6 +264,16 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 			if app.annotation_ready() {
 				current := app.annotations.current
 				target := app.annotations.target
+				if target.data {
+					changes := data_annotation_changes(current, ui2.text(annotation_name_id),
+						ui2.text(annotation_type_id), ui2.text(annotation_comment_id))
+					if changes.len > 0 {
+						mut args := ['annotate', app.path, 'global', target.address]
+						args << changes
+						app.write_annotations(args, 'Data annotations saved.')
+					}
+					return true
+				}
 				sig := if target.instruction { '' } else { ui2.text(annotation_signature_id) }
 				changes := annotation_changes(current, ui2.text(annotation_name_id), sig, ui2.text(annotation_comment_id))
 				if changes.len > 0 {
@@ -275,6 +331,7 @@ fn (mut app Workbench) reload_project() {
 	}
 	address := if app.selected >= 0 { app.functions[app.selected].address } else { '' }
 	instruction := app.annotations.instruction
+	data_address := app.annotations.data_address
 	parameter_mode := app.annotations.parameter_mode
 	parameter_index := app.annotations.parameter.index
 	frame_mode := app.annotations.frame_mode
@@ -283,10 +340,13 @@ fn (mut app Workbench) reload_project() {
 	listing_site := app.listing_site
 	filter := app.filter
 	types := app.project_types
+	symbol_query := app.symbol_browser.query
+	symbol_category := app.symbol_browser.category
 	app.open(app.path)
 	app.restore_function = address
 	app.filter = filter
 	app.annotations.instruction = instruction
+	app.annotations.data_address = data_address
 	app.annotations.parameter_mode = parameter_mode
 	app.annotations.parameter.index = parameter_index
 	app.annotations.frame_mode = frame_mode
@@ -294,4 +354,6 @@ fn (mut app Workbench) reload_project() {
 	app.annotations.frame.scroll = frame_scroll
 	app.listing_site = listing_site
 	app.project_types = types
+	app.symbol_browser.query = symbol_query
+	app.symbol_browser.category = symbol_category
 }

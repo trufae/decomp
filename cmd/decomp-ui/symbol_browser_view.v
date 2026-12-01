@@ -89,7 +89,8 @@ fn (app &Workbench) symbol_details(frame ui2.Rect) ui2.Element {
 	location := row.location()
 	refs := row.reference_location()
 	can_show_slot := row.stub_mapped && row.slot_mapped && row.slot != location
-	stacked := can_show_slot && frame.width < 317
+	can_annotate := app.data_symbol_address(row) != ''
+	stacked := (can_show_slot && frame.width < 317) || (can_annotate && frame.width < 358)
 	open_caption := if row.stub_mapped {
 		'Open Stub'
 	} else if app.function_index(location) >= 0 {
@@ -112,6 +113,11 @@ fn (app &Workbench) symbol_details(frame ui2.Rect) ui2.Element {
 		children << workspace_button('symbols-slot', 'Open Slot',
 			ui2.rect(if stacked { 10 } else { 231 }, if stacked { 75 } else { 39 }, 75, 29),
 			false, ready)
+	}
+	if can_annotate {
+		children << workspace_button('symbols-annotate-data', 'Annotate Data…',
+			ui2.rect(if stacked { 10 } else { 231 }, if stacked { 75 } else { 39 }, 115, 29),
+			false, ready && !app.annotations.busy)
 	}
 	top := if stacked {
 		112.0

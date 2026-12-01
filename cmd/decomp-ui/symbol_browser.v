@@ -62,6 +62,13 @@ fn (row WorkbenchSymbol) reference_location() string {
 	return if row.slot_mapped { row.slot } else { row.location() }
 }
 
+fn (app &Workbench) data_symbol_address(row WorkbenchSymbol) string {
+	if row.kind == 'object' && row.mapped && app.function_index(row.address) < 0 {
+		return row.address
+	}
+	return ''
+}
+
 fn (row WorkbenchSymbol) kind_label() string {
 	return if row.kind == 'object' { 'Data' } else { row.kind.capitalize() }
 }
@@ -156,6 +163,13 @@ fn (mut app Workbench) handle_symbol_event(event string) bool {
 							if location != '' { app.show_incoming_references(location) }
 						}
 					}
+				}
+			}
+		}
+		'symbols-annotate-data' {
+			if !app.symbol_browser.busy {
+				if row := app.selected_symbol() {
+					app.show_data_annotations(app.data_symbol_address(row))
 				}
 			}
 		}

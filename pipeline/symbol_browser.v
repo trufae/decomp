@@ -95,6 +95,16 @@ fn (s &Session) symbol_definitions(category &string, mut builder SymbolPageBuild
 		}, &key)
 	}
 	// Include recovered and project names alongside differently named file aliases.
+	if *category != 'functions' && s.has_project {
+		for subject in s.project.subjects() {
+			if subject.kind != .global { continue }
+			name := s.annotations[subject.key()].name.clone()
+			if name == '' { continue }
+			address := '0x${subject.address:x}'
+			key := 'object:${address}:${name}'
+			builder.add(&SymbolBrowserRow{ name: name, kind: 'object', address: address, mapped: true, source: 'project' }, &key)
+		}
+	}
 	if *category != 'data' {
 		for f in s.program.functions {
 			address := '0x${f.address:x}'

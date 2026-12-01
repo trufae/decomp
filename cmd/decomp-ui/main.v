@@ -196,6 +196,7 @@ fn (mut app Workbench) collect_updates() {
 					app.request_symbols_page(0)
 				}
 				if app.functions.len == 0 {
+					app.request_annotations()
 					if app.unsupported_architecture() {
 						app.status = 'Open an x86-64 or ARM64 binary to analyze functions.'
 						app.listing_note = 'Disassembly requires an x86-64 or ARM64 binary.'

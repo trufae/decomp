@@ -215,8 +215,12 @@ fn build() ui2.Element {
 			children << app.decompiler_panel(selection, second)
 		}
 		.annotations {
-			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
-			children << app.annotation_panel(ui2.rect(main_x, body_y, main_width, body_height))
+			if app.annotations.data_address != '' {
+				children << app.annotation_panel(tool_frame)
+			} else {
+				children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+				children << app.annotation_panel(ui2.rect(main_x, body_y, main_width, body_height))
+			}
 		}
 		.types { children << app.project_types_panel(tool_frame) }
 		.control_flow {

@@ -103,9 +103,13 @@ fn (mut app Workbench) collect_project_types() {
 			else { 'Type declarations reloaded.' }
 		}
 		mut annotations := app.annotations
+		pending_fields := if annotations.target.data {
+			data_annotation_changes(annotations.current, annotations.name, annotations.typ, annotations.comment)
+		} else {
+			annotation_changes(annotations.current, annotations.name, annotations.sig, annotations.comment)
+		}
 		keep_draft := annotations.loaded && annotations.target == app.annotation_target()
-			&& (annotations.parameter.edited || annotations.frame.edited || annotation_changes(annotations.current, annotations.name,
-				annotations.sig, annotations.comment).len > 0)
+			&& (annotations.parameter.edited || annotations.frame.edited || pending_fields.len > 0)
 		app.reload_project()
 		if keep_draft {
 			annotations.pending = false

@@ -46,6 +46,30 @@ pub fn (s &Session) line_annotations(address u64) !LineAnnotations {
 	}
 }
 
+pub struct GlobalAnnotations {
+pub:
+	name         string
+	typ          string @[json: 'type']
+	comment      string
+	display_name string
+	has_project  bool
+	can_rename   bool
+}
+
+pub fn (s &Session) global_annotations(address u64) !GlobalAnnotations {
+	subject := project.Subject{ kind: .global, address: address }
+	_ := annotation_owner(&s.img, &s.program, &subject, false)!
+	facts := s.annotations[subject.key()]
+	return GlobalAnnotations{
+		name:         facts.name.clone()
+		typ:          facts.typ.clone()
+		comment:      facts.comment.clone()
+		display_name: s.global_name(address)
+		has_project:  s.has_project
+		can_rename:   true
+	}
+}
+
 fn annotation_owner(img &image.Image, program &discover.Program, subject &project.Subject, has_name bool) !int {
 	if subject.kind in [.func, .param, .frame] {
 		index := program.function_at(subject.address) or {

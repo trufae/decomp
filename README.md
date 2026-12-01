@@ -385,6 +385,11 @@ relative to the entry stack pointer or an aligned base, and their sizes.
 Local slots with addresses retained in Code support name overrides. Saving a
 name shows its alias in pseudocode. Clear the field to remove the alias.
 
+Choose **Annotate Data…** on a mapped data symbol in **Symbols**, or at a
+data address in **Memory**, to edit its name, C type, and comment. Project
+names are searchable in **Symbols**. The editor links back to the exact
+address in **Memory** and to its incoming references.
+
 Open **Types** to edit the project's `types.h` declarations. **Save Types**
 checks the header and the signatures and types that depend on it, then
 refreshes Code. If another edit changed the header, the editor keeps your

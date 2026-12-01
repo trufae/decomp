@@ -252,8 +252,8 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
-		if request.op in ['function_annotations', 'line_annotations'] {
-			target := AnnotationTarget{ address: request.address, instruction: request.op == 'line_annotations' }
+		if request.op in ['function_annotations', 'line_annotations', 'global_annotations'] {
+			target := AnnotationTarget{ address: request.address, instruction: request.op == 'line_annotations', data: request.op == 'global_annotations' }
 			annotations := service.call[ServiceAnnotationFields](request) or {
 				publish(cancel, updates, Update{ kind: .annotations, annotation_target: target, err: err.msg() })
 				continue

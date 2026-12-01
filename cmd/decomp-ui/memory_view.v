@@ -221,6 +221,13 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 		children << workspace_button('memory-code', 'Open Code', ui2.rect(259, 79, 84, 28),
 			false, true)
 	}
+	can_annotate := app.memory_data_address() != ''
+	stacked := can_annotate && !wide
+	if can_annotate {
+		children << workspace_button('memory-annotate-data', 'Annotate Data…',
+			ui2.rect(if stacked { 12 } else { 259 }, if stacked { 113 } else { 79 }, 117,
+				28), false, !app.annotations.busy)
+	}
 	note := if app.path == '' {
 		'Open an executable to inspect mapped bytes.'
 	} else if memory.note != '' {
@@ -232,9 +239,10 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	} else {
 		'Select a mapped range or enter an address.'
 	}
-	children << label(note, 12, 109, frame.width - 24, 25, 12, muted, false)
+	note_y := if stacked { 145.0 } else { 109.0 }
+	children << label(note, 12, note_y, frame.width - 24, 25, 12, muted, false)
 	if has_bytes {
-		children << memory.memory_dump(ui2.rect(11, 139, frame.width - 22, math.max(frame.height - 150, 1)))
+		children << memory.memory_dump(ui2.rect(11, note_y + 30, frame.width - 22, math.max(frame.height - note_y - 41, 1)))
 		app.schedule_memory_reveal()
 	}
 	return panel(frame, children)
