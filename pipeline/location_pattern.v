@@ -110,8 +110,8 @@ fn (pattern &LocationSymbolPattern) matches(name &string) bool {
 	return true
 }
 
-fn (s &Session) locations_for_symbol_pattern(query &string, ignore_case bool) !LocationMatches {
-	pattern := parse_location_symbol_pattern(query, ignore_case)!
+fn (s &Session) locations_for_symbol_pattern(query &string, options LocationQueryOptions) !LocationMatches {
+	pattern := parse_location_symbol_pattern(query, options.ignore_case)!
 	mut builder := SymbolPageBuilder{ location_pattern: &pattern, limit: location_match_limit }
 	// Prefer the signature-free display name when both spellings match.
 	for f in s.program.functions {
@@ -127,6 +127,7 @@ fn (s &Session) locations_for_symbol_pattern(query &string, ignore_case bool) !L
 	s.symbol_definitions(&all, mut builder)
 	s.symbol_imports(mut builder)
 	s.symbol_exports(mut builder)
+	if options.dynamic_labels { s.add_dynamic_locations(mut builder) }
 	if builder.total == 0 {
 		if query.contains_any('*?') || query.contains('::') {
 			return error('No mapped symbols match ${*query}.')

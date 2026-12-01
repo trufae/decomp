@@ -69,12 +69,14 @@ fn test_recalled_relative_query_restores_case_setting_and_uses_new_origin() {
 			show_recent: true
 			origin:      NavigationPoint{ address: '0x601000' }
 		}
-		go_to_recent: [GoToQuery{ text: '+20', ignore_case: true }]
+		go_to_recent: [GoToQuery{ text: '+20', ignore_case: true, dynamic_labels: true }]
 	}
 	assert app.handle_go_to_event('go-to-recent:0')
-	assert app.go_to.query == '+20' && app.go_to.ignore_case && !app.go_to.show_recent
+	assert app.go_to.query == '+20' && app.go_to.ignore_case && app.go_to.dynamic_labels
+	assert !app.go_to.show_recent
 	app.submit_go_to()
 	mut request := ServiceRequest{}
 	assert app.requests.try_pop(mut request) == .success
 	assert request.address == '0x601000' && request.name == '+20' && request.ignore_case
+	assert request.dynamic_labels
 }

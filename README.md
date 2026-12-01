@@ -524,13 +524,18 @@ component to cross namespace levels, as in `alpha::**::run*`. A leading
 at the global `core` namespace. A plain unqualified name prefers an exact
 match. Use `**::run` to find the same name across all namespaces.
 
+Enable **Dynamic labels** to include generated names for unnamed recovered
+function entries (`FUN_`), branch targets (`LAB_`), and data reference
+targets (`DAT_`). The suffix is the hexadecimal virtual address, padded to
+at least eight digits. For example, `LAB_*` finds generated branch labels.
+
 File offsets are decimal unless prefixed with `0x`, as in `file(0x1000)`.
 Decoded instruction starts open in **Code**, and other mapped addresses
 open at the requested byte in **Memory**. When a symbol or file offset maps
 to several addresses, select a destination from the list.
 
 **Recent** recalls up to eight successful Go To queries for the open binary.
-Selecting one restores its text and case setting. Press **Go** to run it
+Selecting one restores its text and search options. Press **Go** to run it
 again from the current location.
 
 Choose **Next/Previous…** in **Go To**, or press **Command/Ctrl + Shift + G**,
@@ -725,7 +730,8 @@ returns bytes, operand metadata, effects, flow, and listing neighbors.
 
 `go_to` accepts an address, symbol name or pattern, expression, or
 `file(offset)` in `name`.
-Set `ignore_case` to true for case-insensitive symbol lookup. Supply the
+Set `ignore_case` to true for case-insensitive lookup or `dynamic_labels`
+to true to include generated labels. Supply the
 current location in `address` for relative expressions such as
 `+20`. File offset results report the total number of mapped addresses backed
 by the byte and return up to 40 destinations.

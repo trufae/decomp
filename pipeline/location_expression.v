@@ -5,9 +5,9 @@ import project
 import strconv
 
 struct LocationExpression {
-	session     &Session
-	source      &string
-	ignore_case bool
+	session &Session
+	source  &string
+	options LocationQueryOptions
 mut:
 	pos int
 }
@@ -119,7 +119,7 @@ fn (mut p LocationExpression) atom(depth int) !u64 {
 			return error('Invalid hexadecimal address literal ${token}.')
 		}
 	}
-	symbol := p.session.location_symbols(&token, 1, p.ignore_case)
+	symbol := p.session.location_symbols(&token, 1, p.options)
 	if symbol.total == 0 { return error('No mapped symbol named ${token}.') }
 	if symbol.total > 1 {
 		return error('Symbol ${token} has multiple addresses. Use a numeric address.')
@@ -128,11 +128,11 @@ fn (mut p LocationExpression) atom(depth int) !u64 {
 	return project.parse_address(&address)
 }
 
-fn (s &Session) evaluate_location(query &string, origin ?u64, ignore_case bool) !u64 {
+fn (s &Session) evaluate_location(query &string, origin ?u64, options LocationQueryOptions) !u64 {
 	if query.len > 1024 { return error('Address expressions must fit in 1024 bytes.') }
 	relative := query.starts_with('+') || query.starts_with('-')
 	if relative && origin == none { return error('A relative jump requires a current address.') }
-	mut parser := LocationExpression{ session: s, source: query, ignore_case: ignore_case }
+	mut parser := LocationExpression{ session: s, source: query, options: options }
 	value := parser.expression(0, 0, if relative { origin } else { none })!
 	parser.skip_spaces()
 	if parser.pos != query.len {

@@ -22,6 +22,7 @@ struct Request {
 	referenced_only  bool
 	match_case       bool
 	ignore_case      bool
+	dynamic_labels   bool
 	minimum          string
 	maximum          string
 	signed           bool
@@ -265,7 +266,10 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			} else {
 				?u64(project.parse_address(&req.address)!)
 			}
-			return json2.encode(s.resolve_location_query(&req.name, origin, req.ignore_case)!)
+			return json2.encode(s.resolve_location_with_options(&req.name, origin, pipeline.LocationQueryOptions{
+				ignore_case:    req.ignore_case
+				dynamic_labels: req.dynamic_labels
+			})!)
 		}
 		'navigate_unit' {
 			return json2.encode(s.navigate_unit(&req.address, &req.category, &req.scope)!)

@@ -190,6 +190,11 @@ queries in both case modes. Native workbench checks verified that **Recent**
 recalls the query and case setting and replays relative expressions from the
 current location.
 
+Go To **Dynamic labels** matched the three mapped Ghidra 12.2 labels on an
+x86-64 ELF with an unnamed function, branch target, and referenced data word.
+Ghidra also listed metadata labels in two file overlays. Decomp's dynamic
+labels use the loaded virtual address space.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

@@ -17,24 +17,26 @@ struct JumpResults {
 }
 
 struct GoToQuery {
-	text        string
-	ignore_case bool
+	text           string
+	ignore_case    bool
+	dynamic_labels bool
 }
 
 struct GoToView {
 mut:
-	open        bool
-	pending     bool
-	query       string
-	submitted   string
-	results     JumpResults
-	selected    int
-	note        string
-	nearby      bool
-	ignore_case bool
-	show_recent bool
-	unit_kind   string = 'instruction'
-	origin      NavigationPoint
+	open           bool
+	pending        bool
+	query          string
+	submitted      string
+	results        JumpResults
+	selected       int
+	note           string
+	nearby         bool
+	ignore_case    bool
+	dynamic_labels bool
+	show_recent    bool
+	unit_kind      string = 'instruction'
+	origin         NavigationPoint
 }
 
 fn (mut app Workbench) open_go_to() {
@@ -42,11 +44,12 @@ fn (mut app Workbench) open_go_to() {
 		return
 	}
 	app.go_to = GoToView{
-		open:        true
-		pending:     app.go_to.pending
-		unit_kind:   app.go_to.unit_kind
-		ignore_case: app.go_to.ignore_case
-		origin:      app.go_to_origin()
+		open:           true
+		pending:        app.go_to.pending
+		unit_kind:      app.go_to.unit_kind
+		ignore_case:    app.go_to.ignore_case
+		dynamic_labels: app.go_to.dynamic_labels
+		origin:         app.go_to_origin()
 	}
 	app.account_picker = ui2.SelectState{}
 	app.model_picker = ui2.SelectState{}
@@ -55,9 +58,10 @@ fn (mut app Workbench) open_go_to() {
 
 fn (mut app Workbench) close_go_to() {
 	app.go_to = GoToView{
-		pending:     app.go_to.pending
-		unit_kind:   app.go_to.unit_kind
-		ignore_case: app.go_to.ignore_case
+		pending:        app.go_to.pending
+		unit_kind:      app.go_to.unit_kind
+		ignore_case:    app.go_to.ignore_case
+		dynamic_labels: app.go_to.dynamic_labels
 	}
 }
 
@@ -77,12 +81,13 @@ fn (mut app Workbench) set_go_to_mode(nearby bool) {
 	if !app.go_to.open || app.go_to.pending || app.go_to.nearby == nearby { return }
 	origin := app.go_to_origin()
 	app.go_to = GoToView{
-		open:        true
-		nearby:      nearby
-		unit_kind:   app.go_to.unit_kind
-		ignore_case: app.go_to.ignore_case
-		origin:      origin
-		query:       if nearby { go_to_start(&origin) } else { '' }
+		open:           true
+		nearby:         nearby
+		unit_kind:      app.go_to.unit_kind
+		ignore_case:    app.go_to.ignore_case
+		dynamic_labels: app.go_to.dynamic_labels
+		origin:         origin
+		query:          if nearby { go_to_start(&origin) } else { '' }
 	}
 	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
 }
@@ -121,13 +126,18 @@ fn (mut app Workbench) recall_go_to(index int) {
 	entry := app.go_to_recent[index]
 	app.go_to.query = entry.text
 	app.go_to.ignore_case = entry.ignore_case
+	app.go_to.dynamic_labels = entry.dynamic_labels
 	app.go_to.clear_results()
 	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
 }
 
 fn (mut app Workbench) remember_go_to() {
 	if app.go_to.nearby || app.go_to.submitted == '' { return }
-	entry := GoToQuery{ text: app.go_to.submitted, ignore_case: app.go_to.ignore_case }
+	entry := GoToQuery{
+		text:           app.go_to.submitted
+		ignore_case:    app.go_to.ignore_case
+		dynamic_labels: app.go_to.dynamic_labels
+	}
 	mut recent := [entry]
 	for older in app.go_to_recent {
 		if recent.len == go_to_recent_limit { break }
@@ -149,10 +159,11 @@ fn (mut app Workbench) submit_go_to() {
 	app.go_to.submitted = query
 	app.go_to.note = 'Finding location…'
 	app.requests <- ServiceRequest{
-		op:          'go_to'
-		name:        query
-		address:     go_to_start(&view.origin)
-		ignore_case: view.ignore_case
+		op:             'go_to'
+		name:           query
+		address:        go_to_start(&view.origin)
+		ignore_case:    view.ignore_case
+		dynamic_labels: view.dynamic_labels
 	}
 }
 
@@ -221,6 +232,12 @@ fn (mut app Workbench) handle_go_to_event(event string) bool {
 		'go-to-ignore-case' {
 			if !app.go_to.nearby && !app.go_to.pending {
 				app.go_to.ignore_case = !app.go_to.ignore_case
+				app.go_to.clear_results()
+			}
+		}
+		'go-to-dynamic-labels' {
+			if !app.go_to.nearby && !app.go_to.pending {
+				app.go_to.dynamic_labels = !app.go_to.dynamic_labels
 				app.go_to.clear_results()
 			}
 		}

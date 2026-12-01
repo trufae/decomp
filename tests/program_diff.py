@@ -522,12 +522,39 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     navigator_project = work / 'navigator.fdproj'
     run_cli('project', 'init', old_code, '--dir', navigator_project)
     (navigator_project / 'annotations.jsonl').write_text('\n'.join(map(json.dumps, [
-        {'global': '0x402000', 'type': 'uint8_t'},
+        {'global': '0x402000', 'type': 'uint8_t', 'name': 'first_byte'},
         {'global': '0x402001', 'type': 'uint8_t'},
         {'global': '0x402004', 'type': 'uint8_t', 'name': 'third_byte'},
     ])) + '\n')
     run_cli('bookmark', old_code, 'set', '--dir', navigator_project, '--address', '0x402006',
             '--category', 'review')
+    labels = [
+        ('LAB_00401018', False, False, None),
+        ('LAB_00401018', True, False, '0x401018'),
+        ('::lab_0040101?', True, True, '0x401018'),
+        ('DAT_*', True, False, '0x402000'),
+        ('FUN_00401030', True, False, '0x401030'),
+        ('LAB_00401018 + 1', True, False, '0x401019'),
+        ('DAT_00402007', True, False, None),
+    ]
+    requests = [dict(op='go_to', name=query, dynamic_labels=enabled, ignore_case=folded)
+                for query, enabled, folded, _ in labels]
+    replies = list(map(json.loads, run_cli(
+        'serve', old_code, '--no-project', '--read-only',
+        input='\n'.join(map(json.dumps, requests)) + '\n').splitlines()))
+    assert len(replies) == len(labels)
+    for (query, _, _, address), reply in zip(labels, replies):
+        if address is None:
+            assert not reply['ok'], (query, reply)
+        else:
+            assert reply['ok'] and reply['result']['total'] == 1, (query, reply)
+            assert reply['result']['matches'][0]['address'] == address, (query, reply)
+
+    shadowed = json.loads(run_cli('serve', old_code, '--project', navigator_project, '--read-only',
+                                  input=json.dumps(dict(op='go_to', name='DAT_00402000',
+                                                       dynamic_labels=True)) + '\n'))
+    assert not shadowed['ok']
+
     destinations = [
         ('instruction', 'next', '0x401000', '0x401018'),
         ('instruction', 'previous', '0x401018', '0x401015'),
