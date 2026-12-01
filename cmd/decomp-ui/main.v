@@ -1,6 +1,7 @@
 module main
 
 import os
+import time
 import ui2
 
 const functions_id = 'function-list'
@@ -47,8 +48,11 @@ struct TranslationView {
 mut:
 	showing  bool
 	running  bool
+	thinking bool
+	account  string
 	note     string
-	elapsed  int
+	started  time.StopWatch
+	timer    ui2.TimerId
 	document CodeDocument
 	cancel   chan bool
 	updates  chan TranslationResult

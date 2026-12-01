@@ -121,6 +121,18 @@ fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
 	return panel(frame, children)
 }
 
+fn code_panel_note(id string, note string, frame ui2.Rect, size f64) ui2.Element {
+	style := ui2.TextStyle{ color: muted, size: size, lines: 0, valign: .top }
+	if !note.contains('\n') {
+		return ui2.label('', note, frame, style)
+	}
+	// Keep multiline progress selectable and scrollable in the native window.
+	return ui2.Element{
+		...ui2.text_area('${id}-note', note, frame, ui2.BoxStyle{ bg: panel_bg }, style)
+		readonly: true
+	}
+}
+
 fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, note string, line_numbers bool, actions ...ui2.Element) ui2.Element {
 	title_width := if actions.len > 0 { actions[0].frame.x - 14 } else { frame.width - 24 }
 	mut header := [label(title, 11, 0, title_width, 33, 14, text_fg, true)]
@@ -129,9 +141,14 @@ fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, no
 		ui2.view('', ui2.rect(1, 1, frame.width - 2, 33), ui2.BoxStyle{ bg: header_bg }, header),
 	]
 	if document.text != '' {
+		mut code_y := 35.0
+		if note != '' && frame.height >= 140 {
+			children << code_panel_note(id, note, ui2.rect(16, 44, frame.width - 32, 53), 12)
+			code_y = 104
+		}
 		editor := ui2.code_editor(
 			id:            id
-			frame:         ui2.rect(1, 35, frame.width - 2, math.max(frame.height - 36, 1))
+			frame:         ui2.rect(1, code_y, frame.width - 2, math.max(frame.height - code_y - 1, 1))
 			text:          document.text
 			font_size:     code_font_size
 			line_numbers:  line_numbers
@@ -145,13 +162,8 @@ fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, no
 		) or { panic(err) }
 		children << apply_code_runs(editor, ui2.code_editor_text_id(id), document.runs)
 	} else {
-		children << ui2.label('', note, ui2.rect(16, 46, frame.width - 32,
-			math.max(frame.height - 55, 18)), ui2.TextStyle{
-			color:  muted
-			size:   13
-			lines:  0
-			valign: .top
-		})
+		children << code_panel_note(id, note, ui2.rect(16, 46, frame.width - 32,
+			math.max(frame.height - 55, 18)), 13)
 	}
 	return panel(frame, children)
 }
@@ -160,6 +172,7 @@ fn build() ui2.Element {
 	mut app := unsafe { workbench }
 	app.collect_updates()
 	app.collect_translation()
+	app.schedule_translation_clock()
 	bounds := ui2.bounds()
 	width := math.max(bounds.width, 310)
 	height := math.max(bounds.height, 275)
@@ -185,7 +198,9 @@ fn build() ui2.Element {
 		app.function_panel(ui2.rect(13, body_y, side, body_height)),
 		code_panel('listing-${selection}', 'Disassembly',
 			ui2.rect(main_x, body_y, first_width, first_height), app.listing,
-			if app.listing_note != '' {
+			if app.listing.text != '' {
+				''
+			} else if app.listing_note != '' {
 				app.listing_note
 			} else {
 				'Select a function to view its instructions.'

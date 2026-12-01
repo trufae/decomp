@@ -3,6 +3,7 @@ module main
 import os
 import rand
 import time
+import ui2
 
 fn test_discovers_fusecode_accounts_and_uses_the_selected_credentials() {
 	home := os.join_path(os.temp_dir(), 'decomp-accounts-test-${rand.uuid_v4()}')
@@ -104,9 +105,16 @@ cat <<\EVENTS
 {"id":3,"result":{"thread":{"id":"test-thread"}}}
 EVENTS
 read -r request
-case "$request" in *"turn/start"*"test-thread"*"return 73;"*) ;; *) exit 7 ;; esac
+case "$request" in *"turn/start"*"test-thread"*"detailed"*"return 73;"*) ;; *) exit 7 ;; esac
+cat <<\EVENTS
+{"method":"turn/started","params":{"threadId":"test-thread"}}
+EVENTS
 wait_for "$0.start"
 cat <<\EVENTS
+{"method":"item/started","params":{"threadId":"test-thread","item":{"type":"agentMessage","id":"commentary","phase":"commentary","text":""}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"test-thread","itemId":"commentary","delta":"I will preserve the return value."}}
+{"method":"item/completed","params":{"threadId":"test-thread","item":{"type":"agentMessage","id":"commentary","phase":"commentary","text":"I will preserve the return value."}}}
+{"method":"item/reasoning/textDelta","params":{"threadId":"test-thread","itemId":"summary","delta":"Not a summary"}}
 {"method":"item/reasoning/summaryTextDelta","params":{"threadId":"test-thread","itemId":"summary","delta":"Checking integer widths."}}
 EVENTS
 wait_for "$0.code"
@@ -120,7 +128,7 @@ EVENTS
 wait_for "$0.finish"
 cat <<\EVENTS
 {"method":"item/completed","params":{"threadId":"test-thread","item":{"type":"agentMessage","id":"code","text":"int answer(void) { return 73; }"}}}
-{"method":"turn/completed","params":{"threadId":"test-thread","turn":{"status":"completed","error":null,"items":[]}}}
+{"method":"turn/completed","params":{"threadId":"test-thread","turn":{"status":"completed","error":null,"items":[{"type":"agentMessage","id":"commentary","phase":"commentary","text":"I will preserve the return value."}]}}}
 EVENTS
 exec sleep 30
 ') or { panic(err) }
@@ -128,7 +136,15 @@ exec sleep 30
 case " $* " in *" --output-format stream-json --verbose --include-partial-messages "*) ;; *) exit 7 ;; esac
 case "$(cat)" in *"return 73;"*) ;; *) exit 2 ;; esac
 cat <<\EVENTS
-{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"ignored"}}}
+{"type":"system","subtype":"init"}
+EVENTS
+wait_for "$0.start"
+cat <<\EVENTS
+{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}}
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Checking integer widths."}}}
+EVENTS
+wait_for "$0.code"
+cat <<\EVENTS
 {"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"```c\nint answer(void) {"}}}
 EVENTS
 wait_for "$0.continue"
@@ -157,21 +173,24 @@ EVENTS
 			}
 			app.translation_action()
 			path := os.join_path(bin, provider.str())
-			if provider == .codex {
-				mut watchdog := time.new_stopwatch()
-				for app.translation.running && app.translation.elapsed == 0
-					&& watchdog.elapsed() < 5 * time.second {
-					app.collect_translation()
-					time.sleep(10 * time.millisecond)
-				}
-				assert app.translation.running
-				assert app.translation.elapsed > 0
-				assert app.translation.document.text == ''
-				os.write_file(path + '.start', '') or { panic(err) }
-				wait_for_translation_preview(mut app, '', 'Checking integer widths.')
-				os.write_file(path + '.code', '') or { panic(err) }
+			bounds := ui2.rect(0, 0, 500, 500)
+			wait_for_translation_preview(mut app, '', '')
+			thinking_panel := app.decompiler_panel('test', bounds)
+			assert thinking_panel.children[0].children[0].text == 'Thinking…'
+			assert thinking_panel.children[1].text.contains('s elapsed')
+			os.write_file(path + '.start', '') or { panic(err) }
+			note := if provider == .codex {
+				'I will preserve the return value.\n\nChecking integer widths.'
+			} else {
+				'Checking integer widths.'
 			}
-			wait_for_translation_preview(mut app, 'int answer(void) {', '')
+			wait_for_translation_preview(mut app, '', note)
+			summary_view := app.decompiler_panel('test', bounds).children[1]
+			assert summary_view.kind == .text_area
+			assert summary_view.text.ends_with(note)
+			os.write_file(path + '.code', '') or { panic(err) }
+			wait_for_translation_preview(mut app, 'int answer(void) {', note)
+			assert app.decompiler_panel('test', bounds).children[1].text == note
 			os.write_file(path + '.continue', '') or { panic(err) }
 			wait_for_translation_preview(mut app, 'int answer(void) { return 73; }', '')
 			os.write_file(path + '.finish', '') or { panic(err) }
@@ -213,7 +232,8 @@ fn wait_for_translation_preview(mut app Workbench, text string, note string) {
 	mut watchdog := time.new_stopwatch()
 	for app.translation.running && watchdog.elapsed() < 5 * time.second {
 		app.collect_translation()
-		if app.translation.document.text == text && (note == '' || app.translation.note == note) {
+		if app.translation.thinking && app.translation.document.text == text
+			&& (note == '' || app.translation.note == note) {
 			assert app.translation.running
 			return
 		}

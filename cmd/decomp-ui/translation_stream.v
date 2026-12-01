@@ -11,17 +11,19 @@ struct TranslationStream {
 	model    string
 	prompt   string
 mut:
-	line    strings.Builder = strings.new_builder(4096)
-	code    strings.Builder = strings.new_builder(4096)
-	summary string
-	detail  string
-	reply   ClaudeTranslationEvent
-	changed bool
-	codex   CodexTranslation
+	line     strings.Builder = strings.new_builder(4096)
+	code     strings.Builder = strings.new_builder(4096)
+	summary  string
+	thinking bool
+	detail   string
+	reply    ClaudeTranslationEvent
+	changed  bool
+	codex    CodexTranslation
 }
 
 struct ClaudeTranslationEvent {
 	kind               string @[json: 'type']
+	subtype            string
 	parent_tool_use_id ?string
 	event              ClaudeTranslationDelta
 	result             string
@@ -30,13 +32,15 @@ struct ClaudeTranslationEvent {
 }
 
 struct ClaudeTranslationDelta {
-	kind  string @[json: 'type']
-	delta ClaudeTextDelta
+	kind          string @[json: 'type']
+	content_block ClaudeTextDelta
+	delta         ClaudeTextDelta
 }
 
 struct ClaudeTextDelta {
-	kind string @[json: 'type']
-	text string
+	kind     string @[json: 'type']
+	text     string
+	thinking string
 }
 
 fn (mut stream TranslationStream) feed(chunk string) ! {
@@ -66,12 +70,30 @@ fn (mut stream TranslationStream) finish_line() ! {
 
 fn (mut stream TranslationStream) read_claude(line string) ! {
 	event := json2.decode[ClaudeTranslationEvent](line) or { return }
-	if event.kind == 'stream_event' && event.parent_tool_use_id == none {
-		if event.event.kind == 'message_start' && stream.code.len > 0 {
-			stream.code.clear()
-			stream.changed = true
-		} else if event.event.kind == 'content_block_delta' && event.event.delta.kind == 'text_delta' {
-			stream.append_code(event.event.delta.text)!
+	if event.kind == 'system' && event.subtype == 'init' {
+		stream.begin_thinking()
+	} else if event.kind == 'stream_event' && event.parent_tool_use_id == none {
+		match event.event.kind {
+			'message_start' {
+				stream.begin_thinking()
+				if stream.code.len > 0 {
+					stream.code.clear()
+					stream.changed = true
+				}
+			}
+			'content_block_start' {
+				if event.event.content_block.kind == 'thinking' {
+					stream.append_summary(event.event.content_block.thinking, true)
+				}
+			}
+			'content_block_delta' {
+				match event.event.delta.kind {
+					'text_delta' { stream.append_code(event.event.delta.text)! }
+					'thinking_delta' { stream.append_summary(event.event.delta.thinking, false) }
+					else {}
+				}
+			}
+			else {}
 		}
 	} else if event.kind == 'result' {
 		stream.reply = event
@@ -81,6 +103,24 @@ fn (mut stream TranslationStream) read_claude(line string) ! {
 			stream.code.clear()
 			stream.append_code(event.result)!
 		}
+	}
+}
+
+fn (mut stream TranslationStream) begin_thinking() {
+	if !stream.thinking {
+		stream.thinking = true
+		stream.changed = true
+	}
+}
+
+fn (mut stream TranslationStream) append_summary(text string, new_section bool) {
+	stream.begin_thinking()
+	if new_section && stream.summary != '' && stream.summary.len + 2 <= translation_error_limit {
+		stream.summary += '\n\n'
+	}
+	if text != '' && stream.summary.len + text.len <= translation_error_limit {
+		stream.summary += text
+		stream.changed = true
 	}
 }
 
@@ -96,13 +136,14 @@ fn (stream &TranslationStream) output_limit_error() IError {
 	return error('${stream.provider.label()} returned too much output.')
 }
 
-fn (mut stream TranslationStream) preview(elapsed int) TranslationResult {
+fn (mut stream TranslationStream) preview() TranslationResult {
 	stream.changed = false
 	code := unwrap_translation(stream.code.spart(0, stream.code.len), true)
+	note := [stream.codex.commentary.trim_space(), stream.summary.trim_space()].filter(it != '').join('\n\n')
 	return TranslationResult{
 		document: CodeDocument{ text: code }
-		note:     stream.summary
-		elapsed:  elapsed
+		note:     note
+		thinking: stream.thinking
 	}
 }
 

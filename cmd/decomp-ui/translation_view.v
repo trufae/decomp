@@ -2,6 +2,7 @@ module main
 
 import math
 import os
+import time
 import ui2
 
 const translation_account_id = 'translation-account'
@@ -142,6 +143,7 @@ fn (mut app Workbench) apply_model_step(step ui2.SelectStep) {
 }
 
 fn (mut app Workbench) clear_translation() {
+	ui2.cancel_timer(app.translation.timer)
 	if app.translation.running {
 		app.translation.cancel.close()
 		app.translation.worker.wait()
@@ -176,7 +178,8 @@ fn (mut app Workbench) translation_action() {
 	app.translation = TranslationView{
 		showing: true
 		running: true
-		note:    'Translating with ${account.label()} · ${model.label}…'
+		account: '${account.label()} · ${model.label}'
+		started: time.new_stopwatch()
 		cancel:  cancel
 		updates: updates
 		worker:  worker
@@ -192,12 +195,19 @@ fn (mut app Workbench) collect_translation() {
 		if result.done {
 			app.translation.worker.wait()
 			app.translation.running = false
+			ui2.cancel_timer(app.translation.timer)
 		}
 		app.translation.document = result.document
-		app.translation.elapsed = result.elapsed
-		if result.done || result.note != '' {
-			app.translation.note = result.note
-		}
+		app.translation.thinking = result.thinking
+		app.translation.note = result.note
+	}
+}
+
+fn (mut app Workbench) schedule_translation_clock() {
+	if app.translation.running && app.translation.document.text == ''
+		&& !ui2.timer_pending(app.translation.timer) {
+		// The timer requests a new frame so elapsed time stays live while the CLI is quiet.
+		app.translation.timer = ui2.after(1, fn () {})
 	}
 }
 
@@ -220,16 +230,27 @@ fn (app &Workbench) decompiler_panel(id string, frame ui2.Rect) ui2.Element {
 		enabled: enabled
 	}
 	if app.translation.showing {
-		title := if app.translation.running { 'Translating…' } else { 'Translation' }
-		note := if app.translation.running && app.translation.elapsed > 0 {
-			'${app.translation.note}\n\n${app.translation.elapsed}s elapsed'
+		title := if !app.translation.running {
+			'Translation'
+		} else if app.translation.document.text != '' {
+			'Translating…'
+		} else if app.translation.thinking {
+			'Thinking…'
 		} else {
-			app.translation.note
+			'Starting translation…'
+		}
+		mut note := app.translation.note
+		if app.translation.running && app.translation.document.text == '' {
+			elapsed := int(app.translation.started.elapsed() / time.second)
+			status := '${app.translation.account} · ${elapsed}s elapsed'
+			note = if note == '' { status } else { '${status}\n\n${note}' }
 		}
 		return code_panel('translation-${id}', title, frame, app.translation.document,
 			note, true, action)
 	}
-	note := if app.code_note != '' {
+	note := if app.pseudocode.text != '' {
+		''
+	} else if app.code_note != '' {
 		app.code_note
 	} else {
 		'Select a function to view its pseudocode.'

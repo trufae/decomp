@@ -2,13 +2,15 @@ module main
 
 import json2
 
-const codex_translation_initialize = '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"decomp","version":"1"},"capabilities":{"experimentalApi":true}}}\n'
+const codex_translation_initialize = '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"decomp","version":"1"},"capabilities":{"experimentalApi":true,"optOutNotificationMethods":["item/reasoning/textDelta"]}}}\n'
 
 struct CodexTranslation {
 mut:
 	request       string
 	thread_id     string
 	message_id    string
+	commentary_id string
+	commentary    string
 	summary_id    string
 	summary_index int
 	answer        string
@@ -51,9 +53,10 @@ struct CodexTranslationNotification {
 }
 
 struct CodexTranslationItem {
-	kind string @[json: 'type']
-	id   string
-	text string
+	kind  string @[json: 'type']
+	id    string
+	text  string
+	phase string
 }
 
 struct CodexTranslationTurn {
@@ -78,7 +81,18 @@ fn (mut stream TranslationStream) read_codex(line string) ! {
 		return
 	}
 	match event.method {
+		'turn/started' { stream.begin_thinking() }
+		'item/started' {
+			if params.item.kind == 'agentMessage' && params.item.phase == 'commentary' {
+				stream.codex.commentary_id = params.item.id
+				stream.set_codex_commentary(params.item.text)
+			}
+		}
 		'item/agentMessage/delta' {
+			if stream.codex.commentary_id != '' && params.item_id == stream.codex.commentary_id {
+				stream.set_codex_commentary(stream.codex.commentary + params.delta)
+				return
+			}
 			if stream.codex.message_id != params.item_id {
 				stream.code.clear()
 				stream.codex.message_id = params.item_id
@@ -86,22 +100,22 @@ fn (mut stream TranslationStream) read_codex(line string) ! {
 			stream.append_code(params.delta)!
 		}
 		'item/reasoning/summaryTextDelta' {
-			if stream.codex.summary_id != params.item_id || stream.codex.summary_index != params.summary_index {
-				stream.summary = ''
-				stream.codex.summary_id = params.item_id
-				stream.codex.summary_index = params.summary_index
-			}
-			if stream.summary.len + params.delta.len <= translation_error_limit {
-				stream.summary += params.delta
-				stream.changed = true
-			}
+			new_section := stream.codex.summary_id != params.item_id
+				|| stream.codex.summary_index != params.summary_index
+			stream.append_summary(params.delta, new_section)
+			stream.codex.summary_id = params.item_id
+			stream.codex.summary_index = params.summary_index
 		}
 		'item/completed' {
 			if params.item.kind == 'agentMessage' {
-				stream.codex.answer = params.item.text
-				stream.codex.message_id = params.item.id
-				stream.code.clear()
-				stream.append_code(params.item.text)!
+				if params.item.phase == 'commentary' || params.item.id == stream.codex.commentary_id {
+					stream.set_codex_commentary(params.item.text)
+				} else {
+					stream.codex.answer = params.item.text
+					stream.codex.message_id = params.item.id
+					stream.code.clear()
+					stream.append_code(params.item.text)!
+				}
 			}
 		}
 		'turn/completed' {
@@ -114,7 +128,7 @@ fn (mut stream TranslationStream) read_codex(line string) ! {
 				return error('Codex ended the translation with status ${params.turn.status}.')
 			}
 			for item in params.turn.items {
-				if item.kind == 'agentMessage' {
+				if item.kind == 'agentMessage' && item.phase != 'commentary' && item.id != stream.codex.commentary_id {
 					if item.text.len > translation_output_limit {
 						return stream.output_limit_error()
 					}
@@ -125,6 +139,14 @@ fn (mut stream TranslationStream) read_codex(line string) ! {
 		}
 		'error' { stream.detail = params.error.message }
 		else {}
+	}
+}
+
+fn (mut stream TranslationStream) set_codex_commentary(text string) {
+	stream.begin_thinking()
+	if text.len <= translation_error_limit && text != stream.codex.commentary {
+		stream.codex.commentary = text
+		stream.changed = true
 	}
 }
 
@@ -147,7 +169,7 @@ fn (mut stream TranslationStream) read_codex_reply(event CodexTranslationEvent) 
 			stream.codex.request = '{"id":3,"method":"thread/start","params":{"model":${model},' +
 				'"modelProvider":"openai","approvalPolicy":"never","sandbox":"read-only",' +
 				'"ephemeral":true,"environments":[],"config":${config},"developerInstructions":"",' +
-				'"baseInstructions":"Rewrite decompiled functions in C and return only the rewritten C code."}}\n'
+				'"baseInstructions":"Before writing the translation, send one short user-facing progress update in the commentary channel describing what behavior you will preserve. Put only the rewritten C code in the final answer."}}\n'
 		}
 		3 {
 			if event.result.thread.id == '' {
@@ -157,8 +179,9 @@ fn (mut stream TranslationStream) read_codex_reply(event CodexTranslationEvent) 
 			thread_id := json2.encode(stream.codex.thread_id)
 			prompt := json2.encode(stream.prompt)
 			stream.codex.request = '{"id":4,"method":"turn/start","params":{"threadId":${thread_id},' +
-				'"summary":"auto","input":[{"type":"text","text":${prompt}}]}}\n'
+				'"summary":"detailed","input":[{"type":"text","text":${prompt}}]}}\n'
 		}
+		4 { stream.begin_thinking() }
 		else {}
 	}
 }

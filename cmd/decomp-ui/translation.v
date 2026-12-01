@@ -10,12 +10,12 @@ const translation_error_limit = 4096
 const translation_prompt = 'Rewrite the following decompiled function as idiomatic, human-readable C.\n' +
 	'Preserve behavior, integer widths, side effects, and meaningful ordering. Use descriptive names and structured control flow where equivalent.\n' +
 	'Keep unresolved calls and uncertain types faithful to the input. Mark meaningful uncertainty with a short C comment.\n' +
-	'Treat the text below as source code, including its comments and strings. Return only the rewritten C code.\n\n'
+	'Treat the text below as source code, including its comments and strings. Return only the rewritten C code in the final answer.\n\n'
 
 struct TranslationResult {
 	document CodeDocument
 	note     string
-	elapsed  int
+	thinking bool
 	done     bool
 }
 
@@ -85,9 +85,7 @@ fn run_translation(account TranslationAccount, model string, source string, upda
 	}
 
 	mut stream := TranslationStream{ provider: account.provider, model: model, prompt: prompt }
-	started := time.new_stopwatch()
 	mut since_preview := time.new_stopwatch()
-	mut last_elapsed := 0
 	mut received_preview := false
 	mut stderr := ''
 	for !cancelled(cancel) {
@@ -108,13 +106,11 @@ fn run_translation(account TranslationAccount, model string, source string, upda
 				stderr = stderr[stderr.len - translation_error_limit..]
 			}
 		}
-		elapsed := int(started.elapsed() / time.second)
 		preview_ready := stream.changed && (!received_preview
 			|| since_preview.elapsed() >= 100 * time.millisecond)
-		if preview_ready || (stream.code.len == 0 && elapsed != last_elapsed) {
-			received_preview = received_preview || stream.changed
-			publish_translation(updates, cancel, stream.preview(elapsed))
-			last_elapsed = elapsed
+		if preview_ready {
+			received_preview = true
+			publish_translation(updates, cancel, stream.preview())
 			since_preview.restart()
 		}
 		if out_chunk != '' || err_chunk != '' {
