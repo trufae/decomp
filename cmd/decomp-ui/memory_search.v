@@ -127,6 +127,7 @@ mut:
 	column_filter     MemoryColumnFilterView
 	columns           MemorySearchColumnPreferences
 	show_columns      bool
+	navigation        MemorySearchNavigation
 	show_highlights   bool = true
 	highlighted_bulk  map[string]MemorySelection
 	highlight_ranges  []MemorySelection
@@ -148,6 +149,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.find_order.clear()
 	view.find_highlight = ''
 	view.selected_matches.clear()
+	view.navigation.clear_focus()
 	view.removed_matches.clear()
 	view.table = MemorySearchTable{}
 	view.column_filter.draft = []
@@ -403,11 +405,13 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 		.previous {
 			app.memory_search.resume = app.memory_search.previous.pop()
 			app.memory_search.selected_matches.clear()
+			app.memory_search.navigation.clear_focus()
 		}
 		.next {
 			app.memory_search.previous << app.memory_search.resume
 			app.memory_search.resume = app.memory_search.result.next
 			app.memory_search.selected_matches.clear()
+			app.memory_search.navigation.clear_focus()
 		}
 		.find_previous, .find_next {
 			app.memory_search.remember_search()
@@ -497,6 +501,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	}
 	if app.handle_memory_columns(event) || app.handle_memory_combine(event) { return true }
 	if app.memory_search.handle_match_selection(event) { return true }
+	if app.handle_memory_search_navigation(event) { return true }
 	match event {
 		memory_search_pattern_id, memory_search_start_id, memory_search_end_id,
 		memory_search_alignment_id,
@@ -609,11 +614,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				app.memory_search.clear_preview()
 				return true
 			}
-			if !event.starts_with('memory-search-hit:') { return false }
-			address := event.all_after(':')
-			if !app.memory_search.show_recent && app.memory_search.match_is_visible(address) {
-				app.open_memory_at(address)
-			}
+			return false
 		}
 	}
 	return true

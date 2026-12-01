@@ -62,6 +62,7 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			if view.selected_matches.len == 0 { return true }
 			for address, _ in view.selected_matches {
 				view.removed_matches[address] = true
+				if address == view.navigation.focused { view.navigation.clear_focus() }
 				if address == view.find_highlight {
 					view.find_highlight = ''
 				}

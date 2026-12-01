@@ -362,8 +362,11 @@ results across pages, subject to the active filter. Both actions use the
 visible columns in table order. An ellipsis marks byte previews that end
 before the match does.
 Select a result to open its first byte in **Memory**. **Back** returns to the
-result list. Check rows and choose **Select in Memory** to highlight their
-full byte ranges. Overlapping and adjacent matches merge. **Search selection**
+result list. Turn off **Open results on single click** in the search options to
+select a result without leaving the list. Double-click a row or use **Open Match**
+to inspect it. Decomp remembers the setting across launches. Check rows and
+choose **Select in Memory** to highlight their full byte ranges. Overlapping
+and adjacent matches merge. **Search selection**
 searches those ranges and skips the gaps between them. Use the row checkboxes
 and **Remove selected** to trim the current result set. Removals stay in
 effect while paging. **Search** rebuilds

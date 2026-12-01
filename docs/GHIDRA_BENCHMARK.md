@@ -413,6 +413,14 @@ serialized column filter. The native check also removed the other preset
 and confirmed the applied rules still produced the same rows.
 [Ghidra saved column filters](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/columnfilter/ColumnFilterSaveManager.java)
 
+On the same ELF fixture, disabling single-click navigation retained the
+current location on a single click in the macOS `-prod` UI and in Ghidra
+12.2's results table. A double click opened `0x202161` in both tools.
+Re-enabling single-click navigation opened `0x202160` with one click.
+Decomp also restored the navigation preference after relaunch and opened
+the focused row through **Open Match**.
+[Ghidra memory search actions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Actions)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

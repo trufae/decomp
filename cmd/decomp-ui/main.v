@@ -117,6 +117,7 @@ fn (mut app Workbench) open(path string) {
 	app.memory_search = MemorySearchView{
 		show_highlights: app.memory_search.show_highlights
 		columns:         app.memory_search.columns
+		navigation:      MemorySearchNavigation{ double_click: app.memory_search.navigation.double_click }
 	}
 	app.program_text = ProgramTextView{}
 	app.scalars = ScalarSearchView{}
@@ -688,6 +689,7 @@ fn main() {
 	app.preference_dir = os.join_path(os.home_dir(), '.decomp')
 	app.load_translation_preferences()
 	app.load_memory_search_columns()
+	app.load_memory_search_navigation()
 	app.refresh_accounts()
 	if os.args.len == 2 {
 		app.open(os.args[1])

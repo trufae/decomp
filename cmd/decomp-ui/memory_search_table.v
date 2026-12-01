@@ -71,6 +71,7 @@ fn (mut view MemorySearchView) fail_match_filter(message string) {
 	view.table.filter_error = message
 	view.table.rows = []
 	view.selected_matches.clear()
+	view.navigation.clear_focus()
 }
 
 fn (view &MemorySearchView) all_bulk_matches() []ServiceMemoryBytes {
@@ -84,6 +85,7 @@ fn (view &MemorySearchView) all_bulk_matches() []ServiceMemoryBytes {
 }
 
 fn (mut view MemorySearchView) keep_visible_match_selection() {
+	if view.focused_match() == '' { view.navigation.clear_focus() }
 	if view.selected_matches.len == 0 { return }
 	mut selected := map[string]bool{}
 	for row in view.visible_matches() {
