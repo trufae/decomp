@@ -96,6 +96,14 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     }
     alias = with_data['symbols']['result']['symbols'][0]
     assert alias['address'] == counter and alias['mapped'] and alias['source'] == 'project'
+    jump = {'id': 1, 'op': 'go_to', 'name': 'allocation_count'}
+    lookup = lambda: json.loads(run('serve', binary, '--read-only', input=json.dumps(jump) + '\n'))['result']
+    assert lookup()['matches'] == [{'address': counter, 'function_address': '', 'name': 'allocation_count'}]
+    run('annotate', binary, 'func', other, '--name', 'allocation_count')
+    ambiguous = lookup()
+    assert ambiguous['total'] == 2
+    assert {row['address']: row['function_address'] for row in ambiguous['matches']} == {counter: '', other: other}
+    run('annotate', binary, 'func', other, '--clear-name')
     named_counter = json.loads(run('decompile', binary, '--function', 'node_new', '--json'))
     assert any(row['name'] == 'allocation_count' and row['comment'] == data_note for row in named_counter['globals'])
     before_invalid = records_file.read_bytes()

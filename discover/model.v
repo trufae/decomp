@@ -135,13 +135,18 @@ pub fn (p &Program) find_name(name &string) !int {
 	mut found := -1
 	for i in 0 .. p.functions.len {
 		f := &p.functions[i]
-		if f.name == *name || f.c_name == *name || f.demangled == *name || f.short_name == *name || identifier(&f.name) == *name || 'sub_${f.address:x}' == *name {
+		if f.matches_name(name) {
 			if found >= 0 { return error('ambiguous function ${*name}; select --address') }
 			found = i
 		}
 	}
 	if found < 0 { return error('no function named ${*name}') }
 	return found
+}
+
+pub fn (f &Function) matches_name(name &string) bool {
+	return f.name == *name || f.c_name == *name || f.demangled == *name || f.short_name == *name
+		|| identifier(&f.name) == *name || 'sub_${f.address:x}' == *name
 }
 
 pub fn identifier(name &string) string {

@@ -40,7 +40,9 @@ fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig, mod
 	} else {
 		'${app.format.to_upper()}  ·  ${app.architecture}  ·  ${app.path}'
 	}
-	title_x := 232.0
+	narrow := width < narrow_toolbar_width
+	title_x := if narrow { 14.0 } else { 321.0 }
+	title_y := if narrow { 54.0 } else { 10.0 }
 	title_width := if width < compact_toolbar_width {
 		width - title_x - 16
 	} else {
@@ -53,8 +55,13 @@ fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig, mod
 		}, ui2.TextStyle{ color: text_fg, size: 13, bold: true, align: .center }),
 		navigation_button(app, ui2.rect(144, 17, 36, 34), false),
 		navigation_button(app, ui2.rect(186, 17, 36, 34), true),
-		label(title, title_x, 10, title_width, 24, 16, text_fg, true),
-		label(subtitle, title_x, 35, title_width, 19, 12, muted, false),
+		ui2.Element{
+			...workspace_button('go-to-open', 'Go To…', ui2.rect(232, 17, 77, 34), false,
+				app.format != '' && !app.annotations.busy && !app.project_types.refreshing_project())
+			tooltip: 'Go to an address or symbol (Command or Control + G)'
+		},
+		label(title, title_x, title_y, title_width, 24, 16, text_fg, true),
+		label(subtitle, title_x, title_y + 25, title_width, 19, 12, muted, false),
 		ui2.select_box(accounts) or { panic(err) },
 		ui2.select_box(models) or { panic(err) },
 	])
@@ -177,7 +184,13 @@ fn build() ui2.Element {
 	side := math.min(270.0, width * 0.34)
 	main_x := side + 23
 	main_width := width - main_x - 12
-	toolbar_height := if width < compact_toolbar_width { 105.0 } else { 67.0 }
+	toolbar_height := if width < narrow_toolbar_width {
+		151.0
+	} else if width < compact_toolbar_width {
+		105.0
+	} else {
+		67.0
+	}
 	body_y := toolbar_height + workspace_tab_height(width) + 9
 	body_height := height - body_y - 39
 	stacked := width < 870
@@ -246,7 +259,9 @@ fn build() ui2.Element {
 		.bookmarks { children << app.bookmarks_panel(tool_frame) }
 	}
 	children << label(app.status, 14, height - 34, width - 28, 27, 12, muted, false)
-	if accounts.state.open {
+	if app.go_to.open {
+		children << app.go_to_dialog(ui2.rect(0, 0, width, height))
+	} else if accounts.state.open {
 		children << ui2.select_popup(accounts) or { panic(err) }
 	} else if models.state.open {
 		children << ui2.select_popup(models) or { panic(err) }

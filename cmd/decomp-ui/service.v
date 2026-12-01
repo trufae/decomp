@@ -178,6 +178,7 @@ enum UpdateKind {
 	string_details
 	symbols_page
 	annotations
+	go_to
 }
 
 struct Update {
@@ -199,6 +200,8 @@ struct Update {
 	symbol_results    ServiceSymbols
 	annotations       ServiceAnnotationFields
 	annotation_target AnnotationTarget
+	jump_results      JumpResults
+	query             string
 	cursor            int
 	err               string
 }
@@ -252,6 +255,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
+		if request.op == 'go_to' {
+			result := service.call[JumpResults](request) or {
+				publish(cancel, updates, Update{ kind: .go_to, query: request.name, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .go_to, query: request.name, jump_results: result })
+			continue
+		}
 		if request.op in ['function_annotations', 'line_annotations', 'global_annotations'] {
 			target := AnnotationTarget{ address: request.address, instruction: request.op == 'line_annotations', data: request.op == 'global_annotations' }
 			annotations := service.call[ServiceAnnotationFields](request) or {

@@ -166,6 +166,23 @@ assert read_only[14]['result'] == {'name': '', 'sig': '', 'comment': '', 'has_pr
 assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
+instruction_rows = re.findall(r'^  (0x[0-9a-f]+)  ([0-9a-f]+) ', disasm, re.M)
+instruction, _ = next((address, encoded) for address, encoded in instruction_rows if len(encoded) > 2)
+interior = hex(int(instruction, 16) + 1)
+jump_inputs = [instruction, '0' + str(int(instruction, 16)), interior, 'list_sum', header_address, '0xZZ',
+               '0xffffffffffffffff', 'no_such_symbol']
+jump_replies = [json.loads(line) for line in run('serve', fixture, '--read-only', input='\n'.join(
+    json.dumps({'id': i, 'op': 'go_to', 'name': value}) for i, value in enumerate(jump_inputs)
+) + '\n').splitlines()]
+assert jump_replies[0]['result'] == jump_replies[1]['result']
+assert jump_replies[0]['result']['matches'] == [
+    {'address': instruction, 'function_address': sum_address, 'name': 'list_sum'},
+]
+assert jump_replies[2]['result']['matches'] == [{'address': interior, 'function_address': '', 'name': ''}]
+assert jump_replies[3]['result']['total'] == 1  # The file symbol and recovered function share an address.
+assert jump_replies[3]['result']['matches'][0]['address'] == sum_address
+assert jump_replies[4]['result']['matches'][0]['function_address'] == ''
+assert all(not reply['ok'] for reply in jump_replies[5:])
 assert not project_dir.exists()
 assert json.loads(run('project', 'types', fixture, '--dir', project_dir, '--json')) == {
     'has_project': False, 'text': '', 'revision': '',

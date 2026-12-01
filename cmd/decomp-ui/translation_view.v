@@ -7,7 +7,8 @@ import ui2
 
 const translation_account_id = 'translation-account'
 const translation_model_id = 'translation-model'
-const compact_toolbar_width = 720.0
+const compact_toolbar_width = 800.0
+const narrow_toolbar_width = 450.0
 const translation_model_width = 116.0
 const translation_picker_gap = 8.0
 const translation_picker_theme = ui2.ComponentTheme{
@@ -69,7 +70,7 @@ fn translation_account_frame(bounds ui2.Rect) ui2.Rect {
 	width := math.max(bounds.width, 310)
 	if width < compact_toolbar_width {
 		account_width := math.min(182.0, width - 28 - translation_model_width - translation_picker_gap)
-		return ui2.rect(14, 62, account_width, 33)
+		return ui2.rect(14, if width < narrow_toolbar_width { 108 } else { 62 }, account_width, 33)
 	}
 	return ui2.rect(width - 196 - translation_model_width - translation_picker_gap, 17, 182, 33)
 }

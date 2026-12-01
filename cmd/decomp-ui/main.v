@@ -37,7 +37,7 @@ mut:
 	function_list_frame  ui2.Rect
 	list_refresh_queued  bool
 	generation           int
-	requests             chan ServiceRequest = chan ServiceRequest{cap: 7}
+	requests             chan ServiceRequest = chan ServiceRequest{cap: 8}
 	updates              chan Update         = chan Update{cap: 4}
 	cancel               chan bool           = chan bool{}
 	accounts             []TranslationAccount
@@ -58,6 +58,7 @@ mut:
 	annotations          AnnotationView
 	project_types        ProjectTypesView
 	history              NavigationHistory
+	go_to                GoToView
 }
 
 const workbench = &Workbench{}
@@ -85,7 +86,7 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan ServiceRequest{cap: 7}
+	app.requests = chan ServiceRequest{cap: 8}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
@@ -98,6 +99,7 @@ fn (mut app Workbench) open(path string) {
 	app.annotations = AnnotationView{}
 	app.project_types = ProjectTypesView{}
 	app.history = NavigationHistory{}
+	app.go_to = GoToView{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -283,6 +285,9 @@ fn (mut app Workbench) collect_updates() {
 			.annotations {
 				app.receive_annotations(update)
 			}
+			.go_to {
+				app.receive_go_to(update)
+			}
 		}
 	}
 }
@@ -303,7 +308,7 @@ fn open_picker() {
 
 fn on_event(event string) {
 	mut app := unsafe { workbench }
-	if event == 'open' {
+	if event == 'open' && !app.go_to.open {
 		open_picker()
 		return
 	}
@@ -311,7 +316,7 @@ fn on_event(event string) {
 }
 
 fn (mut app Workbench) handle_workbench_event(event string) bool {
-	if event in ['navigation-back', 'navigation-forward'] {
+	if !app.go_to.open && event in ['navigation-back', 'navigation-forward'] {
 		app.navigate_history(event == 'navigation-forward')
 		return true
 	}
@@ -326,6 +331,7 @@ fn (mut app Workbench) handle_workbench_event(event string) bool {
 }
 
 fn (mut app Workbench) dispatch_event(event string) bool {
+	if app.handle_go_to_event(event) { return true }
 	if event == ui2.select_toggle_action(translation_account_id) && !app.account_picker.open {
 		app.refresh_accounts()
 	}
@@ -375,6 +381,19 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 
 fn on_key(event ui2.KeyEvent) {
 	mut app := unsafe { workbench }
+	if event.code == .g && (event.cmd || event.ctrl) && !event.alt && !event.shift {
+		ui2.consume_key()
+		app.open_go_to()
+		ui2.refresh()
+		return
+	}
+	if app.go_to.open {
+		if app.handle_go_to_key(event) {
+			ui2.consume_key()
+			ui2.refresh()
+		}
+		return
+	}
 	if app.account_picker.open {
 		if step := ui2.select_key(app.translation_account_picker(ui2.bounds()), event) {
 			app.apply_account_step(step)

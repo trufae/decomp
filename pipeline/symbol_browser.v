@@ -41,6 +41,7 @@ pub:
 
 struct SymbolPageBuilder {
 	needle string
+	exact  string
 	cursor int
 	limit  int
 mut:
@@ -50,17 +51,33 @@ mut:
 }
 
 fn (mut builder SymbolPageBuilder) add(row &SymbolBrowserRow, key &string) {
+	if builder.exact != '' {
+		if row.name != builder.exact && row.demangled != builder.exact { return }
+		address := row.navigation_address()
+		if address != '' { builder.add_match(row, &address) }
+		return
+	}
 	if builder.needle.len > 0 {
 		fields := [row.name, row.demangled, row.library, row.address, row.slot, row.stub,
 			row.forwarder, row.version]
 		if !fields.any(utf8.to_lower(it).contains(builder.needle)) { return }
 	}
+	builder.add_match(row, key)
+}
+
+fn (mut builder SymbolPageBuilder) add_match(row &SymbolBrowserRow, key &string) {
 	if *key in builder.seen { return }
 	builder.seen[key.clone()] = true
 	if builder.total >= builder.cursor && builder.rows.len < builder.limit {
 		builder.rows << row.clone()
 	}
 	builder.total++
+}
+
+fn (row &SymbolBrowserRow) navigation_address() string {
+	if row.stub_mapped { return row.stub.clone() }
+	if row.slot_mapped { return row.slot.clone() }
+	return if row.mapped { row.address.clone() } else { '' }
 }
 
 fn (s &Session) symbol_definitions(category &string, mut builder SymbolPageBuilder) {

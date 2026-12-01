@@ -394,6 +394,11 @@ Use the toolbar arrows or **Command/Ctrl + [** and **Command/Ctrl + ]** to
 move back and forward through the current binary's workbench history.
 History restores linked addresses, view selections, and browser queries.
 
+**Go To…** (`Cmd/Ctrl+G`) accepts a hex address with `0x`, a decimal
+address, or an exact symbol name. Decoded instruction starts open in
+**Code**, and other mapped addresses open at the requested byte in
+**Memory**. When several locations share a name, select an address from the list.
+
 Open **Types** to edit the project's `types.h` declarations. **Save Types**
 checks the header and the signatures and types that depend on it, then
 refreshes Code. If another edit changed the header, the editor keeps your
