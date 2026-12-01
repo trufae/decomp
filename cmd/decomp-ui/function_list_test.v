@@ -45,4 +45,10 @@ fn test_function_list_renders_viewport_and_buffer_for_8000_functions() {
 	assert filtered.children[1].id == 'function:7999'
 	assert filtered.children[1].frame.y == 0
 	assert !app.function_list_needs_refresh()
+
+	app.filter_functions('')
+	app.scroll = 6400 * row_height
+	assert app.function_list_needs_refresh()
+	app.function_list_frame = ui2.Rect{}
+	assert !app.function_list_needs_refresh()
 }

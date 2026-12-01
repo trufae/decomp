@@ -27,7 +27,7 @@ fn (mut app Workbench) function_list() ui2.Element {
 }
 
 fn (app &Workbench) function_list_needs_refresh() bool {
-	if app.page != .code || app.matches.len == 0 || app.function_list_frame.height <= 0 {
+	if app.matches.len == 0 || app.function_list_frame.height <= 0 {
 		return false
 	}
 	// ui2 binary-searches the row boundaries. Keep the mounted rows while they

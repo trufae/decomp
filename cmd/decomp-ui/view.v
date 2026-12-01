@@ -187,6 +187,7 @@ fn build() ui2.Element {
 		workspace_tabs(app.page, toolbar_height, width),
 	]
 	tool_frame := ui2.rect(13, body_y, width - 26, body_height)
+	app.function_list_frame = ui2.Rect{}
 	match app.page {
 		.code {
 			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
