@@ -88,7 +88,8 @@ fn function_bytes(img &image.Image, function &discover.Function) ?(string, strin
 		previous = block.start + block.size
 		size += block.size
 	}
-	layout_digest := sha256.sum(layout.clone()).hex()
+	layout_for_digest := layout.clone()
+	layout_digest := sha256.sum(layout_for_digest).hex()
 	body.write(layout) or { return none }
 	return body.sum([]u8{}).hex(), layout_digest, size
 }
