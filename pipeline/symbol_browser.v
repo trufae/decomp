@@ -40,10 +40,11 @@ pub:
 }
 
 struct SymbolPageBuilder {
-	needle string
-	exact  string
-	cursor int
-	limit  int
+	needle           string
+	exact            string
+	location_pattern ?&LocationSymbolPattern
+	cursor           int
+	limit            int
 mut:
 	rows  []SymbolBrowserRow
 	total int
@@ -51,6 +52,15 @@ mut:
 }
 
 fn (mut builder SymbolPageBuilder) add(row &SymbolBrowserRow, key &string) {
+	if pattern := builder.location_pattern {
+		// A mangled spelling does not give a decoded name a second namespace.
+		if !(pattern.qualified && row.demangled != '') && pattern.matches(&row.name) {
+			builder.add_location_match(row, &row.name)
+		} else if pattern.matches(&row.demangled) {
+			builder.add_location_match(row, &row.demangled)
+		}
+		return
+	}
 	if builder.exact != '' {
 		if row.name != builder.exact && row.demangled != builder.exact { return }
 		address := row.navigation_address()
@@ -63,6 +73,13 @@ fn (mut builder SymbolPageBuilder) add(row &SymbolBrowserRow, key &string) {
 		if !fields.any(utf8.to_lower(it).contains(builder.needle)) { return }
 	}
 	builder.add_match(row, key)
+}
+
+fn (mut builder SymbolPageBuilder) add_location_match(row &SymbolBrowserRow, name &string) {
+	address := row.navigation_address()
+	if address != '' {
+		builder.add_match(&SymbolBrowserRow{ name: name.clone(), address: address, mapped: true }, &address)
+	}
 }
 
 fn (mut builder SymbolPageBuilder) add_match(row &SymbolBrowserRow, key &string) {

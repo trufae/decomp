@@ -509,11 +509,19 @@ move back and forward through the current binary's workbench history.
 History restores linked addresses, view selections, and browser queries.
 
 **Go To…** (`Cmd/Ctrl+G`) accepts a hex address with `0x`, a decimal
-address, an exact symbol name, an address expression, or `file(offset)`.
+address, a symbol name or pattern, an address expression, or `file(offset)`.
 For example, `main+10` adds 16 bytes to `main`, and `+20` adds 32 bytes
 to the current location. Expressions support `+`, `-`, `*`, `/`, `<<`,
 `>>`, and parentheses. Numbers in expressions are hexadecimal. Use double
 quotes around symbol names that contain spaces or expression operators.
+
+Symbol patterns are case-sensitive. Use `*` for any number of characters
+and `?` for one character within a name. Use `**` as a full namespace
+component to cross namespace levels, as in `alpha::**::run*`. A leading
+`::` anchors the path at the global namespace. For example,
+`core::run` also matches `alpha::core::run`, while `::core::run` starts
+at the global `core` namespace. A plain unqualified name prefers an exact
+match. Use `**::run` to find the same name across all namespaces.
 
 File offsets are decimal unless prefixed with `0x`, as in `file(0x1000)`.
 Decoded instruction starts open in **Code**, and other mapped addresses
@@ -710,7 +718,8 @@ source instruction and owning function when available. Results support
 optional `function_address` to identify its listing when code is shared. It
 returns bytes, operand metadata, effects, flow, and listing neighbors.
 
-`go_to` accepts an address, symbol, expression, or `file(offset)` in `name`.
+`go_to` accepts an address, symbol name or pattern, expression, or
+`file(offset)` in `name`.
 Supply the current location in `address` for relative expressions such as
 `+20`. File offset results report the total number of mapped addresses backed
 by the byte and return up to 40 destinations.

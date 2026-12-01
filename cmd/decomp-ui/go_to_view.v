@@ -17,7 +17,7 @@ fn (app &Workbench) go_to_dialog(frame ui2.Rect) ui2.Element {
 	} else if view.note != '' {
 		view.note
 	} else {
-		'0x401000+10  ·  +20  ·  file(0x1000)'
+		'ns::**::run*  ·  +20  ·  file(0x1000)'
 	}
 	mut children := [
 		label('Go To', 16, 9, width - 210, 29, 17, text_fg, true),

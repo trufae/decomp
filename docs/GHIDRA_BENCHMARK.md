@@ -180,6 +180,11 @@ directions, expression precedence, and decimal and hexadecimal file offsets.
 A separate Decomp fixture mapped the same file byte at two virtual addresses
 and returned both destinations.
 
+Go To symbol patterns matched all eight address sets from Ghidra 12.2's
+symbol matcher on a C++ ELF fixture. The queries covered relative and
+global-rooted paths, immediate-child matching, recursive namespace matching,
+and a single-character wildcard.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

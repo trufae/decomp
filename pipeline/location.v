@@ -117,6 +117,10 @@ pub fn (s &Session) resolve_location_from(input &string, origin ?u64) !LocationM
 	if query == '' { return error('Enter an address, symbol, or file offset.') }
 	if query.starts_with('file(') { return s.locations_for_file_offset(&query) }
 	arithmetic := query.contains_any('+-*/()<>"')
+	wildcards := query.contains_any('*?')
+	if (query.contains('::') && !arithmetic) || (query.starts_with('::') && wildcards) {
+		return s.locations_for_symbol_pattern(&query)
+	}
 	hexadecimal := query.starts_with('0x') || query.starts_with('0X')
 	if !arithmetic && (hexadecimal || query.bytes().all(it.is_digit())) {
 		address := strconv.parse_uint(query, if hexadecimal { 0 } else { 10 }, 64) or {
@@ -126,12 +130,24 @@ pub fn (s &Session) resolve_location_from(input &string, origin ?u64) !LocationM
 		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
 	}
 	builder := s.location_symbols(&query, location_match_limit)
-	if builder.total == 0 && arithmetic {
-		address := s.evaluate_location(&query, origin)!
+	if builder.total != 0 { return s.symbol_match_locations(&builder) }
+	if arithmetic {
+		address := s.evaluate_location(&query, origin) or {
+			// A single * can also be an operand wildcard. Preserve successful
+			// arithmetic and errors in explicitly written numeric expressions.
+			if wildcards && !hexadecimal && !query.contains_any('+-/()<>"')
+				&& !query.bytes().any(it.is_space()) {
+				return s.locations_for_symbol_pattern(&query)
+			}
+			return err
+		}
 		empty := ''
 		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
 	}
-	if builder.total == 0 { return error('No mapped symbol named ${query}.') }
+	return s.locations_for_symbol_pattern(&query)
+}
+
+fn (s &Session) symbol_match_locations(builder &SymbolPageBuilder) !LocationMatches {
 	mut matches := []LocationMatch{cap: builder.rows.len}
 	for row in builder.rows {
 		address := row.navigation_address()
