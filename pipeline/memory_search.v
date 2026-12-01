@@ -36,32 +36,39 @@ fn hex_nibble(character u8) !u8 {
 	if character.is_digit() { return character - `0` }
 	lower := character | 0x20
 	if lower >= `a` && lower <= `f` { return lower - `a` + 10 }
-	return error('Use hexadecimal digits, ? wildcards, and spaces between bytes.')
+	return error('Use hexadecimal digits and ? or . wildcards, with spaces between groups.')
 }
 
-fn hex_pattern(input &string) ![]MaskedByte {
+fn hex_pattern(query &MemorySearch) ![]MaskedByte {
+	if query.byte_order !in ['', 'little', 'big'] {
+		return error('Byte order must be little or big.')
+	}
 	mut result := []MaskedByte{}
-	mut value := u8(0)
-	mut mask := u8(0)
-	mut half := false
-	for character in input.bytes() {
-		if character.is_space() {
-			if half { return error('Enter two hex digits or wildcards per byte.') }
-			continue
+	for token in query.pattern.split_any(' \t\n\r\v\f') {
+		group := if token in ['?', '.'] {
+			token.repeat(2)
+		} else if token.len % 2 != 0 {
+			'0${token}'
+		} else {
+			token
 		}
-		value <<= 4
-		mask <<= 4
-		if character != `?` {
-			value |= hex_nibble(character)!
-			mask |= 0xf
-		}
-		half = !half
-		if !half {
+		width := group.len / 2
+		for i in 0 .. width {
+			index := 2 * if query.byte_order == 'little' { width - i - 1 } else { i }
+			mut value := u8(0)
+			mut mask := u8(0)
+			for digit in [group[index], group[index + 1]] {
+				value <<= 4
+				mask <<= 4
+				if digit !in [`?`, `.`] {
+					value |= hex_nibble(digit)!
+					mask |= 0xf
+				}
+			}
 			result << MaskedByte{ value: value, mask: mask }
-			if result.len > memory_pattern_limit { break }
+			if result.len > memory_pattern_limit { return result }
 		}
 	}
-	if half { return error('Enter two hex digits or wildcards per byte.') }
 	return result
 }
 
@@ -95,7 +102,7 @@ fn binary_pattern(input &string) ![]MaskedByte {
 
 fn parse_memory_pattern(query &MemorySearch) ![]MaskedByte {
 	pattern := match query.encoding {
-		'', 'hex' { hex_pattern(&query.pattern)! }
+		'', 'hex' { hex_pattern(query)! }
 		'binary' { binary_pattern(&query.pattern)! }
 		'decimal', 'float', 'double' { numeric_memory_pattern(query)! }
 		'ascii', 'utf8', 'utf16le', 'utf16be' { text_memory_pattern(query)! }

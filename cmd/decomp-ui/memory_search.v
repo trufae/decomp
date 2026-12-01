@@ -54,6 +54,7 @@ mut:
 	width            int = 32
 	unsigned         bool
 	byte_order       string = 'little'
+	hex_byte_order   string = 'big'
 	resume           string
 	previous         []string
 	result           ServiceMemorySearch
@@ -109,10 +110,14 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 		alignment:        alignment
 		width:            app.memory_search.width
 		unsigned:         app.memory_search.unsigned
-		byte_order:       app.memory_search.byte_order
+		byte_order:       app.memory_search.selected_byte_order()
 		ignore_case:      app.memory_search.ignore_case
 		escape_sequences: app.memory_search.escape_sequences
 	}
+}
+
+fn (view &MemorySearchView) selected_byte_order() string {
+	return if view.encoding == .hex { view.hex_byte_order } else { view.byte_order }
 }
 
 fn (mut app Workbench) receive_memory_search(update Update) {
@@ -174,8 +179,14 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				'memory-search-decimal' { app.memory_search.encoding = .decimal }
 				'memory-search-float' { app.memory_search.encoding = .float }
 				'memory-search-double' { app.memory_search.encoding = .double }
-				'memory-search-little' { app.memory_search.byte_order = 'little' }
-				'memory-search-big' { app.memory_search.byte_order = 'big' }
+				'memory-search-little', 'memory-search-big' {
+					order := event.all_after_last('-')
+					if app.memory_search.encoding == .hex {
+						app.memory_search.hex_byte_order = order
+					} else {
+						app.memory_search.byte_order = order
+					}
+				}
 				'memory-search-unsigned' {
 					app.memory_search.unsigned = !app.memory_search.unsigned
 				}

@@ -59,7 +59,7 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 
 fn memory_search_options_height(encoding MemorySearchEncoding) f64 {
 	if encoding == .decimal || encoding.text() { return 70 }
-	if encoding.numeric() { return 35 }
+	if encoding.numeric() || encoding == .hex { return 35 }
 	return 0
 }
 
@@ -67,7 +67,7 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	view := &app.memory_search
 	ready := app.format != '' && !view.busy
 	pattern_hint := match view.encoding {
-		.hex { 'Hex pattern, e.g. 48 8? ??' }
+		.hex { 'Hex groups, e.g. 1234 8? .' }
 		.binary { 'Binary bytes, e.g. 01111111 01??01.1' }
 		.decimal { 'Decimal integers, e.g. 42 120' }
 		.float, .double { 'Floating-point values, e.g. 3.14 -0.0' }
@@ -138,11 +138,12 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 				ui2.rect(134, options_y + 35, 138, 28), ready),
 		]
 	}
-	if view.encoding.numeric() {
+	if view.encoding.numeric() || view.encoding == .hex {
+		order := view.selected_byte_order()
 		children << workspace_button('memory-search-little', 'Little endian', ui2.rect(12, options_y, 102, 28),
-			view.byte_order == 'little', ready)
+			order == 'little', ready)
 		children << workspace_button('memory-search-big', 'Big endian', ui2.rect(120, options_y, 94, 28),
-			view.byte_order == 'big', ready)
+			order == 'big', ready)
 	}
 	if view.encoding == .decimal {
 		width_button := if narrow { 40.0 } else { 42.0 }

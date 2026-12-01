@@ -2,6 +2,16 @@ module pipeline
 
 import image
 
+fn test_hex_patterns_apply_byte_order_to_each_group_and_carry_masks() {
+	query := MemorySearch{ pattern: '1234\tA.B\r\n. ? 56', encoding: 'hex' }
+	entered := parse_memory_pattern(&query) or { panic(err) }
+	assert entered.map(it.value).hex() == '12340a0b000056'
+	assert entered.map(it.mask).hex() == 'ffffff0f0000ff'
+	little := parse_memory_pattern(&MemorySearch{ ...query, byte_order: 'little' }) or { panic(err) }
+	assert little.map(it.value).hex() == '34120b0a000056'
+	assert little.map(it.mask).hex() == 'ffff0fff0000ff'
+}
+
 fn test_memory_search_preserves_overlapping_hits_across_pages() {
 	s := Session{
 		img: image.Image{

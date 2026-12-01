@@ -284,8 +284,12 @@ choose **Whole Image**. The report counts file-backed bytes in address order,
 including ranges separated by holes. Choose **Byte Order** to compare the
 numeric checksum bytes directly with Ghidra.
 
-Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
-`48 8? ??`, where each `?` matches one nibble. **Binary** accepts up to eight
+Open **Search Memory** to find raw bytes. In **Hex**, spaces separate groups.
+**Big endian** reads the bytes in each group as entered, and **Little endian**
+reverses the bytes within each group. For example, `1234 56` matches
+`34 12 56` in little endian. An odd-length group has a leading zero.
+Use `?` or `.` to match any nibble, or put either wildcard in its own group
+to match any byte. **Binary** accepts up to eight
 bits per byte, with `?` or `.` for any single bit. Short groups have leading
 zeroes. **Text** supports **ASCII**, **UTF-8**, **UTF-16LE**, and **UTF-16BE**.
 Enable **Ignore case** to match either case of ASCII letters. Enable
@@ -702,9 +706,9 @@ and the values in hexadecimal, decimal where applicable, and Ghidra byte order.
 `binary`, `ascii`, `utf8`, `utf16le`, `utf16be`, `decimal`, `float`, or
 `double`, and optional `address` and `end` bounds. Text encodings accept
 boolean `ignore_case` (ASCII letters) and `escape_sequences` options. Decimal
-accepts a `width` in bits (default 32)
-and an `unsigned` flag. Numeric formats accept `byte_order` of `little`
-(default) or `big`.
+accepts a `width` in bits (default 32) and an `unsigned` flag. Hex and numeric
+formats accept `byte_order` of `little` or `big`. Hex defaults to `big`,
+and numeric formats default to `little`.
 Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.

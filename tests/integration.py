@@ -183,6 +183,8 @@ assert not read_only[19]['ok']
 memory_search_requests = [
     {'id': 'exact', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'wildcard', 'pattern': '7? ?? 4c 46', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'grouped-hex', 'pattern': '457. 464c', 'byte_order': 'little',
+     'end': hex(int(header_address, 16) + 4)},
     {'id': 'binary', 'pattern': '01111111 01??01.1 1001100 1000110', 'encoding': 'binary',
      'alignment': 4, 'end': hex(int(header_address, 16) + 4)},
     {'id': 'bad-binary', 'pattern': '000000000', 'encoding': 'binary'},
@@ -201,7 +203,8 @@ memory_search_requests = [
     {'id': 'bad-ascii', 'pattern': 'é', 'encoding': 'ascii'},
     {'id': 'too-short', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 3)},
     {'id': 'zero', 'pattern': '00', 'address': zero_address, 'end': zero_fill['end']},
-    {'id': 'bad-hex', 'pattern': '123'},
+    {'id': 'bad-hex', 'pattern': '12g'},
+    {'id': 'bad-hex-order', 'pattern': '1234', 'byte_order': 'middle'},
     {'id': 'bad-encoding', 'pattern': 'ab', 'encoding': 'utf32'},
     {'id': 'bad-bound', 'pattern': 'ab', 'address': '0xgarbage'},
 ]
@@ -211,6 +214,7 @@ search_replies = {reply['id']: reply for reply in map(json.loads, run(
 ).splitlines())}
 assert search_replies['exact']['result']['matches'] == [elf_bytes]
 assert search_replies['wildcard']['result'] == search_replies['exact']['result']
+assert search_replies['grouped-hex']['result'] == search_replies['exact']['result']
 assert search_replies['binary']['result'] == search_replies['exact']['result']
 assert search_replies['decimal']['result'] == search_replies['exact']['result']
 assert search_replies['literal']['result']['matches'] == [
@@ -222,7 +226,7 @@ assert search_replies['sensitive']['result']['matches'] == []
 assert search_replies['too-short']['result']['matches'] == []
 assert search_replies['zero']['result']['matches'] == [{'address': zero_address, 'hex': '00', 'length': 1}]
 assert all(not search_replies[key]['ok'] for key in (
-    'bad-hex', 'bad-encoding', 'bad-bound', 'bad-binary', 'bad-alignment',
+    'bad-hex', 'bad-hex-order', 'bad-encoding', 'bad-bound', 'bad-binary', 'bad-alignment',
     'decimal-overflow', 'negative-unsigned', 'bad-float', 'bad-ascii',
 ))
 checksum_queries = [

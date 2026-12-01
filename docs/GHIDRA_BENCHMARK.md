@@ -200,6 +200,16 @@ initialized ELF data mapping. The queries covered short binary groups,
 single-bit masks, and alignments of 1, 3, and 8 bytes. All 520 returned
 addresses agreed, including results reached through Decomp's continuation.
 
+For grouped hex searches on an x86-64 ELF data fixture, the production
+Decomp build and Ghidra 12.2 returned the same addresses and matched bytes
+for all seven queries. [Ghidra hex search format](https://raw.githubusercontent.com/NationalSecurityAgency/ghidra/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Formats.htm)
+
+| Hex queries | Identical results | Decomp hits | Ghidra hits |
+| --- | ---: | ---: | ---: |
+| Group order in big and little endian | 2 of 2 | 2 | 2 |
+| Odd-length groups with nibble masks | 2 of 2 | 2 | 2 |
+| Whole-byte and mixed wildcards | 3 of 3 | 6 | 6 |
+
 **Search Memory** also matched Ghidra 12.2 on seven numeric fixture queries.
 The encoded bytes and match addresses agreed for both byte orders, signed
 integer limits, the unsigned 64-bit maximum, negative zero, and rounding
