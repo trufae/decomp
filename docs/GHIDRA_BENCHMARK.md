@@ -364,6 +364,13 @@ The native check read the rendered byte styles and verified that toggling
 highlights and removing the match cleared the styling.
 [Ghidra listing byte highlighter](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemoryMatchHighlighter.java)
 
+**Filter results** in the native `-prod` UI and Ghidra 12.2's standard
+table filter each narrowed 602 ELF memory matches to the hit at
+`0x202453`. This hit was beyond Decomp's first result page. The native
+check also opened and removed the filtered hit, then cleared the filter
+and verified that the previous page and its navigation controls returned.
+[Ghidra memory search results table](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Results_Table)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

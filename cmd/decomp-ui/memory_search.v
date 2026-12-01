@@ -121,6 +121,7 @@ mut:
 	repeat_origin     ?NavigationPoint
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
+	filter            MemorySearchFilter
 	show_highlights   bool = true
 	highlighted_bulk  map[string]MemorySelection
 	highlight_ranges  []MemorySelection
@@ -143,6 +144,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.find_highlight = ''
 	view.selected_matches.clear()
 	view.removed_matches.clear()
+	view.filter = MemorySearchFilter{}
 	view.highlighted_bulk.clear()
 	view.highlight_ranges.clear()
 	view.highlights_dirty = false
@@ -160,15 +162,21 @@ fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
 
 fn (mut view MemorySearchView) query_edited() {
 	view.show_recent = false
-	view.find_highlight = ''
 	view.note = ''
+	view.clear_find_highlight()
 }
 
 fn (mut view MemorySearchView) set_find_origin(address string) {
 	if view.find_from == address { return }
 	view.find_from = address
-	view.find_highlight = ''
 	view.note = ''
+	view.clear_find_highlight()
+}
+
+fn (mut view MemorySearchView) clear_find_highlight() {
+	if view.find_highlight == '' { return }
+	view.find_highlight = ''
+	view.refresh_match_filter()
 }
 
 fn (mut view MemorySearchView) clear_preview() {
@@ -317,6 +325,7 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	view := &app.memory_search
 	origin := view.find_from.trim_space()
 	paging := move in [.previous, .next]
+	if paging && view.filter.active() { return }
 	if !paging && (view.pattern == '' || !view.has_search_scope()) { return }
 	if move.directional() && origin == '' { return }
 	resume := match move {
@@ -358,6 +367,10 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 
 fn (mut app Workbench) receive_memory_search(update Update) {
 	if !app.memory_search.busy { return }
+	if app.memory_search.filter.loading {
+		app.receive_memory_filter_page(update)
+		return
+	}
 	if app.memory_search.merge.operation != .replace {
 		app.receive_memory_merge(update)
 		return
@@ -439,6 +452,16 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	}
 	if event == 'memory-search-combine-cancel' {
 		app.memory_search.merge.cancelled = true
+		return true
+	}
+	if event == memory_search_filter_id || event == 'memory-search-clear-filter' {
+		if !app.memory_search.show_recent && (!app.memory_search.busy || app.memory_search.filter.loading) {
+			app.edit_memory_match_filter(if event == memory_search_filter_id {
+				ui2.text(event)
+			} else {
+				''
+			})
+		}
 		return true
 	}
 	if app.memory_search.busy { return true }

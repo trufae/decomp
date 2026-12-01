@@ -333,6 +333,9 @@ each match's first byte.
 For text and numeric formats, **Match value** decodes the bytes found using
 the selected encoding, width, signedness, and byte order. Text values show
 control characters and backslashes as escapes.
+Use **Filter results** to find rows by address, bytes, decoded value, label,
+or code unit. It searches across all result pages and includes directional
+and combined hits. **Clear Filter** returns to the page you were viewing.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. Check rows and choose **Select in Memory** to highlight their
 full byte ranges. Overlapping and adjacent matches merge. **Search selection**

@@ -64,11 +64,13 @@ fn (mut app Workbench) start_memory_merge(operation MemorySearchCombine) {
 
 	if view.combined {
 		app.memory_search.add_current_matches(view.combined_rows)
+	} else if view.filter.complete {
+		app.memory_search.add_current_matches(view.filter.bulk)
 	} else {
 		if saved := view.bulk_request {
 			if view.result.next != '' || view.previous.len > 0 {
 				app.memory_search.merge.reading_current = true
-				app.request_memory_merge_page(saved, '')
+				app.request_memory_replay_page(saved, '')
 				return
 			}
 		}
@@ -92,10 +94,10 @@ fn (mut app Workbench) search_new_matches() {
 		}
 	}
 	app.memory_search.merge.reading_current = false
-	app.request_memory_merge_page(app.memory_search.merge.new_query, '')
+	app.request_memory_replay_page(app.memory_search.merge.new_query, '')
 }
 
-fn (mut app Workbench) request_memory_merge_page(query ServiceRequest, resume string) {
+fn (mut app Workbench) request_memory_replay_page(query ServiceRequest, resume string) {
 	app.requests <- ServiceRequest{ ...query, resume: resume, limit: 500 }
 }
 
@@ -115,7 +117,7 @@ fn (mut app Workbench) receive_memory_merge(update Update) {
 		app.memory_search.add_current_matches(page.matches)
 		if page.next != '' {
 			if saved := app.memory_search.bulk_request {
-				app.request_memory_merge_page(saved, page.next)
+				app.request_memory_replay_page(saved, page.next)
 				return
 			}
 		}
@@ -126,7 +128,7 @@ fn (mut app Workbench) receive_memory_merge(update Update) {
 		app.memory_search.merge.incoming[hit.address] = hit
 	}
 	if page.next != '' {
-		app.request_memory_merge_page(app.memory_search.merge.new_query, page.next)
+		app.request_memory_replay_page(app.memory_search.merge.new_query, page.next)
 		return
 	}
 

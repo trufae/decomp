@@ -10,6 +10,7 @@ const memory_search_recent_row_height = 46.0
 const memory_search_select_width = 30.0
 const memory_search_actions_width = 680.0
 const memory_search_pager_width = 424.0
+const memory_search_filter_height = 34.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
 	submit := if id == memory_search_find_from_id {
@@ -236,7 +237,7 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBy
 				...diff_option('memory-search-select-all', '', matches.len > 0 && view.selected_matches.len == matches.len,
 					ui2.rect(7, 0, 23, header_height), !view.busy && matches.len > 0)
 				accessibility_label: 'Select all visible matches'
-				tooltip:             'Select or clear the matches on this page'
+				tooltip:             'Select or clear the matches in the results list'
 			},
 			ui2.view('', ui2.rect(memory_search_select_width, 0, width, header_height), ui2.BoxStyle{ bg: header_bg }, header),
 		]),
@@ -364,7 +365,8 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	body << find_controls
 	action_height := if width < memory_search_actions_width { 31.0 } else { 0.0 }
 	pager_height := if width < memory_search_pager_width { 31.0 } else { 0.0 }
-	height := math.max(viewport_height, status_y + 119 + action_height + pager_height)
+	filter_height := if view.show_match_table() { memory_search_filter_height } else { 0.0 }
+	height := math.max(viewport_height, status_y + 119 + action_height + pager_height + filter_height)
 	body << app.memory_search_results(width, height, status_y, ready)
 	if height > viewport_height {
 		children << ui2.scroll_with_mode('memory-search-panel-scroll', viewport, panel_bg, .vertical_only, [
@@ -571,17 +573,24 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	count := view.result.matches.len
 	matches := view.visible_matches()
 	visible_count := matches.len
-	has_bulk := count > 0 || view.previous.len > 0 || view.result.next != ''
-	show_results := !view.show_recent && (has_bulk || visible_count > 0)
+	has_bulk := view.has_bulk_results()
+	has_pager := has_bulk && !view.filter.active()
+	show_results := view.show_match_table()
 	stack_actions := show_results && width < memory_search_actions_width
 	action_y := status_y + if stack_actions { 31.0 } else { 0.0 }
-	stack_pager := show_results && has_bulk && width < memory_search_pager_width
+	stack_pager := show_results && has_pager && width < memory_search_pager_width
 	pager_y := action_y + if stack_pager { 31.0 } else { 0.0 }
 	note := if view.merge.operation != .replace {
 		if view.merge.cancelled {
 			'Cancelling search combination…'
 		} else {
 			'Combining searches…'
+		}
+	} else if view.filter.loading {
+		if view.filter.text.trim_space() == '' {
+			'Cancelling result filter…'
+		} else {
+			'Loading all search results…'
 		}
 	} else if view.busy {
 		'Searching mapped bytes…'
@@ -591,6 +600,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'${view.selected_matches.len} selected'
 	} else if view.note != '' {
 		view.note
+	} else if view.filter.active() {
+		'${visible_count} filtered ${if visible_count == 1 { 'match' } else { 'matches' }}'
 	} else if app.format == '' {
 		app.status
 	} else if !view.has_code_types() {
@@ -611,11 +622,12 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'Leave addresses blank to search all mapped ranges.'
 	}
 	mut children := []ui2.Element{}
-	list_frame := ui2.rect(12, pager_y + 32, width - 24, math.max(height - pager_y - 44, 1))
+	list_y := pager_y + 32 + if show_results { memory_search_filter_height } else { 0.0 }
+	list_frame := ui2.rect(12, list_y, width - 24, math.max(height - list_y - 12, 1))
 	if view.show_recent {
 		children << view.recent_searches(list_frame)
 	} else if show_results {
-		remove_x := width - if has_bulk && !stack_pager { 268 } else { 144 }
+		remove_x := width - if has_pager && !stack_pager { 268 } else { 144 }
 		children << workspace_button('memory-search-make-selection', 'Select in Memory',
 			ui2.rect(remove_x - 130, action_y, 124, 26), false, ready && view.selected_matches.len > 0)
 		if view.merge.operation != .replace {
@@ -625,19 +637,36 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 			children << workspace_button('memory-search-remove-selected', 'Remove selected',
 				ui2.rect(remove_x, action_y, 132, 26), false, ready && view.selected_matches.len > 0)
 		}
-		if has_bulk {
+		if has_pager {
 			children << workspace_button('memory-search-prev', 'Previous', ui2.rect(width - 132, pager_y, 66, 26),
 				false, ready && view.previous.len > 0)
 			children << workspace_button('memory-search-next', 'Next', ui2.rect(width - 60, pager_y, 48, 26),
 				false, ready && view.result.next != '')
 		}
+		children << view.match_filter_controls(width, pager_y + 32, ready || view.filter.loading)
 		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
-		if has_bulk { 422 } else { 298 }
+		if has_pager { 422 } else { 298 }
 	} else {
 		24
 	}
 	children << label(note, 12, status_y, width - reserved, 26, 12, muted, false)
 	return children
+}
+
+fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool) []ui2.Element {
+	return [
+		ui2.Element{
+			...ui2.text_field_with_change(memory_search_filter_id, 'Filter results', view.filter.text,
+				ui2.rect(12, y, width - 101, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
+				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
+			enabled:             enabled
+			autocorrect:         false
+			accessibility_label: 'Filter results'
+			tooltip:             'Filter all results by address, bytes, value, label, or code unit'
+		},
+		workspace_button('memory-search-clear-filter', 'Clear Filter', ui2.rect(width - 83, y, 71, 28),
+			false, enabled && view.filter.text != ''),
+	]
 }

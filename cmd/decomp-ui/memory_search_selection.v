@@ -12,26 +12,37 @@ fn (mut view MemorySearchView) add_find_match(hit ServiceMemoryBytes) {
 	view.find_highlight = hit.address
 	view.find_from = hit.address
 	view.note = 'Found a match at ${hit.address}.'
+	view.refresh_match_filter()
 }
 
 fn (view &MemorySearchView) match_is_visible(address string) bool {
+	if view.filter.active() { return view.filter.rows.any(it.address == address) }
 	return address !in view.removed_matches
 		&& (address in view.find_matches || view.result.matches.any(it.address == address))
 }
 
 fn (view &MemorySearchView) visible_matches() []ServiceMemoryBytes {
-	mut matches := []ServiceMemoryBytes{cap: view.result.matches.len + view.find_order.len}
+	if view.filter.active() { return view.filter.rows }
+	return view.matches_with_directions(view.result.matches, '')
+}
+
+fn (view &MemorySearchView) matches_with_directions(bulk []ServiceMemoryBytes, needle string) []ServiceMemoryBytes {
+	hex_needle := needle.replace(' ', '')
+	mut matches := []ServiceMemoryBytes{}
 	if view.find_highlight != '' {
-		matches << view.find_matches[view.find_highlight]
+		hit := view.find_matches[view.find_highlight]
+		if hit.matches_result_filter(needle, hex_needle) { matches << hit }
 	}
 	for i := view.find_order.len - 1; i >= 0; i-- {
 		address := view.find_order[i]
 		if address != view.find_highlight && address !in view.removed_matches {
-			matches << view.find_matches[address]
+			hit := view.find_matches[address]
+			if hit.matches_result_filter(needle, hex_needle) { matches << hit }
 		}
 	}
-	for hit in view.result.matches {
-		if hit.address !in view.find_matches && hit.address !in view.removed_matches {
+	for hit in bulk {
+		if hit.address !in view.find_matches && hit.address !in view.removed_matches
+			&& hit.matches_result_filter(needle, hex_needle) {
 			matches << hit
 		}
 	}
@@ -62,6 +73,7 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			view.selected_matches.clear()
 			view.note = ''
 			view.highlights_dirty = true
+			view.refresh_match_filter()
 		}
 		else {
 			if !event.starts_with('memory-search-select:') { return false }
