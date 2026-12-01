@@ -335,9 +335,11 @@ alignment, then select **Search** to run it again.
 
 **Find Next** and **Find Previous** locate the nearest match strictly after
 or before **Find from**. Opening Search Memory starts from the current
-workbench location. Each hit updates that address and appears above the bulk
-results. Select the hit to inspect it in **Memory**. Searches stop at the
-range boundaries.
+workbench location. Found addresses accumulate above the bulk results, with
+the latest hit highlighted at the top. Revisiting a match or paging through
+bulk results keeps one row per address. Select any hit to inspect it in
+**Memory**. A fresh search or changed query clears the accumulated hits.
+Searches stop at the range boundaries.
 
 From **Code** or **Memory**, press **F3** or **Shift+F3** to repeat the last
 completed memory search forward or backward from the current location.

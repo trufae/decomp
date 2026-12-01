@@ -252,6 +252,12 @@ forward and backward searches, cursor exclusion, range boundaries,
 alignment, and a match spanning the starting address.
 [Ghidra incremental search actions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L306)
 
+Four directional finds on a 103-match ELF fixture accumulated the same three
+distinct addresses in Decomp's native `-prod` UI and Ghidra 12.2's results model.
+The sequence included revisiting an earlier hit and finding a hit beyond the
+first bulk page. Decomp kept checked rows during Find and displayed a single
+row when paging to the bulk results that also contained a directional hit.
+
 On a second x86-64 ELF with two functions and repeated data bytes, Decomp
 and Ghidra 12.2 agreed on eight repeat-search queries. Both returned
 instruction hits for four queries and data hits for three, with one reaching

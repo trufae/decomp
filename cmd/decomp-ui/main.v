@@ -637,6 +637,10 @@ fn on_scroll(id string) {
 		app.scroll_memory_ranges()
 		return
 	}
+	if id == memory_search_list_id {
+		ui2.request_refresh()
+		return
+	}
 	if id == flow_scroll_id {
 		app.scroll_control_flow()
 		return

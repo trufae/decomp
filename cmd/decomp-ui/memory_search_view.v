@@ -183,7 +183,7 @@ fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id str
 	])
 }
 
-fn (view &MemorySearchView) match_list(frame ui2.Rect, visible_count int) ui2.Element {
+fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBytes) ui2.Element {
 	width := frame.width - memory_search_select_width
 	columns := memory_search_columns(width, view.encoding.numeric() || view.encoding.text())
 	header_height := 25.0
@@ -201,31 +201,34 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect, visible_count int) ui2.El
 			label('Code unit', columns.unit_x, 0, width - columns.unit_x, header_height, 12, muted, true),
 		]
 	}
-	mut rows := []ui2.Element{cap: view.result.matches.len + 1}
-	if view.find_match.address != '' {
-		rows << view.selectable_match_row(&view.find_match, 'memory-search-found',
-			ui2.rect(0, 0, frame.width, columns.row_height), columns, true, false)
-	}
-	for index, hit in view.result.matches {
-		if hit.address == view.find_match.address || hit.address in view.removed_matches {
-			continue
+	layout := ui2.virtual_list_fixed(matches.len, columns.row_height, 0) or { panic(err) }
+	list := ui2.virtual_list(
+		id:                  memory_search_list_id
+		frame:               ui2.rect(0, header_height, frame.width, math.max(frame.height - header_height, 1))
+		layout:              layout
+		offset:              ui2.scroll_offset(memory_search_list_id)
+		theme:               ui2.ComponentTheme{ background: workspace_bg }
+		accessibility_label: 'Memory search results'
+		item:                fn [view, matches, columns] (index int, row ui2.Rect) ui2.Element {
+			hit := &matches[index]
+			return ui2.Element{
+				...view.selectable_match_row(hit, 'memory-search-hit:${hit.address}', row,
+					columns, hit.address == view.find_highlight, index % 2 == 1)
+				key: hit.address
+			}
 		}
-		rows << view.selectable_match_row(&hit, 'memory-search-hit:${index}',
-			ui2.rect(0, f64(rows.len) * columns.row_height, frame.width, columns.row_height),
-			columns, false, rows.len % 2 == 1)
-	}
+	) or { panic(err) }
 	return ui2.view('', frame, ui2.BoxStyle{ bg: workspace_bg }, [
 		ui2.view('', ui2.rect(0, 0, frame.width, header_height), ui2.BoxStyle{ bg: header_bg }, [
 			ui2.Element{
-				...diff_option('memory-search-select-all', '', visible_count > 0 && view.selected_matches.len == visible_count,
-					ui2.rect(7, 0, 23, header_height), !view.busy && visible_count > 0)
+				...diff_option('memory-search-select-all', '', matches.len > 0 && view.selected_matches.len == matches.len,
+					ui2.rect(7, 0, 23, header_height), !view.busy && matches.len > 0)
 				accessibility_label: 'Select all visible matches'
 				tooltip:             'Select or clear the matches on this page'
 			},
 			ui2.view('', ui2.rect(memory_search_select_width, 0, width, header_height), ui2.BoxStyle{ bg: header_bg }, header),
 		]),
-		ui2.scroll_persistent(memory_search_list_id, ui2.rect(0, header_height, frame.width,
-			math.max(frame.height - header_height, 1)), workspace_bg, rows),
+		ui2.Element{ ...list, persistent_scrollbars: true },
 	])
 }
 
@@ -498,7 +501,8 @@ fn (view &MemorySearchView) find_controls(width f64, y f64, ready bool) ([]ui2.E
 fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, ready bool) []ui2.Element {
 	view := &app.memory_search
 	count := view.result.matches.len
-	visible_count := view.visible_match_addresses().len
+	matches := view.visible_matches()
+	visible_count := matches.len
 	has_bulk := count > 0 || view.previous.len > 0 || view.result.next != ''
 	show_results := !view.show_recent && (has_bulk || visible_count > 0)
 	stack_actions := show_results && width < memory_search_actions_width
@@ -519,8 +523,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'Select at least one code type to search.'
 	} else if (has_bulk || view.removed_matches.len > 0) && visible_count == 0 {
 		'No visible matches on this page.'
-	} else if view.removed_matches.len > 0 && visible_count > 0 {
-		'${visible_count} visible matches'
+	} else if (view.removed_matches.len > 0 || view.find_order.len > 0) && visible_count > 0 {
+		'${visible_count} visible ${if visible_count == 1 { 'match' } else { 'matches' }}'
 	} else if count > 0 {
 		'${view.previous.len * memory_search_page_size + 1}–${view.previous.len * memory_search_page_size + count} matches'
 	} else if view.selection_scope.len > 0 {
@@ -546,7 +550,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 			children << workspace_button('memory-search-next', 'Next', ui2.rect(width - 60, pager_y, 48, 26),
 				false, ready && view.result.next != '')
 		}
-		children << view.match_list(list_frame, visible_count)
+		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
 		if has_bulk { 422 } else { 298 }

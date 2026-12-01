@@ -107,7 +107,9 @@ mut:
 	hide_search       bool
 	hide_options      bool
 	find_from         string
-	find_match        ServiceMemoryBytes
+	find_matches      map[string]ServiceMemoryBytes
+	find_order        []string
+	find_highlight    string
 	repeat_origin     ?NavigationPoint
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
@@ -119,7 +121,9 @@ fn (mut view MemorySearchView) clear_results() {
 	view.resume = ''
 	view.note = ''
 	view.show_recent = false
-	view.find_match = ServiceMemoryBytes{}
+	view.find_matches.clear()
+	view.find_order.clear()
+	view.find_highlight = ''
 	view.selected_matches.clear()
 	view.removed_matches.clear()
 }
@@ -132,10 +136,7 @@ fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
 fn (mut view MemorySearchView) set_find_origin(address string) {
 	if view.find_from == address { return }
 	view.find_from = address
-	if !view.result.matches.any(it.address == view.find_match.address) {
-		view.selected_matches.delete(view.find_match.address)
-	}
-	view.find_match = ServiceMemoryBytes{}
+	view.find_highlight = ''
 	view.note = ''
 }
 
@@ -321,12 +322,7 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 			if update.memory_search.matches.len == 0 {
 				app.memory_search.note = app.memory_search.move.miss_message(app.memory_search.find_from.trim_space())
 			} else {
-				hit := update.memory_search.matches[0]
-				app.memory_search.selected_matches.clear()
-				app.memory_search.removed_matches.delete(hit.address)
-				app.memory_search.find_match = hit
-				app.memory_search.find_from = hit.address
-				app.memory_search.note = 'Found a match at ${hit.address}.'
+				app.memory_search.add_find_match(update.memory_search.matches[0])
 				ui2.scroll_to_offset(memory_search_list_id, 0)
 			}
 			return
@@ -444,11 +440,6 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 			}
 			app.memory_search.clear_results()
 		}
-		'memory-search-found' {
-			if app.memory_search.find_match.address != '' && !app.memory_search.show_recent {
-				app.open_memory_at(app.memory_search.find_match.address)
-			}
-		}
 		'memory-search-recent' {
 			if app.memory_search.recent.len > 0 {
 				app.memory_search.show_recent = !app.memory_search.show_recent
@@ -469,12 +460,9 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				return true
 			}
 			if !event.starts_with('memory-search-hit:') { return false }
-			index := event.all_after(':').int()
-			if !app.memory_search.show_recent && index >= 0 && index < app.memory_search.result.matches.len {
-				address := app.memory_search.result.matches[index].address
-				if address !in app.memory_search.removed_matches {
-					app.open_memory_at(address)
-				}
+			address := event.all_after(':')
+			if !app.memory_search.show_recent && app.memory_search.match_is_visible(address) {
+				app.open_memory_at(address)
 			}
 		}
 	}

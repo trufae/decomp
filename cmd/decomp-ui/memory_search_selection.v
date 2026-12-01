@@ -2,29 +2,51 @@ module main
 
 import math
 
-fn (view &MemorySearchView) visible_match_addresses() []string {
-	mut addresses := []string{cap: view.result.matches.len + 1}
-	if view.find_match.address != '' {
-		addresses << view.find_match.address
+fn (mut view MemorySearchView) add_find_match(hit ServiceMemoryBytes) {
+	if hit.address !in view.find_matches {
+		view.find_order << hit.address
 	}
-	for hit in view.result.matches {
-		if hit.address != view.find_match.address && hit.address !in view.removed_matches {
-			addresses << hit.address
+	view.find_matches[hit.address] = hit
+	view.removed_matches.delete(hit.address)
+	view.find_highlight = hit.address
+	view.find_from = hit.address
+	view.note = 'Found a match at ${hit.address}.'
+}
+
+fn (view &MemorySearchView) match_is_visible(address string) bool {
+	return address !in view.removed_matches
+		&& (address in view.find_matches || view.result.matches.any(it.address == address))
+}
+
+fn (view &MemorySearchView) visible_matches() []ServiceMemoryBytes {
+	mut matches := []ServiceMemoryBytes{cap: view.result.matches.len + view.find_order.len}
+	if view.find_highlight != '' {
+		matches << view.find_matches[view.find_highlight]
+	}
+	for i := view.find_order.len - 1; i >= 0; i-- {
+		address := view.find_order[i]
+		if address != view.find_highlight && address !in view.removed_matches {
+			matches << view.find_matches[address]
 		}
 	}
-	return addresses
+	for hit in view.result.matches {
+		if hit.address !in view.find_matches && hit.address !in view.removed_matches {
+			matches << hit
+		}
+	}
+	return matches
 }
 
 fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 	if view.show_recent { return false }
 	match event {
 		'memory-search-select-all' {
-			addresses := view.visible_match_addresses()
-			clear := view.selected_matches.len == addresses.len
+			matches := view.visible_matches()
+			clear := view.selected_matches.len == matches.len
 			view.selected_matches.clear()
 			if !clear {
-				for address in addresses {
-					view.selected_matches[address] = true
+				for hit in matches {
+					view.selected_matches[hit.address] = true
 				}
 			}
 		}
@@ -32,8 +54,8 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			if view.selected_matches.len == 0 { return true }
 			for address, _ in view.selected_matches {
 				view.removed_matches[address] = true
-				if address == view.find_match.address {
-					view.find_match = ServiceMemoryBytes{}
+				if address == view.find_highlight {
+					view.find_highlight = ''
 				}
 			}
 			view.selected_matches.clear()
@@ -44,7 +66,7 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			address := event.all_after(':')
 			if address in view.selected_matches {
 				view.selected_matches.delete(address)
-			} else if address in view.visible_match_addresses() {
+			} else if view.match_is_visible(address) {
 				view.selected_matches[address] = true
 			}
 		}
@@ -54,9 +76,8 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 
 fn (view &MemorySearchView) selected_match_ranges() []MemorySelection {
 	mut hits := []MemorySelection{cap: view.selected_matches.len}
-	for index, hit in [view.find_match, ...view.result.matches] {
-		if hit.address !in view.selected_matches || hit.address in view.removed_matches { continue }
-		if index > 0 && hit.address == view.find_match.address { continue }
+	for hit in view.visible_matches() {
+		if hit.address !in view.selected_matches { continue }
 		start := parse_memory_address(hit.address) or { continue }
 		if hit.length <= 0 || u64(hit.length) > ~u64(0) - start { continue }
 		hits << MemorySelection{ start: start, end: start + u64(hit.length) }
