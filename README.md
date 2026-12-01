@@ -299,6 +299,9 @@ Enable **Ignore case** to match either case of ASCII letters. Enable
 **Float** and **Double** search for exact IEEE 754 encodings at 32 and 64 bits.
 For these numeric formats, select the byte order and separate consecutive
 values with spaces.
+The **Bytes** and **Mask** preview updates as you edit the pattern or change
+format options. Each mask bit set to 1 must match the corresponding bit in
+the byte sequence. Scroll the preview horizontally to inspect long patterns.
 Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
 Results include mapped zero-fill and stay within one mapped range per match.
@@ -713,6 +716,10 @@ Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.
 `limit` is the maximum number of matches per response, from 1 to 500.
+
+`preview_memory_pattern` accepts the same pattern and format options as
+`search_memory` and returns `bytes` and `mask` as hex strings without scanning the
+address space.
 
 `search_text` accepts a literal `grep` query, optional `category` of `labels`,
 `instructions`, or `comments`, a `match_case` boolean, and an optional exact

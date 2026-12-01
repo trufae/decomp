@@ -27,6 +27,12 @@ pub:
 	next    string
 }
 
+pub struct MemoryPatternPreview {
+pub:
+	bytes string
+	mask  string
+}
+
 struct MaskedByte {
 	value u8
 	mask  u8
@@ -101,6 +107,7 @@ fn binary_pattern(input &string) ![]MaskedByte {
 }
 
 fn parse_memory_pattern(query &MemorySearch) ![]MaskedByte {
+	if query.pattern.len > 4096 { return error('The search pattern is too long.') }
 	pattern := match query.encoding {
 		'', 'hex' { hex_pattern(query)! }
 		'binary' { binary_pattern(&query.pattern)! }
@@ -112,6 +119,15 @@ fn parse_memory_pattern(query &MemorySearch) ![]MaskedByte {
 		return error('The search pattern must encode 1 to ${memory_pattern_limit} bytes.')
 	}
 	return pattern
+}
+
+// Encode a pattern using the same byte and mask representation as the scanner.
+pub fn preview_memory_pattern(query &MemorySearch) !MemoryPatternPreview {
+	pattern := parse_memory_pattern(query)!
+	return MemoryPatternPreview{
+		bytes: pattern.map(it.value).hex()
+		mask:  pattern.map(it.mask).hex()
+	}
 }
 
 fn memory_pattern_matches(file &[]u8, offset u64, pattern &[]MaskedByte) bool {
@@ -131,7 +147,6 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	}
 	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
 	alignment := u64(query.alignment)
-	if query.pattern.len > 4096 { return error('The search pattern is too long.') }
 	pattern := parse_memory_pattern(query)!
 	lower := memory_bound_address(&query.start, 0)!
 	upper := memory_bound_address(&query.end, ~u64(0))!

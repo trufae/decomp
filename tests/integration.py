@@ -171,6 +171,7 @@ assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
 assert 'search_memory' in read_only[6]['result']['operations']
+assert 'preview_memory_pattern' in read_only[6]['result']['operations']
 assert 'search_text' in read_only[6]['result']['operations']
 assert 'relocations_page' in read_only[6]['result']['operations']
 binding = next(row for row in read_only[18]['result']['rows'] if row['symbol'] == 'calloc')
@@ -229,6 +230,27 @@ assert all(not search_replies[key]['ok'] for key in (
     'bad-hex', 'bad-hex-order', 'bad-encoding', 'bad-bound', 'bad-binary', 'bad-alignment',
     'decimal-overflow', 'negative-unsigned', 'bad-float', 'bad-ascii',
 ))
+preview_requests = [
+    {'pattern': '457. 464c', 'byte_order': 'little'},
+    {'pattern': '01111111 01??01.1', 'encoding': 'binary'},
+    {'pattern': r'Wi\0', 'encoding': 'utf16be', 'ignore_case': True, 'escape_sequences': True},
+    {'pattern': '-1 4660', 'encoding': 'decimal', 'width': 16},
+    {'pattern': '12g'},
+    {'pattern': '00' * 257},
+    {'pattern': ' ' * 4097},
+]
+preview_replies = list(map(json.loads, run(
+    'serve', fixture, '--read-only', input=''.join(
+        json.dumps({'op': 'preview_memory_pattern', **request}) + '\n' for request in preview_requests
+    )
+).splitlines()))
+assert [reply['result'] for reply in preview_replies[:4]] == [
+    {'bytes': '70454c46', 'mask': 'f0ffffff'},
+    {'bytes': '7f45', 'mask': 'ffcd'},
+    {'bytes': '005700490000', 'mask': 'ffdfffdfffff'},
+    {'bytes': 'ffff3412', 'mask': 'ffffffff'},
+]
+assert all(not reply['ok'] for reply in preview_replies[4:])
 checksum_queries = [
     {'address': header_address, 'end': hex(int(header_address, 16) + 4)},
     {'address': header_address, 'end': hex(int(header_address, 16) + 4), 'scope': 'xor', 'complement': 'ones'},

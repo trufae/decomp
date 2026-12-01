@@ -227,6 +227,17 @@ returned identical addresses and bytes for eight of nine queries.
 With **Ignore case** enabled, Decomp found `ÉTAG` for the query `Étag`.
 Ghidra 12.2 returned no hit for that query. Both found the exact-case match.
 
+The live **Bytes** and **Mask** preview exposes the same encoded pattern that
+Decomp searches. The production build and Ghidra 12.2 produced identical byte
+and mask pairs for all 15 sampled inputs. [Ghidra Search Memory controls](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#search_controls)
+
+| Preview format | Identical byte and mask pairs |
+| --- | ---: |
+| Hex with byte order, padding, and wildcards | 7 of 7 |
+| Binary with bit wildcards | 1 of 1 |
+| ASCII, UTF-8, UTF-16LE, and UTF-16BE | 4 of 4 |
+| Decimal, Float, and Double | 3 of 3 |
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

@@ -204,6 +204,7 @@ enum UpdateKind {
 	memory_bytes
 	checksums
 	memory_search
+	memory_pattern
 	program_text
 	scalar_search
 	comments_page
@@ -238,6 +239,7 @@ struct Update {
 	memory_bytes      ServiceMemoryBytes
 	checksums         ChecksumReport
 	memory_search     ServiceMemorySearch
+	memory_pattern    ServiceMemoryPattern
 	program_text      ServiceProgramText
 	scalars           ServiceScalars
 	string_results    ServiceStrings
@@ -440,6 +442,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .memory_search, memory_search: result })
+			continue
+		}
+		if request.op == 'preview_memory_pattern' {
+			update := Update{ kind: .memory_pattern, cursor: request.cursor }
+			result := service.call[ServiceMemoryPattern](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, memory_pattern: result })
 			continue
 		}
 		if request.op == 'search_scalars' {

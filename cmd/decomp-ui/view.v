@@ -286,7 +286,10 @@ fn build() ui2.Element {
 		.memory { children << app.memory_panel(tool_frame) }
 		.checksums { children << app.checksums_panel(tool_frame) }
 		.sections { children << app.sections_panel(tool_frame) }
-		.memory_search { children << app.memory_search_panel(tool_frame) }
+		.memory_search {
+			app.request_memory_pattern_preview()
+			children << app.memory_search_panel(tool_frame)
+		}
 		.program_text { children << app.program_text_panel(tool_frame) }
 		.scalars { children << app.scalar_search_panel(tool_frame) }
 		.strings { children << app.string_browser_panel(tool_frame) }

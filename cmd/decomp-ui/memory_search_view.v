@@ -5,6 +5,7 @@ import ui2
 
 const memory_search_row_height = 31.0
 const memory_search_narrow_width = 420.0
+const memory_search_preview_height = 54.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
 	return ui2.Element{
@@ -16,13 +17,49 @@ fn memory_search_field(id string, hint string, title string, value string, frame
 	}
 }
 
-fn memory_search_preview(hex string) string {
-	mut groups := []string{cap: 24}
-	for i := 0; i + 1 < hex.len && i < 48; i += 2 {
-		groups << hex[i..i + 2]
+fn memory_search_hex_text(hex string, limit int) string {
+	length := math.min(hex.len / 2, limit)
+	mut groups := []string{cap: length}
+	for index in 0 .. length {
+		groups << hex[index * 2..index * 2 + 2]
 	}
-	preview := groups.join(' ')
-	return if hex.len > 48 { '${preview} …' } else { preview }
+	text := groups.join(' ')
+	return if hex.len > length * 2 { '${text} …' } else { text }
+}
+
+fn memory_search_preview(hex string) string {
+	return memory_search_hex_text(hex, 24)
+}
+
+fn (view &MemorySearchView) pattern_preview(frame ui2.Rect) ui2.Element {
+	box := ui2.BoxStyle{ bg: workspace_bg, radius: 5 }
+	if view.preview_error != '' {
+		message := ui2.label('', view.preview_error, ui2.rect(8, 2, frame.width - 16, frame.height - 4),
+			ui2.TextStyle{ color: text_fg, size: 12, lines: 3 })
+		return ui2.view('', frame, box, [
+			ui2.Element{ ...message, tooltip: view.preview_error },
+		])
+	}
+	length := view.preview.bytes.len / 2
+	bytes := if length == 0 { '—' } else { memory_search_hex_text(view.preview.bytes, length) }
+	mask := if length == 0 { '—' } else { memory_search_hex_text(view.preview.mask, length) }
+	viewport_width := frame.width - 55
+	text_width := math.max(viewport_width, f64(bytes.len) * 8 + 8)
+	lines := [
+		memory_mono(bytes, ui2.rect(0, 0, text_width, 21), text_fg, .left, false),
+		memory_mono(mask, ui2.rect(0, 21, text_width, 21), muted, .left, false),
+	]
+	viewport := ui2.rect(49, 0, viewport_width, frame.height)
+	sequence := if text_width > viewport_width {
+		ui2.scroll_with_mode(memory_search_preview_id, viewport, workspace_bg, .horizontal_only, lines)
+	} else {
+		ui2.view('', viewport, ui2.BoxStyle{ bg: workspace_bg }, lines)
+	}
+	return ui2.view('', frame, box, [
+		label('Bytes', 8, 0, 38, 21, 12, muted, false),
+		label('Mask', 8, 21, 38, 21, 12, muted, false),
+		sequence,
+	])
 }
 
 fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
@@ -47,7 +84,8 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
 }
 
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
-	minimum := 330.0 + if frame.width < memory_search_narrow_width { 34.0 } else { 0.0 } +
+	minimum := 330.0 + memory_search_preview_height +
+		if frame.width < memory_search_narrow_width { 34.0 } else { 0.0 } +
 		memory_search_options_height(app.memory_search.encoding)
 	if frame.height < minimum {
 		return ui2.scroll_with_mode('memory-search-panel-scroll', frame, workspace_bg, .vertical_only, [
@@ -78,9 +116,10 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	range_width := (frame.width - 31) / 2
 	narrow := frame.width < memory_search_narrow_width
 	offset := if narrow { 34.0 } else { 0.0 }
-	alignment_y := 171 + offset
+	range_y := 112 + offset + memory_search_preview_height
+	alignment_y := range_y + 59
 	options_y := alignment_y + 35
-	status_y := 211 + offset + memory_search_options_height(view.encoding)
+	status_y := range_y + 99 + memory_search_options_height(view.encoding)
 	count := view.result.matches.len
 	note := if view.busy {
 		'Searching mapped bytes…'
@@ -102,12 +141,13 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 			ui2.rect(12, 76 + offset, frame.width - 97, 32), ready),
 		workspace_button('memory-search-run', 'Search', ui2.rect(frame.width - 78, 76 + offset, 66, 32), true,
 			ready && view.pattern != ''),
-		label('Start address', 12, 112 + offset, range_width, 19, 12, muted, false),
-		label('End address (exclusive)', 19 + range_width, 112 + offset, range_width, 19, 12, muted, false),
+		view.pattern_preview(ui2.rect(12, 112 + offset, frame.width - 24, memory_search_preview_height - 4)),
+		label('Start address', 12, range_y, range_width, 19, 12, muted, false),
+		label('End address (exclusive)', 19 + range_width, range_y, range_width, 19, 12, muted, false),
 		memory_search_field(memory_search_start_id, 'Optional', 'Start address', view.start,
-			ui2.rect(12, 134 + offset, range_width, 29), ready),
+			ui2.rect(12, range_y + 22, range_width, 29), ready),
 		memory_search_field(memory_search_end_id, 'Optional', 'Exclusive end address', view.end,
-			ui2.rect(19 + range_width, 134 + offset, range_width, 29), ready),
+			ui2.rect(19 + range_width, range_y + 22, range_width, 29), ready),
 		label('Alignment (bytes)', 12, alignment_y, 115, 28, 12, muted, false),
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
 			ui2.rect(128, alignment_y, 100, 28), ready),
