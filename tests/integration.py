@@ -184,6 +184,8 @@ assert binding['original_bytes'] == fixture.read_bytes()[offset:offset + binding
 assert not read_only[19]['ok']
 memory_search_requests = [
     {'id': 'exact', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'context', 'pattern': '7f454c46', 'include_context': True,
+     'end': hex(int(header_address, 16) + 4)},
     {'id': 'wildcard', 'pattern': '7? ?? 4c 46', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'grouped-hex', 'pattern': '457. 464c', 'byte_order': 'little',
      'end': hex(int(header_address, 16) + 4)},
@@ -215,6 +217,9 @@ search_replies = {reply['id']: reply for reply in map(json.loads, run(
                                                  for request in memory_search_requests) + '\n'
 ).splitlines())}
 assert search_replies['exact']['result']['matches'] == [elf_bytes]
+assert search_replies['context']['result']['matches'] == [
+    {**elf_bytes, 'context': {'kind': 'undefined', 'unit': 'Undefined data'}}
+]
 assert search_replies['wildcard']['result'] == search_replies['exact']['result']
 assert search_replies['grouped-hex']['result'] == search_replies['exact']['result']
 assert search_replies['binary']['result'] == search_replies['exact']['result']

@@ -267,6 +267,12 @@ last byte of defined data. The fixture explicitly defined the four-byte object
 in Ghidra so both tools searched the same code and data layout.
 [Ghidra code-type filters](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L261)
 
+The **Label** and **Code unit** columns agreed with Ghidra 12.2 on exact
+labels, unit kinds, and containing unit addresses for 15 byte matches on the
+same fixture. The comparison included instruction interiors, all four bytes
+of the defined object, and undefined data.
+[Ghidra results columns](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L184)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

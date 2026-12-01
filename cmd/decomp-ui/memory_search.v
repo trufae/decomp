@@ -251,15 +251,16 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	app.memory_search.move = move
 	app.requests <- ServiceRequest{
 		...app.memory_search.pattern_request()
-		op:         if move.directional() { 'find_memory' } else { 'search_memory' }
-		address:    app.memory_search.start
-		end:        app.memory_search.end
-		resume:     resume
-		origin:     if move.directional() { origin } else { '' }
-		scope:      move.scope()
-		limit:      memory_search_page_size
-		alignment:  alignment
-		code_types: app.memory_search.selected_code_types()
+		op:              if move.directional() { 'find_memory' } else { 'search_memory' }
+		address:         app.memory_search.start
+		end:             app.memory_search.end
+		resume:          resume
+		origin:          if move.directional() { origin } else { '' }
+		scope:           move.scope()
+		limit:           memory_search_page_size
+		alignment:       alignment
+		code_types:      app.memory_search.selected_code_types()
+		include_context: true
 	}
 }
 

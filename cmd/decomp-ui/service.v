@@ -30,6 +30,7 @@ mut:
 	ignore_case      bool     @[omitempty]
 	escape_sequences bool     @[omitempty]
 	code_types       []string @[omitempty]
+	include_context  bool     @[omitempty]
 	dynamic_labels   bool     @[omitempty]
 	minimum          string   @[omitempty]
 	maximum          string   @[omitempty]

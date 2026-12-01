@@ -25,6 +25,13 @@ struct ServiceMemoryBytes {
 	address string
 	length  int
 	hex     string
+	context ServiceMemoryMatchContext
+}
+
+struct ServiceMemoryMatchContext {
+	label        string
+	unit         string
+	unit_address string
 }
 
 struct MemoryRange {

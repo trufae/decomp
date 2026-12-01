@@ -22,6 +22,7 @@ pub:
 	address string
 	length  int
 	hex     string
+	context ?MemoryMatchContext @[omitempty]
 }
 
 fn memory_permissions(readable bool, writable bool, executable bool) string {

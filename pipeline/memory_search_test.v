@@ -2,7 +2,42 @@ module pipeline
 
 import discover
 import image
+import project
 import x86
+
+fn test_memory_match_context_reports_exact_labels_and_containing_units() {
+	s := Session{
+		img:         image.Image{
+			data:     []u8{len: 6}
+			mappings: [image.Mapping{ va: 0x1000, size: 6, file_size: 6 }]
+			symbols:  [image.Symbol{ address: 0x1002, size: 2, kind: .object, name: 'original' }]
+		}
+		program:     discover.Program{
+			functions: [discover.Function{
+				address:      0x1000
+				name:         'entry'
+				instructions: [x86.Instruction{ address: 0x1000, length: 2, text: 'sample instruction' }]
+			}]
+		}
+		annotations: {
+			'global:0x1002': project.Facts{ name: 'renamed' }
+		}
+	}
+	result := s.search_memory(&MemorySearch{ pattern: '00', limit: 5, include_context: true }) or {
+		panic(err)
+	}
+	assert result.next == '0x1005'
+	entry := result.matches[0].context or { panic('missing entry context') }
+	assert entry.label == 'entry' && entry.kind == 'instruction'
+	middle := result.matches[1].context or { panic('missing instruction context') }
+	assert middle.label == '' && middle.unit == 'sample instruction' && middle.unit_address == '0x1000'
+	object := result.matches[2].context or { panic('missing data context') }
+	assert object.label == 'renamed' && object.kind == 'defined'
+	inside := result.matches[3].context or { panic('missing object context') }
+	assert inside.label == '' && inside.unit_address == '0x1002'
+	undefined := result.matches[4].context or { panic('missing undefined context') }
+	assert undefined.kind == 'undefined' && undefined.unit_address == ''
+}
 
 fn test_memory_code_types_filter_match_starts_before_pagination() {
 	s := Session{

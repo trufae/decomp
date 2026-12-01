@@ -308,6 +308,8 @@ Toggle **Instructions**, **Defined data**, and **Undefined data** to filter
 matches by their starting byte. Defined data uses the same object symbols,
 pointer and import slots, and saved types as **Defined Data**.
 Results include mapped zero-fill and stay within one mapped range per match.
+The results show exact labels and the instruction or data unit containing
+each match's first byte.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. **Recent** recalls up to eight searches from the current binary
 session. Select an entry to restore its pattern, format options, range, and
@@ -730,6 +732,9 @@ formats accept `byte_order` of `little` or `big`. Hex defaults to `big`,
 and numeric formats default to `little`.
 The optional `code_types` array selects `instruction`, `defined`, or
 `undefined` match starts. Omit it or pass an empty array to include all types.
+Set `include_context` to return the label and containing code unit for each
+match when available. The `context` object includes `kind`, `unit`, and the
+optional `label` and `unit_address` fields.
 Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.
@@ -739,8 +744,8 @@ matching addresses and bytes in ascending address order. Pass the response's
 `search_memory` and returns `bytes` and `mask` as hex strings without scanning the
 address space.
 
-`find_memory` uses the same pattern, address bounds, alignment, and code
-types. Pass
+`find_memory` uses the same pattern, address bounds, alignment, code types,
+and context option. Pass
 an `origin` address and a `scope` of `forward` or `backward`. The response
 contains at most one match and an empty continuation.
 

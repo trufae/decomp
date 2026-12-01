@@ -20,6 +20,7 @@ pub:
 	ignore_case      bool
 	escape_sequences bool
 	code_types       []string
+	include_context  bool
 }
 
 pub struct MemorySearchResults {
@@ -146,12 +147,18 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	if query.limit < 1 || query.limit > 500 {
 		return error('The memory search limit must be between 1 and 500.')
 	}
-	return s.scan_memory(query, none, false)
+	return s.search_memory_with_context(query, none, false)
 }
 
 // Find the nearest match strictly before or after the origin.
 pub fn (s &Session) find_memory(query &MemorySearch, origin u64, backward bool) !MemorySearchResults {
-	return s.scan_memory(query, origin, backward)
+	return s.search_memory_with_context(query, origin, backward)
+}
+
+fn (s &Session) search_memory_with_context(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
+	result := s.scan_memory(query, origin, backward)!
+	if !query.include_context || result.matches.len == 0 { return result }
+	return s.describe_memory_matches(&result)
 }
 
 fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {

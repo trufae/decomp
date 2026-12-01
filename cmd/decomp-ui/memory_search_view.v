@@ -68,41 +68,94 @@ fn (view &MemorySearchView) pattern_preview(frame ui2.Rect) ui2.Element {
 	])
 }
 
-fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, highlighted bool, enabled bool) ui2.Element {
-	hex_x := if frame.width >= 390 { 170.0 } else { 146.0 }
+struct MemorySearchColumns {
+	bytes_x    f64
+	label_x    f64
+	unit_x     f64
+	row_height f64
+	compact    bool
+}
+
+fn memory_search_columns(width f64) MemorySearchColumns {
+	if width < 600 {
+		return MemorySearchColumns{ bytes_x: 153, label_x: width, row_height: 49, compact: true }
+	}
+	label_x := math.min(width * 0.53, 510.0)
+	return MemorySearchColumns{
+		bytes_x:    155
+		label_x:    label_x
+		unit_x:     label_x + 0.43 * (width - label_x)
+		row_height: memory_search_row_height
+	}
+}
+
+fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns MemorySearchColumns, bg u32, enabled bool) ui2.Element {
 	preview := memory_search_preview(hit.hex)
+	context := &hit.context
+	description := [context.label, context.unit].filter(it != '').join(' · ')
+	mut cells := [
+		memory_mono(hit.address, ui2.rect(10, 0, columns.bytes_x - 20, memory_search_row_height), accent, .left, true),
+		memory_mono(preview, ui2.rect(columns.bytes_x, 0, columns.label_x - columns.bytes_x - 10,
+			memory_search_row_height), text_fg, .left, false),
+	]
+	if columns.compact {
+		cells << label(description, 10, 26, frame.width - 20, 18, 12, muted, false)
+	} else {
+		cells << [
+			label(context.label, columns.label_x, 0, columns.unit_x - columns.label_x - 10,
+				memory_search_row_height, 12, text_fg, false),
+			label(context.unit, columns.unit_x, 0, frame.width - columns.unit_x - 10,
+				memory_search_row_height, 12, muted, false),
+		]
+	}
+	hint := if context.unit_address != '' && context.unit_address != hit.address {
+		'${description} at ${context.unit_address}'
+	} else {
+		description
+	}
+	caption := '${hit.address}, ${hit.length} bytes, ${preview}.'
 	return ui2.Element{
-		...ui2.button_view(id, frame, ui2.BoxStyle{
-			bg: if highlighted {
-				selected_bg
-			} else if int(frame.y / memory_search_row_height) % 2 == 0 {
-				workspace_bg
-			} else {
-				panel_bg
-			}
-		}, [
-			memory_mono(hit.address, ui2.rect(10, 0, hex_x - 17, memory_search_row_height), accent, .left, true),
-			memory_mono(preview, ui2.rect(hex_x, 0, frame.width - hex_x - 10, memory_search_row_height), text_fg, .left, false),
-		])
+		...ui2.button_view(id, frame, ui2.BoxStyle{ bg: bg }, cells)
 		enabled:             enabled
-		accessibility_label: '${hit.address}, ${hit.length} bytes, ${preview}. Open in Memory.'
-		tooltip:             'Open ${hit.address} in Memory'
+		accessibility_label: '${caption}${if hint != '' { ' ${hint}.' } else { '' }} Open in Memory.'
+		tooltip:             'Open ${hit.address} in Memory${if hint != '' {
+			'\n${hint}'
+		} else {
+			''
+		}}'
 	}
 }
 
 fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
+	columns := memory_search_columns(frame.width)
+	header_height := 25.0
+	mut header := [
+		label('Address', 10, 0, columns.bytes_x - 20, header_height, 12, muted, true),
+		label('Bytes', columns.bytes_x, 0, columns.label_x - columns.bytes_x, header_height, 12, muted, true),
+	]
+	if !columns.compact {
+		header << [
+			label('Label', columns.label_x, 0, columns.unit_x - columns.label_x, header_height, 12, muted, true),
+			label('Code unit', columns.unit_x, 0, frame.width - columns.unit_x, header_height, 12, muted, true),
+		]
+	}
 	mut rows := []ui2.Element{cap: view.result.matches.len + 1}
 	if view.find_match.address != '' {
 		rows << memory_search_match_row(&view.find_match, 'memory-search-found',
-			ui2.rect(0, 0, frame.width, memory_search_row_height), true, !view.busy)
+			ui2.rect(0, 0, frame.width, columns.row_height), columns, selected_bg, !view.busy)
 	}
 	for index, hit in view.result.matches {
 		if hit.address == view.find_match.address { continue }
+		bg := if rows.len % 2 == 0 { workspace_bg } else { panel_bg }
 		rows << memory_search_match_row(&hit, 'memory-search-hit:${index}',
-			ui2.rect(0, f64(rows.len) * memory_search_row_height, frame.width, memory_search_row_height),
-			false, !view.busy)
+			ui2.rect(0, f64(rows.len) * columns.row_height, frame.width, columns.row_height),
+			columns, bg, !view.busy)
 	}
-	return ui2.scroll_persistent(memory_search_list_id, frame, workspace_bg, rows)
+	return ui2.view('', frame, ui2.BoxStyle{ bg: workspace_bg }, [
+		ui2.view('', ui2.rect(0, 0, frame.width, header_height), ui2.BoxStyle{ bg: header_bg }, header),
+		ui2.scroll_persistent(memory_search_list_id, ui2.rect(0, header_height, frame.width,
+			math.max(frame.height - header_height, 1)), workspace_bg, rows),
+	])
 }
 
 fn (query &MemorySearchQuery) history_description() string {
