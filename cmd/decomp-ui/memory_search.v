@@ -85,7 +85,7 @@ mut:
 	instructions     bool   = true
 	defined_data     bool   = true
 	undefined_data   bool   = true
-	selection_scope  ?MemorySelection
+	selection_scope  []MemorySelection
 }
 
 struct MemorySearchView {
@@ -122,7 +122,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.removed_matches.clear()
 }
 
-fn (mut view MemorySearchView) use_selection(selection ?MemorySelection) {
+fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
 	view.selection_scope = selection
 	view.clear_results()
 }
@@ -175,9 +175,11 @@ fn (query &MemorySearchQuery) selected_code_types() []string {
 }
 
 fn (query &MemorySearchQuery) search_bounds() (string, string) {
-	if selection := query.selection_scope {
+	if query.selection_scope.len == 1 {
+		selection := query.selection_scope[0]
 		return '0x${selection.start:x}', '0x${selection.end:x}'
 	}
+	if query.selection_scope.len > 1 { return '', '' }
 	return query.start, query.end
 }
 
@@ -186,10 +188,15 @@ fn (query &MemorySearchQuery) search_request() ServiceRequest {
 	start, end := query.search_bounds()
 	return ServiceRequest{
 		...query.pattern_request()
-		address:    start.trim_space()
-		end:        end.trim_space()
-		alignment:  if alignment == '' { 1 } else { alignment.int() }
-		code_types: query.selected_code_types()
+		address:          start.trim_space()
+		end:              end.trim_space()
+		alignment:        if alignment == '' { 1 } else { alignment.int() }
+		code_types:       query.selected_code_types()
+		selection_ranges: if query.selection_scope.len > 1 {
+			query.selection_scope
+		} else {
+			[]MemorySelection{}
+		}
 	}
 }
 
@@ -405,11 +412,13 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		memory_search_find_from_id { app.memory_search.set_find_origin(ui2.text(event)) }
 		'memory-search-find-previous' { app.request_memory_search(.find_previous) }
 		'memory-search-find-next' { app.request_memory_search(.find_next) }
+		'memory-search-make-selection' { app.select_memory_matches() }
 		'memory-search-selection-only' {
-			if app.memory_search.selection_scope != none {
-				app.memory_search.use_selection(none)
-			} else if selection := app.memory.selected_range() {
-				app.memory_search.use_selection(selection)
+			if app.memory_search.selection_scope.len > 0 {
+				app.memory_search.use_selection([])
+			} else {
+				selection := app.memory.selected_ranges()
+				if selection.len > 0 { app.memory_search.use_selection(selection) }
 			}
 		}
 		'memory-search-instructions', 'memory-search-defined', 'memory-search-undefined' {

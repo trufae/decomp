@@ -20,6 +20,7 @@ struct NavigationPoint {
 	frame         bool
 	instruction   bool
 	memory_anchor ?u64
+	memory_ranges []MemorySelection
 }
 
 struct NavigationHistory {
@@ -48,7 +49,13 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 			} else {
 				''
 			}
-			NavigationPoint{ page: app.page, function: function, address: address, memory_anchor: memory.selection_anchor }
+			NavigationPoint{
+				page:          app.page
+				function:      function
+				address:       address
+				memory_anchor: memory.selection_anchor
+				memory_ranges: memory.match_selection
+			}
 		}
 		.sections {
 			view := &app.sections
@@ -254,6 +261,7 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 		.instruction_info { app.show_instruction_info(point.address, point.selection) }
 		.memory {
 			app.memory.selection_anchor = point.memory_anchor
+			app.memory.match_selection = point.memory_ranges
 			if address := parse_memory_address(point.address) {
 				app.inspect_memory(address)
 			} else {

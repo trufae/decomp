@@ -166,7 +166,7 @@ fn test_selection_only_retains_manual_bounds_and_saves_the_selected_range() {
 	assert request.address == '0x4002' && request.end == '0x400a'
 	app.receive_memory_search(Update{})
 	assert app.handle_memory_search_event('memory-search-selection-only')
-	assert app.memory_search.selection_scope == none
+	assert app.memory_search.selection_scope.len == 0
 	manual := app.memory_search.search_request()
 	assert manual.address == '0x4000' && manual.end == '0x4010'
 	app.memory.selection_anchor = none
@@ -174,6 +174,36 @@ fn test_selection_only_retains_manual_bounds_and_saves_the_selected_range() {
 	assert app.memory_search.recall_search(0)
 	recalled := app.memory_search.search_request()
 	assert recalled.address == '0x4002' && recalled.end == '0x400a'
+}
+
+fn test_make_selection_preserves_gaps_and_restores_the_memory_view() {
+	mut app := Workbench{
+		format: 'ELF'
+		page:   .memory_search
+	}
+	app.memory_search.result = ServiceMemorySearch{
+		matches: [ServiceMemoryBytes{ address: '0x4020', length: 4 },
+			ServiceMemoryBytes{ address: '0x4022', length: 4 },
+			ServiceMemoryBytes{ address: '0x4028', length: 4 },
+			ServiceMemoryBytes{ address: '0x5000', length: 4 }]
+	}
+	assert app.handle_memory_search_event('memory-search-select-all')
+	assert app.handle_memory_search_event('memory-search-select:0x4028')
+	assert app.handle_memory_search_event('memory-search-make-selection')
+	ranges := [MemorySelection{ start: 0x4020, end: 0x4026 },
+		MemorySelection{ start: 0x5000, end: 0x5004 }]
+	assert app.page == .memory && app.memory.wanted? == 0x4020
+	assert app.memory.selected_ranges() == ranges
+	point := app.navigation_point()
+	app.open_memory_at('0x4010')
+	assert app.memory.selected_ranges().len == 0
+	app.restore_navigation(point)
+	assert app.memory.selected_ranges() == ranges
+
+	assert app.handle_memory_event('memory-search-selection')
+	assert app.page == .memory_search
+	request := app.memory_search.search_request()
+	assert request.address == '' && request.end == '' && request.selection_ranges == ranges
 }
 
 fn test_repeat_memory_search_uses_applied_settings_and_drops_a_stale_reply() {

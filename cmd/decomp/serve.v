@@ -25,6 +25,7 @@ struct Request {
 	ignore_case      bool
 	escape_sequences bool
 	code_types       []string
+	selection_ranges []pipeline.MemorySearchRange
 	include_context  bool
 	dynamic_labels   bool
 	minimum          string
@@ -391,6 +392,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				ignore_case:      req.ignore_case
 				escape_sequences: req.escape_sequences
 				code_types:       req.code_types.clone()
+				selection_ranges: req.selection_ranges.clone()
 				include_context:  req.include_context
 			}
 			if req.op == 'preview_memory_pattern' {

@@ -1,5 +1,7 @@
 module main
 
+import math
+
 fn (view &MemorySearchView) visible_match_addresses() []string {
 	mut addresses := []string{cap: view.result.matches.len + 1}
 	if view.find_match.address != '' {
@@ -48,4 +50,35 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 		}
 	}
 	return true
+}
+
+fn (view &MemorySearchView) selected_match_ranges() []MemorySelection {
+	mut hits := []MemorySelection{cap: view.selected_matches.len}
+	for index, hit in [view.find_match, ...view.result.matches] {
+		if hit.address !in view.selected_matches || hit.address in view.removed_matches { continue }
+		if index > 0 && hit.address == view.find_match.address { continue }
+		start := parse_memory_address(hit.address) or { continue }
+		if hit.length <= 0 || u64(hit.length) > ~u64(0) - start { continue }
+		hits << MemorySelection{ start: start, end: start + u64(hit.length) }
+	}
+	hits.sort(a.start < b.start)
+	mut ranges := []MemorySelection{cap: hits.len}
+	for hit in hits {
+		if ranges.len > 0 && hit.start <= ranges.last().end {
+			ranges[ranges.len - 1].end = math.max(ranges.last().end, hit.end)
+		} else {
+			ranges << hit
+		}
+	}
+	return ranges
+}
+
+fn (mut app Workbench) select_memory_matches() {
+	if app.memory_search.show_recent { return }
+	ranges := app.memory_search.selected_match_ranges()
+	if ranges.len == 0 { return }
+	app.page = .memory
+	app.memory.selection_anchor = none
+	app.memory.match_selection = ranges
+	app.inspect_memory(ranges[0].start)
 }

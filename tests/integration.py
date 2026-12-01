@@ -208,6 +208,10 @@ memory_search_requests = [
     {'id': 'sensitive', 'pattern': 'elf', 'encoding': 'ascii', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'bad-ascii', 'pattern': 'é', 'encoding': 'ascii'},
     {'id': 'too-short', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 3)},
+    {'id': 'disjoint-selection', 'pattern': '?', 'selection_ranges': [
+        {'start': int(header_address, 16), 'end': int(header_address, 16) + 2},
+        {'start': int(header_address, 16) + 3, 'end': int(header_address, 16) + 4},
+    ]},
     {'id': 'zero', 'pattern': '00', 'address': zero_address, 'end': zero_fill['end']},
     {'id': 'bad-hex', 'pattern': '12g'},
     {'id': 'bad-hex-order', 'pattern': '1234', 'byte_order': 'middle'},
@@ -237,6 +241,10 @@ assert search_replies['match-value']['result']['matches'] == [
 assert search_replies['escaped']['result'] == search_replies['exact']['result']
 assert search_replies['sensitive']['result']['matches'] == []
 assert search_replies['too-short']['result']['matches'] == []
+assert search_replies['disjoint-selection']['result']['matches'] == [
+    {'address': hex(int(header_address, 16) + offset), 'length': 1, 'hex': byte}
+    for offset, byte in [(0, '7f'), (1, '45'), (3, '46')]
+]
 assert search_replies['zero']['result']['matches'] == [{'address': zero_address, 'hex': '00', 'length': 1}]
 assert all(not search_replies[key]['ok'] for key in (
     'bad-hex', 'bad-hex-order', 'bad-encoding', 'bad-bound', 'bad-binary', 'bad-alignment',

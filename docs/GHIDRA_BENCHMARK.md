@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.049 s | 9/9 · 4.909 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.049 s | 9/9 · 4.869 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.053 s | 8/9 · 4.303 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.056 s | 8/9 · 4.552 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.093 s · 2 marked | 9/9 · 5.668 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.059 s | 9/9 · 7.012 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.092 s | 9/9 · 7.718 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.072 s | 8/9 · 5.392 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.050 s | 8/9 · 4.435 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.089 s · 2 marked | 9/9 · 5.324 s |
 
 ## Initial results
 
@@ -288,8 +288,7 @@ For the sampled binary32 value, Decomp displays `3.14` and Ghidra displays
 
 **Selection only** matched Ghidra 12.2 on five selected ranges in one
 mapped data block. The tools returned the same four hits across the
-queries and skipped patterns with a byte outside the selection. Decomp's
-Memory view selects one contiguous range within a mapping.
+queries and skipped patterns with a byte outside the selection.
 [Ghidra selection-only search](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L120)
 
 **Remove selected** was verified in Decomp's native `-prod` UI and against
@@ -297,6 +296,13 @@ Ghidra 12.2's memory search results model on a 103-match ELF fixture. Both
 started with 103 matches, left 101 after removing the first two, and restored
 all 103 on a fresh search. Decomp also kept removed rows hidden when paging.
 [Ghidra result deletion](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L364)
+
+**Select in Memory** in Decomp's native `-prod` UI and **Make Selection**
+in Ghidra 12.2's memory search results model agreed on an ELF fixture with
+overlapping and separate two-byte matches. Checking three rows selected
+five bytes in two ranges. Searching only those ranges returned the same
+five addresses and skipped both matching bytes in the gap.
+[Ghidra Make Selection](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemoryMatchTableModel.java)
 
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at

@@ -160,6 +160,34 @@ fn test_memory_search_preserves_overlapping_hits_across_pages() {
 	assert crossing.matches.len == 0
 }
 
+fn test_memory_search_respects_disjoint_selection_across_pages_and_directions() {
+	s := Session{
+		img: image.Image{
+			data:     []u8{len: 10}
+			mappings: [image.Mapping{ va: 0x1000, size: 8, file_size: 8 },
+				image.Mapping{ va: 0x2000, size: 2, file_size: 2, file_offset: 8 }]
+		}
+	}
+	query := MemorySearch{
+		pattern:          '00 00'
+		limit:            2
+		selection_ranges: [MemorySearchRange{ start: 0x2000, end: 0x2002 },
+			MemorySearchRange{ start: 0x1005, end: 0x1007 },
+			MemorySearchRange{ start: 0x1001, end: 0x1003 },
+			MemorySearchRange{ start: 0x1000, end: 0x1001 }]
+	}
+	first := s.search_memory(&query) or { panic(err) }
+	assert first.matches.map(it.address) == ['0x1000', '0x1001']
+	assert first.next == '0x1005'
+	second := s.search_memory(&MemorySearch{ ...query, resume: first.next }) or { panic(err) }
+	assert second.matches.map(it.address) == ['0x1005', '0x2000']
+	assert second.next == ''
+	next := s.find_memory(&query, 0x1001, false) or { panic(err) }
+	assert next.matches.map(it.address) == ['0x1005']
+	previous := s.find_memory(&query, 0x1005, true) or { panic(err) }
+	assert previous.matches.map(it.address) == ['0x1001']
+}
+
 fn test_memory_search_zero_fill_and_utf16le() {
 	s := Session{
 		img: image.Image{

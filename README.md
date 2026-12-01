@@ -306,8 +306,8 @@ Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
 To search selected bytes, choose the first byte in **Memory**, turn on
 **Select range**, and choose the other endpoint. **Search selection** opens
-Search Memory with **Selection only** enabled. Both endpoints are included
-and the selection stays inside its mapped range. Turn off **Selection only**
+Search Memory with **Selection only** enabled. A manually selected range
+includes both endpoints and stays inside its mapping. Turn off **Selection only**
 to reuse your manually entered address bounds.
 Toggle **Instructions**, **Defined data**, and **Undefined data** to filter
 matches by their starting byte. Defined data uses the same object symbols,
@@ -319,8 +319,11 @@ For text and numeric formats, **Match value** decodes the bytes found using
 the selected encoding, width, signedness, and byte order. Text values show
 control characters and backslashes as escapes.
 Select a result to open its first byte in **Memory**. **Back** returns to the
-result list. Use the row checkboxes and **Remove selected** to trim the
-current result set. Removals stay in effect while paging. **Search** rebuilds
+result list. Check rows and choose **Select in Memory** to highlight their
+full byte ranges. Overlapping and adjacent matches merge. **Search selection**
+searches those ranges and skips the gaps between them. Use the row checkboxes
+and **Remove selected** to trim the current result set. Removals stay in
+effect while paging. **Search** rebuilds
 the results, and **Find Next** or **Find Previous** can add a hit back.
 **Recent** recalls up to eight searches from the current binary
 session. Select an entry to restore its pattern, format options, range, and
@@ -743,6 +746,9 @@ formats accept `byte_order` of `little` or `big`. Hex defaults to `big`,
 and numeric formats default to `little`.
 The optional `code_types` array selects `instruction`, `defined`, or
 `undefined` match starts. Omit it or pass an empty array to include all types.
+The optional `selection_ranges` array contains objects with numeric `start`
+and exclusive `end` addresses. A match must fit within the selected bytes
+and the optional address bounds. Overlapping and adjacent ranges merge.
 Set `include_context` to return the label and containing code unit for each
 match when available. The `context` object includes `kind`, `unit`, and the
 optional `label` and `unit_address` fields.
@@ -757,8 +763,8 @@ matching addresses and bytes in ascending address order. Pass the response's
 `search_memory` and returns `bytes` and `mask` as hex strings without scanning the
 address space.
 
-`find_memory` uses the same pattern, address bounds, alignment, code types,
-and context option. Pass
+`find_memory` uses the same pattern, address bounds, selection ranges,
+alignment, code types, and context option. Pass
 an `origin` address and a `scope` of `forward` or `backward`. The response
 contains at most one match and an empty continuation.
 

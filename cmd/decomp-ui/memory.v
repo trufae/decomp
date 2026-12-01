@@ -52,7 +52,8 @@ struct MemoryPage {
 
 struct MemorySelection {
 	start u64
-	end   u64
+mut:
+	end u64
 }
 
 struct MemoryView {
@@ -66,6 +67,7 @@ mut:
 	page             MemoryPage
 	selection        u64
 	selection_anchor ?u64
+	match_selection  []MemorySelection
 	bytes            []u8
 	reading          bool
 	wanted           ?u64
@@ -89,6 +91,12 @@ fn (memory &MemoryView) selected_range() ?MemorySelection {
 		start: math.min(anchor, memory.selection)
 		end:   math.max(anchor, memory.selection) + 1
 	}
+}
+
+fn (memory &MemoryView) selected_ranges() []MemorySelection {
+	if memory.match_selection.len > 0 { return memory.match_selection }
+	if range := memory.selected_range() { return [range] }
+	return []
 }
 
 fn parse_memory_address(value string) ?u64 {
@@ -207,6 +215,7 @@ fn (mut app Workbench) open_memory_at(address string) {
 	target := parse_memory_address(address) or { return }
 	app.page = .memory
 	app.memory.selection_anchor = none
+	app.memory.match_selection = []
 	app.inspect_memory(target)
 }
 
@@ -288,16 +297,19 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 		'memory-retry-map' { app.request_memory_map() }
 		'memory-select-range' {
 			if app.page == .memory && app.memory.bytes.len > 0 && !app.memory.reading {
-				app.memory.selection_anchor = if app.memory.selection_anchor == none {
+				app.memory.selection_anchor = if app.memory.selection_anchor == none
+					&& app.memory.match_selection.len == 0 {
 					?u64(app.memory.selection)
 				} else {
 					none
 				}
+				app.memory.match_selection = []
 			}
 		}
 		'memory-search-selection' {
 			if app.page == .memory && !app.memory.reading && !app.memory_search.busy {
-				if selection := app.memory.selected_range() {
+				selection := app.memory.selected_ranges()
+				if selection.len > 0 {
 					app.open_memory_search()
 					app.memory_search.use_selection(selection)
 				}

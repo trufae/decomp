@@ -20,7 +20,14 @@ pub:
 	ignore_case      bool
 	escape_sequences bool
 	code_types       []string
+	selection_ranges []MemorySearchRange
 	include_context  bool
+}
+
+pub struct MemorySearchRange {
+pub:
+	start u64
+	end   u64
 }
 
 pub struct MemorySearchResults {
@@ -189,12 +196,12 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 	width := u64(pattern.len)
 	limit := if origin != none { 1 } else { query.limit }
 	mut matches := []MemoryBytes{cap: limit}
-	for i in 0 .. s.img.mappings.len {
-		index := if backward { s.img.mappings.len - i - 1 } else { i }
-		mapping := s.img.mappings[index]
-		start := math.max(first_address, mapping.va)
-		mapping_end := mapping.va + mapping.size
-		end := if upper < mapping_end { upper } else { mapping_end }
+	regions := s.memory_search_regions(query.selection_ranges, lower, upper)!
+	for i in 0 .. regions.len {
+		region := regions[if backward { regions.len - i - 1 } else { i }]
+		mapping := s.img.mappings[region.mapping]
+		start := math.max(first_address, region.start)
+		end := region.end
 		if start >= end || width > end - start { continue }
 		file_end := mapping.va + mapping.file_size
 		// The origin bounds the start of a match. Its bytes can straddle the origin.

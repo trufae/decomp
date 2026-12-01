@@ -44,6 +44,8 @@ mut:
 	limit            int = 5000
 	offset           int
 	max_bytes        int = 512 * 1024
+
+	selection_ranges []MemorySelection @[omitempty]
 }
 
 struct ServiceReply[T] {

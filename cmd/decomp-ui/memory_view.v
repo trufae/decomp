@@ -98,15 +98,11 @@ fn memory_mono(text string, frame ui2.Rect, color u32, align ui2.Align, bold boo
 	})
 }
 
-fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, frame ui2.Rect) ui2.Element {
+fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection []MemorySelection, frame ui2.Rect) ui2.Element {
 	byte := memory.bytes[index]
 	address := memory.page.start + u64(index)
 	active := address == memory.selection
-	in_range := if selection := memory.selected_range() {
-		address >= selection.start && address < selection.end
-	} else {
-		false
-	}
+	in_range := selection.any(address >= it.start && address < it.end)
 	backed := address - region.start < region.file_size
 	text := '${byte:02x}'
 	caption := '0x${address:x}, ${text}, ${if backed { 'file backed' } else { 'zero-fill' }}'
@@ -131,6 +127,7 @@ fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, frame ui2
 
 fn (memory &MemoryView) memory_dump(frame ui2.Rect) ui2.Element {
 	region := memory.ranges[memory.region]
+	selection := memory.selected_ranges()
 	mut cells := [
 		memory_mono('Address', ui2.rect(12, 4, 126, memory_row_height), muted, .left, true),
 		memory_mono('ASCII', ui2.rect(memory_ascii_x, 4, 122, memory_row_height), muted, .left, true),
@@ -149,7 +146,7 @@ fn (memory &MemoryView) memory_dump(frame ui2.Rect) ui2.Element {
 		for index in start .. end {
 			value := memory.bytes[index]
 			ascii << if value >= 0x20 && value <= 0x7e { value } else { `.` }
-			cells << memory.memory_hex_cell(index, region, ui2.rect(memory_byte_x(index - start), y + 1,
+			cells << memory.memory_hex_cell(index, region, selection, ui2.rect(memory_byte_x(index - start), y + 1,
 				memory_byte_width - 1, memory_row_height - 2))
 		}
 		cells << memory_mono(ascii.bytestr(), ui2.rect(memory_ascii_x, y, 126,
@@ -184,10 +181,19 @@ fn (mut app Workbench) schedule_memory_reveal() {
 }
 
 fn memory_selection_status(memory &MemoryView) string {
-	if selection := memory.selected_range() {
+	ranges := memory.selected_ranges()
+	if ranges.len == 1 {
+		selection := ranges[0]
 		length := selection.end - selection.start
 		unit := if length == 1 { 'byte' } else { 'bytes' }
 		return '${length} ${unit} selected · 0x${selection.start:x}–0x${selection.end - 1:x}'
+	}
+	if ranges.len > 1 {
+		mut length := u64(0)
+		for range in ranges {
+			length += range.end - range.start
+		}
+		return '${length} bytes selected across ${ranges.len} ranges'
 	}
 	region := memory.ranges[memory.region]
 	index := int(memory.selection - memory.page.start)
@@ -249,12 +255,19 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	range_y := if stacked { 146.0 } else { 113.0 }
 	children << [
 		ui2.Element{
-			...workspace_button('memory-select-range', 'Select range', ui2.rect(12, range_y, 110, 28),
-				memory.selection_anchor != none, ready && has_bytes)
-			tooltip: 'Anchor the current byte, then choose the other end of the range.'
+			...workspace_button('memory-select-range', if memory.match_selection.len > 0 {
+				'Clear selection'
+			} else {
+				'Select range'
+			}, ui2.rect(12, range_y, 110, 28), memory.selection_anchor != none, ready && has_bytes)
+			tooltip: if memory.match_selection.len > 0 {
+				'Clear the ranges selected from search results.'
+			} else {
+				'Anchor the current byte, then choose the other end of the range.'
+			}
 		},
 		workspace_button('memory-search-selection', 'Search selection', ui2.rect(128, range_y, 134, 28),
-			false, ready && memory.selected_range() != none && !app.memory_search.busy),
+			false, ready && memory.selected_ranges().len > 0 && !app.memory_search.busy),
 	]
 	note := if app.path == '' {
 		'Open an executable to inspect mapped bytes.'
