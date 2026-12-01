@@ -6,20 +6,22 @@ const memory_search_filter_id = 'memory-search-filter'
 
 struct MemorySearchTable {
 mut:
-	text         string
-	filter_error string
-	rules        []MemoryColumnRule
-	column       MemorySearchColumn
-	descending   bool
-	loading      bool
-	complete     bool
-	export_path  string
-	bulk         []ServiceMemoryBytes
-	rows         []ServiceMemoryBytes
+	text           string
+	filter_error   string
+	rules          []MemoryColumnRule
+	column         MemorySearchColumn
+	descending     bool
+	loading        bool
+	complete       bool
+	select_pending bool
+	show_all       bool
+	export_path    string
+	bulk           []ServiceMemoryBytes
+	rows           []ServiceMemoryBytes
 }
 
 fn (table &MemorySearchTable) active() bool {
-	return !table.loading && table.customized()
+	return !table.loading && (table.show_all || table.customized())
 }
 
 fn (table &MemorySearchTable) customized() bool {
@@ -31,11 +33,16 @@ fn (table &MemorySearchTable) has_filter() bool {
 }
 
 fn (table &MemorySearchTable) load_requested() bool {
-	return table.customized() || table.export_path != ''
+	return table.customized() || table.export_path != '' || table.select_pending
 }
 
 fn (view &MemorySearchView) has_bulk_results() bool {
 	return view.result.matches.len > 0 || view.previous.len > 0 || view.result.next != ''
+}
+
+fn (view &MemorySearchView) has_selectable_matches() bool {
+	return view.visible_matches().len > 0
+		|| (!view.table.active() && (view.result.next != '' || view.previous.len > 0))
 }
 
 fn (view &MemorySearchView) show_match_table() bool {
@@ -157,6 +164,12 @@ fn (mut app Workbench) receive_memory_table_page(update Update) {
 	view.busy = false
 	view.highlighted_bulk.clear()
 	view.highlights_dirty = true
+	if view.table.select_pending {
+		view.table.select_pending = false
+		view.show_all_memory_matches()
+		view.check_all_memory_matches()
+		return
+	}
 	view.refresh_match_table()
 	if view.table.export_path != '' {
 		path := view.table.export_path

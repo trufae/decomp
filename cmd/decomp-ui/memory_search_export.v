@@ -39,17 +39,17 @@ fn (view &MemorySearchView) checked_matches() []ServiceMemoryBytes {
 	return view.visible_matches().filter(it.address in view.selected_matches)
 }
 
-fn (view &MemorySearchView) can_export_matches() bool {
-	return view.visible_matches().len > 0
-		|| (!view.table.active() && (view.result.next != '' || view.previous.len > 0))
-}
-
 fn (mut app Workbench) handle_memory_result_export(event string) bool {
 	if event !in ['memory-search-copy-rows', 'memory-search-export-csv'] { return false }
 	view := &app.memory_search
 	if !view.show_match_table() { return true }
 	if event == 'memory-search-copy-rows' {
-		rows := view.checked_matches()
+		rows := if view.selected_matches.len > 0 {
+			view.checked_matches()
+		} else {
+			address := view.navigation.focused
+			view.visible_matches().filter(it.address == address)
+		}
 		if rows.len == 0 { return true }
 		text := memory_result_records(rows, view.columns.visible(), `\t`, false) or {
 			app.status = 'Could not format the selected rows.'
@@ -60,7 +60,7 @@ fn (mut app Workbench) handle_memory_result_export(event string) bool {
 		} else {
 			'Could not copy memory search rows.'
 		}
-	} else if view.can_export_matches() && ui2.file_dialog_supported() {
+	} else if view.has_selectable_matches() && ui2.file_dialog_supported() {
 		paths := ui2.save_file_dialog(
 			title:    'Export Memory Search Results'
 			filename: os.file_name(app.path) + '-memory-search.csv'

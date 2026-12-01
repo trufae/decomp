@@ -367,11 +367,14 @@ Open **Columns…** beside the filter to show, hide, or reorder the result
 columns. Decomp saves the layout across launches. **Reset Columns** restores
 the five default columns and their order. Hiding the sorted column restores
 search order.
-Check rows and choose **Copy rows** for tab-separated text or **Export CSV…**
-for a file with column headers. With no rows checked, CSV export includes all
-results across pages, subject to the active filter. Both actions use the
-visible columns in table order. An ellipsis marks byte previews that end
-before the match does.
+Use **Select All** to check matches across every result page within the
+applied limit and active filters. Decomp opens the complete list so you can
+review the selection. The header checkbox checks or clears the current
+list. Choose **Copy rows** for tab-separated text or **Export CSV…** for a
+file with column headers. Copy uses the checked rows or the focused match.
+With no rows checked, CSV export includes every result within the active
+filters. Both actions use the visible columns in table order. An ellipsis
+marks byte previews that end before the match does.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. Turn off **Open results on single click** in the search options to
 select a result without leaving the list. Double-click a row or use **Open Match**
@@ -379,7 +382,8 @@ to inspect it. Decomp remembers the setting across launches.
 Press **Down** from the pattern or result filter to enter the results.
 **Up**, **Down**, **Home**, **End**, **Page Up**, and **Page Down** move through
 the displayed results. **Return** opens the focused match in either click
-mode. **Space** toggles the focused row’s checkbox.
+mode. **Space** toggles the focused row’s checkbox. With the results focused,
+**Command/Ctrl+A** selects all matches and **Command/Ctrl+C** copies rows.
 Check rows and choose **Select in Memory** to highlight their full
 byte ranges. Overlapping and adjacent matches merge. **Search selection**
 searches those ranges and skips the gaps between them. Use the row checkboxes

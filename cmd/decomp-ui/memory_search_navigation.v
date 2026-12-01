@@ -34,13 +34,34 @@ fn (view &MemorySearchView) focused_match() string {
 	return if address != '' && view.match_is_visible(address) { address } else { '' }
 }
 
-fn (app &Workbench) memory_search_plain_key(event ui2.KeyEvent) bool {
-	return !(event.cmd || event.ctrl || event.alt || event.shift) && app.format != ''
-		&& !app.memory_search.busy && !app.go_to.open && !app.function_tags.deleting
+fn (app &Workbench) memory_search_keys_available() bool {
+	return app.format != '' && !app.memory_search.busy && !app.go_to.open && !app.function_tags.deleting
 		&& !app.account_picker.open && !app.model_picker.open
 }
 
+fn (app &Workbench) memory_search_plain_key(event ui2.KeyEvent) bool {
+	return !(event.cmd || event.ctrl || event.alt || event.shift) && app.memory_search_keys_available()
+}
+
+fn (app &Workbench) memory_search_table_key_action(event ui2.KeyEvent, focus string) string {
+	if app.page != .memory_search || app.memory_search.show_recent || !app.memory_search_keys_available()
+		|| event.alt || event.shift || (focus != '' && !focus.starts_with('memory-search-hit:')
+		&& !focus.starts_with('memory-search-select:')) {
+		return ''
+	}
+	standard_modifier := $if macos { event.cmd && !event.ctrl } $else { event.ctrl && !event.cmd }
+	if !standard_modifier { return '' }
+	view := &app.memory_search
+	if view.selected_matches.len == 0 && view.focused_match() == '' { return '' }
+	return match event.code {
+		.a { 'memory-search-check-all-matches' }
+		.c { 'memory-search-copy-rows' }
+		else { '' }
+	}
+}
+
 fn (app &Workbench) memory_search_key_action(event ui2.KeyEvent, focus string) string {
+	if event.code in [.a, .c] { return app.memory_search_table_key_action(event, focus) }
 	if event.repeat || !app.memory_search_plain_key(event) { return '' }
 	if event.code == .s && app.page in [.code, .memory] && focus !in [filter_id, memory_address_id] {
 		return 'workspace-memory-search'
@@ -66,9 +87,11 @@ fn (mut app Workbench) handle_memory_search_key(event ui2.KeyEvent) bool {
 		}
 		return false
 	}
-	if event.code !in [.s, .enter, .kp_enter, .space] { return false }
+	if event.code !in [.s, .enter, .kp_enter, .space, .a, .c] { return false }
 	action := app.memory_search_key_action(event, ui2.focused_id())
-	if action == '' || !app.handle_workbench_event(action) { return false }
+	if action == '' { return false }
+	if event.repeat { return true }
+	if !app.handle_workbench_event(action) { return false }
 	if action == 'workspace-memory-search' {
 		app.memory_search.hide_search = false
 		app.memory_search.show_recent = false

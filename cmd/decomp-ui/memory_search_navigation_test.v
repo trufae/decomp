@@ -71,6 +71,23 @@ fn test_memory_search_row_keys_follow_visible_order_and_keep_checks_separate() {
 	assert app.page == .memory && app.memory.wanted? == 0x1002
 }
 
+fn test_memory_search_table_shortcuts_preserve_text_field_commands() {
+	mut app := Workbench{ format: 'ELF', page: .memory_search }
+	app.memory_search.result = ServiceMemorySearch{ matches: [ServiceMemoryBytes{ address: '0x1000', length: 1 }] }
+	select_all := ui2.KeyEvent{ code: .a, cmd: $if macos { true } $else { false }, ctrl: $if macos { false } $else { true } }
+	copy := ui2.KeyEvent{ ...select_all, code: .c }
+	assert app.memory_search_key_action(select_all, '') == ''
+	app.memory_search.navigation.focused = '0x1000'
+	assert app.memory_search_key_action(select_all, '') == 'memory-search-check-all-matches'
+	assert app.memory_search_key_action(copy, 'memory-search-hit:0x1000') == 'memory-search-copy-rows'
+	assert app.memory_search_key_action(copy, 'memory-search-select:0x1000') == 'memory-search-copy-rows'
+	assert app.memory_search_key_action(select_all, memory_search_pattern_id) == ''
+	assert app.memory_search_key_action(copy, memory_search_filter_id) == ''
+	assert app.memory_search_key_action(ui2.KeyEvent{ ...copy, shift: true }, '') == ''
+	app.memory_search.show_recent = true
+	assert app.memory_search_key_action(copy, '') == ''
+}
+
 fn test_memory_search_navigation_double_click_stays_on_same_row() {
 	mut nav := MemorySearchNavigation{ double_click: true }
 	assert !nav.activate('0x1000', false, 1)

@@ -453,6 +453,14 @@ on the clipboard. The check opened the system Save dialog separately and
 supplied destination paths for the automated file writes.
 [Ghidra table CSV export](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/GTableToCSV.java)
 
+**Select All** in Decomp's native `-prod` UI and Ghidra 12.2's table
+selected the same 602 ELF match addresses and byte pairs in order. After
+filtering for `20245`, both selected `0x202451` and `0x202453`. In Decomp,
+**Command+C** copied all checked rows and copied the focused row when
+no rows were checked. The native pattern field retained its text selection
+and copy shortcuts.
+[Ghidra table selection and copy actions](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/GTable.java)
+
 **Filter Options** in Decomp's native `-prod` UI matched Ghidra 12.2's table
 filter on seven cases drawn from 602 ELF matches. The cases covered prefix
 and exact matching, both case settings, inversion, all and any terms,

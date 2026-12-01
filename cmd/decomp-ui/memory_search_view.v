@@ -239,8 +239,8 @@ fn (mut view MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemor
 			ui2.Element{
 				...diff_option('memory-search-select-all', '', matches.len > 0 && view.selected_matches.len == matches.len,
 					ui2.rect(7, 0, 23, 25), !view.busy && matches.len > 0)
-				accessibility_label: 'Select all visible matches'
-				tooltip:             'Select or clear the matches in the results list'
+				accessibility_label: 'Toggle checks in the results list'
+				tooltip:             'Check or clear the rows in the current list'
 			},
 			ui2.view('', ui2.rect(memory_search_select_width, 0, width, header_height), ui2.BoxStyle{ bg: header_bg }, header),
 		]),
@@ -662,6 +662,8 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 			'Cancelling result loading…'
 		} else if view.table.export_path != '' {
 			'Loading all results for export…'
+		} else if view.table.select_pending {
+			'Loading all matches for selection…'
 		} else {
 			'Loading all search results…'
 		}
@@ -677,8 +679,10 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 		view.note
 	} else if view.table.active() && view.table.has_filter() {
 		'${visible_count} filtered ${if visible_count == 1 { 'match' } else { 'matches' }}'
-	} else if view.table.active() {
+	} else if view.table.active() && view.table.column != .search_order {
 		'${visible_count} sorted ${if visible_count == 1 { 'match' } else { 'matches' }}'
+	} else if view.table.active() {
+		'${visible_count} ${if visible_count == 1 { 'match' } else { 'matches' }}'
 	} else if app.format == '' {
 		app.status
 	} else if !view.has_code_types() {
@@ -712,6 +716,7 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 	if view.show_recent {
 		children << view.recent_searches(list_frame)
 	} else if show_results {
+		address := view.focused_match()
 		remove_x := width - if has_pager && !stack_pager { 268 } else { 144 }
 		children << workspace_button('memory-search-make-selection', 'Select in Memory',
 			ui2.rect(remove_x - 130, action_y, 124, 26), false, ready && view.selected_matches.len > 0)
@@ -733,12 +738,12 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 		children << [
 			ui2.Element{
 				...workspace_button('memory-search-copy-rows', 'Copy rows', ui2.rect(export_x - 97,
-					button_y, 91, 26), false, ready && view.selected_matches.len > 0 && ui2.clipboard_supported())
-				tooltip: 'Copy checked rows as tab-separated text'
+					button_y, 91, 26), false, ready && (view.selected_matches.len > 0 || address != '') && ui2.clipboard_supported())
+				tooltip: 'Copy checked rows or the focused row as tab-separated text'
 			},
 			ui2.Element{
 				...workspace_button('memory-search-export-csv', 'Export CSV…', ui2.rect(export_x, button_y, 104, 26),
-					false, ready && view.can_export_matches() && ui2.file_dialog_supported())
+					false, ready && view.has_selectable_matches() && ui2.file_dialog_supported())
 				tooltip: 'Export checked rows, or all results when none are checked'
 			},
 		]
@@ -752,15 +757,19 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 		if view.show_columns {
 			children << view.match_column_options(width, columns_y, ready)
 		}
-		address := view.focused_match()
 		children << [
 			workspace_button('memory-search-open-match', 'Open Match', ui2.rect(12, open_y, 99, 28),
 				false, ready && address != ''),
+			ui2.Element{
+				...workspace_button('memory-search-check-all-matches', 'Select All', ui2.rect(117, open_y, 76, 28),
+					false, ready && view.has_selectable_matches())
+				tooltip: 'Check every match in the current results, including on other pages'
+			},
 			label(if address == '' {
 				'↑/↓ select a match'
 			} else {
 				'${address} · Return opens · Space checks'
-			}, 119, open_y, width - 131, 28, 12, muted, false),
+			}, 201, open_y, width - 213, 28, 12, muted, false),
 		]
 		children << view.match_list(list_frame, matches)
 	}
@@ -822,7 +831,7 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 			...ui2.text_field_with_change(memory_search_filter_id, hint, view.table.text,
 				ui2.rect(12, y, text_end - 18, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
-			enabled:             enabled && view.table.export_path == ''
+			enabled:             enabled && view.table.export_path == '' && !view.table.select_pending
 			autocorrect:         false
 			accessibility_label: 'Filter results'
 			tooltip:             'Filter all results by address, bytes, value, label, or code unit'

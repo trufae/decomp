@@ -146,6 +146,30 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 	return true
 }
 
+fn (mut app Workbench) select_all_memory_matches() {
+	mut view := &app.memory_search
+	if !view.show_match_table() || !view.has_selectable_matches() { return }
+	if !view.table.active() && (view.result.next != '' || view.previous.len > 0) {
+		view.table.select_pending = true
+		if app.start_memory_table_load() { return }
+		view.table.select_pending = false
+		view.show_all_memory_matches()
+	}
+	view.check_all_memory_matches()
+}
+
+fn (mut view MemorySearchView) show_all_memory_matches() {
+	view.table.show_all = true
+	view.refresh_match_table()
+}
+
+fn (mut view MemorySearchView) check_all_memory_matches() {
+	view.selected_matches.clear()
+	for hit in view.visible_matches() {
+		view.selected_matches[hit.address] = true
+	}
+}
+
 fn (view &MemorySearchView) selected_match_ranges() []MemorySelection {
 	mut hits := []MemorySelection{cap: view.selected_matches.len}
 	for hit in view.visible_matches() {

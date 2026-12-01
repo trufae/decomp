@@ -486,6 +486,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	}
 	if event == memory_search_filter_id || event == 'memory-search-clear-filter' {
 		if !app.memory_search.show_recent && app.memory_search.table.export_path == ''
+			&& !app.memory_search.table.select_pending
 			&& (!app.memory_search.busy || app.memory_search.table.loading) {
 			app.edit_memory_match_filter(if event == memory_search_filter_id {
 				ui2.text(event)
@@ -501,6 +502,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 			app.memory_search.table.column = .search_order
 			app.memory_search.table.descending = false
 			app.memory_search.table.export_path = ''
+			app.memory_search.table.select_pending = false
 			app.memory_search.table.rules = []
 		}
 		return true
@@ -585,6 +587,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		'memory-search-find-previous' { app.request_memory_search(.find_previous) }
 		'memory-search-find-next' { app.request_memory_search(.find_next) }
 		'memory-search-make-selection' { app.select_memory_matches() }
+		'memory-search-check-all-matches' { app.select_all_memory_matches() }
 		'memory-search-selection-only' {
 			selection := app.memory.selected_ranges()
 			app.memory_search.memory_selection = selection
