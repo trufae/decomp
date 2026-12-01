@@ -29,7 +29,8 @@ def run(*args, input=None, expect=0):
 assert run('--version').strip() == 'decomp 0.1.0'
 assert 'decompile' in run('--help')
 info = json.loads(run('info', fixture, '--json'))
-assert info['format'] == 'elf' and info['architecture'] == 'x86_64'
+machine = int.from_bytes(fixture.read_bytes()[18:20], 'little')
+assert info['format'] == 'elf' and info['architecture'] == {62: 'x86_64', 183: 'aarch64'}[machine]
 mappings = json.loads(run('memory-map', fixture, '--json'))
 assert any('x' in mapping['permissions'] for mapping in mappings)
 header_address = next(mapping['start'] for mapping in mappings
@@ -60,7 +61,7 @@ typed = json.loads(run('decompile', fixture, '--function', 'list_weight', '--jso
 assert typed['signature']['source'] == 'dwarf'
 assert typed['signature']['params'][0]['type'] == 'struct node *'
 assert typed['signature']['result']['type'] == 'double'
-assert typed['signature']['result']['location'] == 'xmm0_lo64'
+assert typed['signature']['result']['location'] == {62: 'xmm0_lo64', 183: 'v0_lo64'}[machine]
 assert 'return fd_float64(' in typed['text']
 untyped = json.loads(run('decompile', fixture, '--function', 'list_weight', '--json', '--no-debug'))
 assert untyped['signature']['source'] == 'analysis'

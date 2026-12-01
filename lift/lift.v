@@ -24,6 +24,7 @@ pub:
 }
 
 pub fn function_with(img &image.Image, program &discover.Program, graph &discover.Function, options &Options) !ir.Function {
+	if img.arch == .aarch64 { return arm64_function(img, program, graph, options.result_reg) }
 	mut f := ir.new_function(if graph.c_name.len > 0 {
 		graph.c_name.clone()
 	} else {

@@ -15,9 +15,11 @@ fn debug_argument_registers(info &libid.DebugName, abi ir.Abi) []int {
 		if param.class == .other { break }
 		mut reg := -1
 		if abi == .win64 {
-			if i < 4 { reg = if param.class == .floating { 70 + 4 * i } else { args[i] } }
-		} else if param.class == .floating {
-			if floats < 8 { reg = 70 + 4 * floats }
+			if i < 4 {
+				reg = if param.class == .floating { ir.vector_register(abi, i) } else { args[i] }
+			}
+		} else if param.class == .floating && !(abi == .windows_arm64 && info.variadic) {
+			if floats < 8 { reg = ir.vector_register(abi, floats) }
 			floats++
 		} else {
 			if integers < args.len { reg = args[integers] }
@@ -49,17 +51,17 @@ fn (s &Session) typed_debug_signature(address u64) ?libid.DebugName {
 	return info
 }
 
-fn debug_return_register(typ &libid.DebugType) int {
+fn debug_return_register(typ &libid.DebugType, abi ir.Abi) int {
 	return match typ.kind {
-		.integer, .boolean, .pointer { 0 }
-		.floating { 70 }
+		.integer, .boolean, .pointer { ir.result_register(abi) }
+		.floating { ir.vector_result_register(abi) }
 		.unknown { -1 }
 	}
 }
 
 fn (s &Session) debug_result_register(address u64) int {
 	info := s.typed_debug_signature(address) or { return -1 }
-	return debug_return_register(&info.result_type)
+	return debug_return_register(&info.result_type, image_abi(&s.img))
 }
 
 fn debug_type_hint(typ &libid.DebugType) ir.TypeHint {
@@ -91,7 +93,7 @@ fn (s &Session) apply_debug_types(f &ir.Function, mut shown ir.Presentation) {
 			break
 		}
 	}
-	reg := debug_return_register(&info.result_type)
+	reg := debug_return_register(&info.result_type, f.abi)
 	if reg < 0 { return }
 	cfg := ir.control_flow(f)
 	mut have_return := false
