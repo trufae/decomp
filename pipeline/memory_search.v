@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: MIT
 module pipeline
 
-import encoding.utf16
 import math
 
 const memory_pattern_limit = 256
 
 pub struct MemorySearch {
 pub:
-	pattern    string
-	encoding   string
-	start      string
-	end        string
-	resume     string
-	limit      int
-	alignment  int = 1
-	width      int
-	unsigned   bool
-	byte_order string
+	pattern          string
+	encoding         string
+	start            string
+	end              string
+	resume           string
+	limit            int
+	alignment        int = 1
+	width            int
+	unsigned         bool
+	byte_order       string
+	ignore_case      bool
+	escape_sequences bool
 }
 
 pub struct MemorySearchResults {
@@ -97,10 +98,7 @@ fn parse_memory_pattern(query &MemorySearch) ![]MaskedByte {
 		'', 'hex' { hex_pattern(&query.pattern)! }
 		'binary' { binary_pattern(&query.pattern)! }
 		'decimal', 'float', 'double' { numeric_memory_pattern(query)! }
-		'utf8' { query.pattern.bytes().map(MaskedByte{ value: it, mask: 0xff }) }
-		'utf16le' {
-			utf16.encode_le(query.pattern.clone()).map(MaskedByte{ value: it, mask: 0xff })
-		}
+		'ascii', 'utf8', 'utf16le', 'utf16be' { text_memory_pattern(query)! }
 		else { return error('Unknown memory search format.') }
 	}
 	if pattern.len == 0 || pattern.len > memory_pattern_limit {

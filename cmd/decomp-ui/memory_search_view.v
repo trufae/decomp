@@ -4,6 +4,7 @@ import math
 import ui2
 
 const memory_search_row_height = 31.0
+const memory_search_narrow_width = 420.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
 	return ui2.Element{
@@ -46,8 +47,8 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
 }
 
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
-	minimum := 330.0 + if frame.width < 502 { 34.0 } else { 0.0 } +
-		memory_search_numeric_height(app.memory_search.encoding)
+	minimum := 330.0 + if frame.width < memory_search_narrow_width { 34.0 } else { 0.0 } +
+		memory_search_options_height(app.memory_search.encoding)
 	if frame.height < minimum {
 		return ui2.scroll_with_mode('memory-search-panel-scroll', frame, workspace_bg, .vertical_only, [
 			app.memory_search_contents(ui2.rect(0, 0, frame.width, minimum)),
@@ -56,8 +57,8 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	return app.memory_search_contents(frame)
 }
 
-fn memory_search_numeric_height(encoding MemorySearchEncoding) f64 {
-	if encoding == .decimal { return 70 }
+fn memory_search_options_height(encoding MemorySearchEncoding) f64 {
+	if encoding == .decimal || encoding.text() { return 70 }
 	if encoding.numeric() { return 35 }
 	return 0
 }
@@ -70,14 +71,16 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		.binary { 'Binary bytes, e.g. 01111111 01??01.1' }
 		.decimal { 'Decimal integers, e.g. 42 120' }
 		.float, .double { 'Floating-point values, e.g. 3.14 -0.0' }
-		else { 'Literal text' }
+		else {
+			if view.escape_sequences { 'Text, e.g. Line\\n' } else { 'Literal text' }
+		}
 	}
 	range_width := (frame.width - 31) / 2
-	narrow := frame.width < 502
+	narrow := frame.width < memory_search_narrow_width
 	offset := if narrow { 34.0 } else { 0.0 }
 	alignment_y := 171 + offset
 	options_y := alignment_y + 35
-	status_y := 211 + offset + memory_search_numeric_height(view.encoding)
+	status_y := 211 + offset + memory_search_options_height(view.encoding)
 	count := view.result.matches.len
 	note := if view.busy {
 		'Searching mapped bytes…'
@@ -94,8 +97,7 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		label('Search Memory', 12, 6, frame.width - 24, 27, 15, text_fg, true),
 		workspace_button('memory-search-hex', 'Hex', ui2.rect(12, 40, 46, 28), view.encoding == .hex, ready),
 		workspace_button('memory-search-binary', 'Binary', ui2.rect(64, 40, 59, 28), view.encoding == .binary, ready),
-		workspace_button('memory-search-utf8', 'UTF-8', ui2.rect(129, 40, 59, 28), view.encoding == .utf8, ready),
-		workspace_button('memory-search-utf16le', 'UTF-16LE', ui2.rect(194, 40, 76, 28), view.encoding == .utf16le, ready),
+		workspace_button('memory-search-text', 'Text', ui2.rect(129, 40, 58, 28), view.encoding.text(), ready),
 		memory_search_field(memory_search_pattern_id, pattern_hint, 'Byte pattern', view.pattern,
 			ui2.rect(12, 76 + offset, frame.width - 97, 32), ready),
 		workspace_button('memory-search-run', 'Search', ui2.rect(frame.width - 78, 76 + offset, 66, 32), true,
@@ -110,7 +112,7 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
 			ui2.rect(128, alignment_y, 100, 28), ready),
 	]
-	format_x := if narrow { 12.0 } else { 276.0 }
+	format_x := if narrow { 12.0 } else { 193.0 }
 	format_y := 40 + offset
 	children << [
 		workspace_button('memory-search-decimal', 'Decimal', ui2.rect(format_x, format_y, 78, 28),
@@ -120,6 +122,22 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		workspace_button('memory-search-double', 'Double', ui2.rect(format_x + 145, format_y, 68, 28),
 			view.encoding == .double, ready),
 	]
+	if view.encoding.text() {
+		children << [
+			workspace_button('memory-search-ascii', 'ASCII', ui2.rect(12, options_y, 50, 28),
+				view.encoding == .ascii, ready),
+			workspace_button('memory-search-utf8', 'UTF-8', ui2.rect(66, options_y, 54, 28),
+				view.encoding == .utf8, ready),
+			workspace_button('memory-search-utf16le', 'UTF-16LE', ui2.rect(124, options_y, 76, 28),
+				view.encoding == .utf16le, ready),
+			workspace_button('memory-search-utf16be', 'UTF-16BE', ui2.rect(204, options_y, 76, 28),
+				view.encoding == .utf16be, ready),
+			diff_option('memory-search-ignore-case', 'Ignore case', view.ignore_case,
+				ui2.rect(12, options_y + 35, 118, 28), ready),
+			diff_option('memory-search-escape-sequences', 'Escape sequences', view.escape_sequences,
+				ui2.rect(134, options_y + 35, 138, 28), ready),
+		]
+	}
 	if view.encoding.numeric() {
 		children << workspace_button('memory-search-little', 'Little endian', ui2.rect(12, options_y, 102, 28),
 			view.byte_order == 'little', ready)

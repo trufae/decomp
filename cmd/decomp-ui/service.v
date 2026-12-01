@@ -26,6 +26,7 @@ mut:
 	referenced_only  bool   @[omitempty]
 	match_case       bool   @[omitempty]
 	ignore_case      bool   @[omitempty]
+	escape_sequences bool   @[omitempty]
 	dynamic_labels   bool   @[omitempty]
 	minimum          string @[omitempty]
 	maximum          string @[omitempty]

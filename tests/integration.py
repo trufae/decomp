@@ -193,10 +193,16 @@ memory_search_requests = [
     {'id': 'negative-unsigned', 'pattern': '-1', 'encoding': 'decimal', 'unsigned': True},
     {'id': 'bad-float', 'pattern': '1.25xyz', 'encoding': 'float'},
     {'id': 'literal', 'pattern': 'ELF', 'encoding': 'utf8', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'ignore-case', 'pattern': 'elf', 'encoding': 'ascii', 'ignore_case': True,
+     'end': hex(int(header_address, 16) + 4)},
+    {'id': 'escaped', 'pattern': r'\x7fELF', 'encoding': 'ascii', 'escape_sequences': True,
+     'end': hex(int(header_address, 16) + 4)},
+    {'id': 'sensitive', 'pattern': 'elf', 'encoding': 'ascii', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'bad-ascii', 'pattern': 'é', 'encoding': 'ascii'},
     {'id': 'too-short', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 3)},
     {'id': 'zero', 'pattern': '00', 'address': zero_address, 'end': zero_fill['end']},
     {'id': 'bad-hex', 'pattern': '123'},
-    {'id': 'bad-encoding', 'pattern': 'ab', 'encoding': 'ascii'},
+    {'id': 'bad-encoding', 'pattern': 'ab', 'encoding': 'utf32'},
     {'id': 'bad-bound', 'pattern': 'ab', 'address': '0xgarbage'},
 ]
 search_replies = {reply['id']: reply for reply in map(json.loads, run(
@@ -210,11 +216,14 @@ assert search_replies['decimal']['result'] == search_replies['exact']['result']
 assert search_replies['literal']['result']['matches'] == [
     {'address': hex(int(header_address, 16) + 1), 'length': 3, 'hex': '454c46'}
 ]
+assert search_replies['ignore-case']['result'] == search_replies['literal']['result']
+assert search_replies['escaped']['result'] == search_replies['exact']['result']
+assert search_replies['sensitive']['result']['matches'] == []
 assert search_replies['too-short']['result']['matches'] == []
 assert search_replies['zero']['result']['matches'] == [{'address': zero_address, 'hex': '00', 'length': 1}]
 assert all(not search_replies[key]['ok'] for key in (
     'bad-hex', 'bad-encoding', 'bad-bound', 'bad-binary', 'bad-alignment',
-    'decimal-overflow', 'negative-unsigned', 'bad-float',
+    'decimal-overflow', 'negative-unsigned', 'bad-float', 'bad-ascii',
 ))
 checksum_queries = [
     {'address': header_address, 'end': hex(int(header_address, 16) + 4)},

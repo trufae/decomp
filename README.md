@@ -287,7 +287,10 @@ numeric checksum bytes directly with Ghidra.
 Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
 `48 8? ??`, where each `?` matches one nibble. **Binary** accepts up to eight
 bits per byte, with `?` or `.` for any single bit. Short groups have leading
-zeroes. **UTF-8** and **UTF-16LE** search for case-sensitive literal text.
+zeroes. **Text** supports **ASCII**, **UTF-8**, **UTF-16LE**, and **UTF-16BE**.
+Enable **Ignore case** to match either case of ASCII letters. Enable
+**Escape sequences** to interpret escapes such as `\n`, `\t`, `\0`, `\\`,
+`\xNN`, and `\uNNNN`. Text searches are case sensitive and literal by default.
 **Decimal** searches for signed or unsigned integers at 8, 16, 32, or 64 bits.
 **Float** and **Double** search for exact IEEE 754 encodings at 32 and 64 bits.
 For these numeric formats, select the byte order and separate consecutive
@@ -696,8 +699,10 @@ slice ends are exclusive.
 and the values in hexadecimal, decimal where applicable, and Ghidra byte order.
 
 `search_memory` accepts a `pattern`, an optional `encoding` of `hex` (default),
-`binary`, `utf8`, `utf16le`, `decimal`, `float`, or `double`, and optional
-`address` and `end` bounds. Decimal accepts a `width` in bits (default 32)
+`binary`, `ascii`, `utf8`, `utf16le`, `utf16be`, `decimal`, `float`, or
+`double`, and optional `address` and `end` bounds. Text encodings accept
+boolean `ignore_case` (ASCII letters) and `escape_sequences` options. Decimal
+accepts a `width` in bits (default 32)
 and an `unsigned` flag. Numeric formats accept `byte_order` of `little`
 (default) or `big`.
 Use a positive integer `alignment` to constrain match addresses. It returns

@@ -76,3 +76,27 @@ fn test_numeric_patterns_preserve_width_sign_endianness_and_float_rounding() {
 		assert pattern.all(it.mask == 0xff)
 	}
 }
+
+fn test_text_patterns_decode_escapes_and_mask_only_ascii_letters() {
+	query := MemorySearch{
+		pattern:          r' Ła\t\uD83E\uDDEA\0'
+		encoding:         'utf16be'
+		ignore_case:      true
+		escape_sequences: true
+	}
+	wide := parse_memory_pattern(&query) or { panic(err) }
+	assert wide.map(it.value).hex() == '0020014100410009d83eddea0000'
+	assert wide.map(it.mask).hex() == 'ffffffffffdfffffffffffffffff'
+	utf8 := parse_memory_pattern(&MemorySearch{
+		pattern:     'Étag'
+		encoding:    'utf8'
+		ignore_case: true
+	}) or { panic(err) }
+	assert utf8.map(it.value).hex() == 'c389544147'
+	assert utf8.map(it.mask).hex() == 'ffffdfdfdf'
+	ascii := MemorySearch{ pattern: r'\\\x4a\U00000030\q', encoding: 'ascii', escape_sequences: true }
+	escaped := parse_memory_pattern(&ascii) or { panic(err) }
+	assert escaped.map(it.value).hex() == '5c4a305c71'
+	literal := parse_memory_pattern(&MemorySearch{ ...ascii, escape_sequences: false }) or { panic(err) }
+	assert literal.map(it.value) == ascii.pattern.bytes()
+}

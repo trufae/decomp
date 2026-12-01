@@ -22,6 +22,7 @@ struct Request {
 	referenced_only  bool
 	match_case       bool
 	ignore_case      bool
+	escape_sequences bool
 	dynamic_labels   bool
 	minimum          string
 	maximum          string
@@ -374,16 +375,18 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 		}
 		'search_memory' {
 			return json2.encode(s.search_memory(&pipeline.MemorySearch{
-				pattern:    req.pattern.clone()
-				encoding:   req.encoding.clone()
-				start:      req.address.clone()
-				end:        req.end.clone()
-				resume:     req.resume.clone()
-				limit:      req.limit
-				alignment:  req.alignment
-				width:      req.width
-				unsigned:   req.unsigned
-				byte_order: req.byte_order.clone()
+				pattern:          req.pattern.clone()
+				encoding:         req.encoding.clone()
+				start:            req.address.clone()
+				end:              req.end.clone()
+				resume:           req.resume.clone()
+				limit:            req.limit
+				alignment:        req.alignment
+				width:            req.width
+				unsigned:         req.unsigned
+				byte_order:       req.byte_order.clone()
+				ignore_case:      req.ignore_case
+				escape_sequences: req.escape_sequences
 			})!)
 		}
 		'cfg' {

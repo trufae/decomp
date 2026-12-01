@@ -13,8 +13,10 @@ const memory_search_page_size = 100
 enum MemorySearchEncoding {
 	hex
 	binary
+	ascii
 	utf8
 	utf16le
+	utf16be
 	decimal
 	float
 	double
@@ -22,6 +24,10 @@ enum MemorySearchEncoding {
 
 fn (encoding MemorySearchEncoding) numeric() bool {
 	return encoding in [.decimal, .float, .double]
+}
+
+fn (encoding MemorySearchEncoding) text() bool {
+	return encoding in [.ascii, .utf8, .utf16le, .utf16be]
 }
 
 enum MemorySearchMove {
@@ -37,20 +43,23 @@ struct ServiceMemorySearch {
 
 struct MemorySearchView {
 mut:
-	pattern    string
-	encoding   MemorySearchEncoding
-	start      string
-	end        string
-	alignment  string
-	width      int = 32
-	unsigned   bool
-	byte_order string = 'little'
-	resume     string
-	previous   []string
-	result     ServiceMemorySearch
-	move       MemorySearchMove
-	busy       bool
-	note       string
+	pattern          string
+	encoding         MemorySearchEncoding
+	text_encoding    MemorySearchEncoding = .utf8
+	ignore_case      bool
+	escape_sequences bool
+	start            string
+	end              string
+	alignment        string
+	width            int = 32
+	unsigned         bool
+	byte_order       string = 'little'
+	resume           string
+	previous         []string
+	result           ServiceMemorySearch
+	move             MemorySearchMove
+	busy             bool
+	note             string
 }
 
 fn (mut view MemorySearchView) clear_results() {
@@ -90,17 +99,19 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	app.memory_search.busy = true
 	app.memory_search.move = move
 	app.requests <- ServiceRequest{
-		op:         'search_memory'
-		pattern:    app.memory_search.pattern
-		encoding:   app.memory_search.encoding.str()
-		address:    app.memory_search.start
-		end:        app.memory_search.end
-		resume:     resume
-		limit:      memory_search_page_size
-		alignment:  alignment
-		width:      app.memory_search.width
-		unsigned:   app.memory_search.unsigned
-		byte_order: app.memory_search.byte_order
+		op:               'search_memory'
+		pattern:          app.memory_search.pattern
+		encoding:         app.memory_search.encoding.str()
+		address:          app.memory_search.start
+		end:              app.memory_search.end
+		resume:           resume
+		limit:            memory_search_page_size
+		alignment:        alignment
+		width:            app.memory_search.width
+		unsigned:         app.memory_search.unsigned
+		byte_order:       app.memory_search.byte_order
+		ignore_case:      app.memory_search.ignore_case
+		escape_sequences: app.memory_search.escape_sequences
 	}
 }
 
@@ -134,7 +145,10 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	match event {
 		memory_search_pattern_id, memory_search_start_id, memory_search_end_id,
 		memory_search_alignment_id,
-		'memory-search-hex', 'memory-search-binary', 'memory-search-utf8', 'memory-search-utf16le',
+		'memory-search-hex', 'memory-search-binary', 'memory-search-text',
+		'memory-search-ascii', 'memory-search-utf8', 'memory-search-utf16le',
+		'memory-search-utf16be',
+		'memory-search-ignore-case', 'memory-search-escape-sequences',
 		'memory-search-decimal', 'memory-search-float', 'memory-search-double',
 		'memory-search-little', 'memory-search-big', 'memory-search-unsigned' {
 			match event {
@@ -144,7 +158,19 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				memory_search_alignment_id { app.memory_search.alignment = ui2.text(event) }
 				'memory-search-hex' { app.memory_search.encoding = .hex }
 				'memory-search-binary' { app.memory_search.encoding = .binary }
+				'memory-search-text' {
+					app.memory_search.encoding = app.memory_search.text_encoding
+				}
+				'memory-search-ascii' { app.memory_search.encoding = .ascii }
 				'memory-search-utf8' { app.memory_search.encoding = .utf8 }
+				'memory-search-utf16le' { app.memory_search.encoding = .utf16le }
+				'memory-search-utf16be' { app.memory_search.encoding = .utf16be }
+				'memory-search-ignore-case' {
+					app.memory_search.ignore_case = !app.memory_search.ignore_case
+				}
+				'memory-search-escape-sequences' {
+					app.memory_search.escape_sequences = !app.memory_search.escape_sequences
+				}
 				'memory-search-decimal' { app.memory_search.encoding = .decimal }
 				'memory-search-float' { app.memory_search.encoding = .float }
 				'memory-search-double' { app.memory_search.encoding = .double }
@@ -153,7 +179,10 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				'memory-search-unsigned' {
 					app.memory_search.unsigned = !app.memory_search.unsigned
 				}
-				else { app.memory_search.encoding = .utf16le }
+				else {}
+			}
+			if app.memory_search.encoding.text() {
+				app.memory_search.text_encoding = app.memory_search.encoding
 			}
 			app.memory_search.clear_results()
 		}
