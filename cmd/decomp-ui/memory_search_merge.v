@@ -18,6 +18,8 @@ mut:
 	new_query       ServiceRequest
 	reading_current bool
 	cancelled       bool
+	replayed        int
+	limit_reached   bool
 	current         map[string]ServiceMemoryBytes
 	incoming        map[string]ServiceMemoryBytes
 }
@@ -53,7 +55,7 @@ fn (mut app Workbench) start_memory_merge(operation MemorySearchCombine) {
 		|| !view.can_combine() {
 		return
 	}
-	query := view.validated_memory_request() or {
+	query := view.memory_result_request(true) or {
 		app.memory_search.note = err.msg()
 		return
 	}
@@ -70,7 +72,7 @@ fn (mut app Workbench) start_memory_merge(operation MemorySearchCombine) {
 		if saved := view.bulk_request {
 			if view.result.next != '' || view.previous.len > 0 {
 				app.memory_search.merge.reading_current = true
-				app.request_memory_replay_page(saved, '')
+				app.request_memory_replay_page(saved, '', 0)
 				return
 			}
 		}
@@ -94,11 +96,16 @@ fn (mut app Workbench) search_new_matches() {
 		}
 	}
 	app.memory_search.merge.reading_current = false
-	app.request_memory_replay_page(app.memory_search.merge.new_query, '')
+	app.memory_search.merge.replayed = 0
+	app.request_memory_replay_page(app.memory_search.merge.new_query, '', 0)
 }
 
-fn (mut app Workbench) request_memory_replay_page(query ServiceRequest, resume string) {
-	app.requests <- ServiceRequest{ ...query, resume: resume, limit: 500 }
+fn (mut app Workbench) request_memory_replay_page(query ServiceRequest, resume string, count int) {
+	app.requests <- ServiceRequest{
+		...query
+		resume: resume
+		limit:  query.memory_page_limit(500, count)
+	}
 }
 
 fn (mut app Workbench) receive_memory_merge(update Update) {
@@ -113,12 +120,17 @@ fn (mut app Workbench) receive_memory_merge(update Update) {
 		return
 	}
 	page := update.memory_search
+	app.memory_search.merge.replayed += page.matches.len
+	count := app.memory_search.merge.replayed
 	if app.memory_search.merge.reading_current {
 		app.memory_search.add_current_matches(page.matches)
 		if page.next != '' {
 			if saved := app.memory_search.bulk_request {
-				app.request_memory_replay_page(saved, page.next)
-				return
+				if !saved.memory_limit_reached(count, &page) {
+					app.request_memory_replay_page(saved, page.next, count)
+					return
+				}
+				app.memory_search.merge.limit_reached = true
 			}
 		}
 		app.search_new_matches()
@@ -127,16 +139,19 @@ fn (mut app Workbench) receive_memory_merge(update Update) {
 	for hit in page.matches {
 		app.memory_search.merge.incoming[hit.address] = hit
 	}
-	if page.next != '' {
-		app.request_memory_replay_page(app.memory_search.merge.new_query, page.next)
+	limited := app.memory_search.merge.new_query.memory_limit_reached(count, &page)
+	if page.next != '' && !limited {
+		app.request_memory_replay_page(app.memory_search.merge.new_query, page.next, count)
 		return
 	}
 
 	rows := app.memory_search.merge.results()
+	limit_reached := limited || app.memory_search.merge.limit_reached || app.memory_search.limit_reached
 	app.memory_search.merge = MemorySearchMerge{}
 	app.memory_search.busy = false
 	app.memory_search.remember_search()
 	app.memory_search.clear_results()
+	app.memory_search.limit_reached = limit_reached
 	app.memory_search.combined = true
 	app.memory_search.combined_rows = rows
 	app.memory_search.highlights_dirty = true

@@ -26,6 +26,7 @@ mut:
 	origin           string   @[omitempty]
 	find_in_listing  bool     @[skip]
 	seed_pattern     bool     @[skip]
+	max_matches      int      @[skip]
 	referenced_only  bool     @[omitempty]
 	match_case       bool     @[omitempty]
 	ignore_case      bool     @[omitempty]

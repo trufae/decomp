@@ -312,6 +312,14 @@ and Hex matcher and agreed on the bytes, mask `ffffff`, and only hit at
 the saved opt-out after relaunch.
 [Ghidra memory search options](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemorySearchOptions.java)
 
+With **Match limit** set to 103 on a 602-match ELF fixture, Decomp's native
+`-prod` CSV contained the same first 103 addresses and bytes in the same order
+as Ghidra 12.2's memory searcher. Decomp stopped after three rows on the
+second page, kept the applied limit when the setting was edited, and filtered
+only the collected matches. The check supplied the CSV destination directly
+and verified that a fresh process used the saved setting.
+[Ghidra memory search limit](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/searcher/MemorySearcher.java)
+
 **Remove selected** was verified in Decomp's native `-prod` UI and against
 Ghidra 12.2's memory search results model on a 103-match ELF fixture. Both
 started with 103 matches, left 101 after removing the first two, and restored

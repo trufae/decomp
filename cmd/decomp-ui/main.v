@@ -118,6 +118,7 @@ fn (mut app Workbench) open(path string) {
 		show_highlights: app.memory_search.show_highlights
 		auto_selection:  app.memory_search.auto_selection
 		seed_from_range: app.memory_search.seed_from_range
+		match_limit:     app.memory_search.match_limit
 		columns:         app.memory_search.columns
 		navigation:      MemorySearchNavigation{ double_click: app.memory_search.navigation.double_click }
 	}
@@ -697,6 +698,7 @@ fn main() {
 	app.load_memory_search_navigation()
 	app.load_memory_search_auto_selection()
 	app.load_memory_search_selection_seed()
+	app.load_memory_match_limit()
 	app.refresh_accounts()
 	if os.args.len == 2 {
 		app.open(os.args[1])

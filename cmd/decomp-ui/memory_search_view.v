@@ -529,8 +529,11 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 	auto_selection_x := if stack_auto_selection { 12.0 } else { 392.0 }
 	stack_selection_seed := width < auto_selection_x + 492
 	selection_seed_y := auto_selection_y + if stack_selection_seed { 34.0 } else { 0.0 }
-	options_y := selection_seed_y + 35
-	filter_y := selection_seed_y + 40 + memory_search_options_height(view.encoding)
+	stack_limit := width < 1095
+	limit_x := if stack_limit { 12.0 } else { 878.0 }
+	limit_y := selection_seed_y + if stack_limit { 34.0 } else { 0.0 }
+	options_y := limit_y + 35
+	filter_y := limit_y + 40 + memory_search_options_height(view.encoding)
 	filter_height := if narrow { 69.0 } else { 35.0 }
 	regions_y := filter_y + filter_height
 	stack_highlights := width < 503
@@ -554,6 +557,12 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 				ui2.rect(if stack_selection_seed { 12 } else { auto_selection_x + 232 }, selection_seed_y,
 					248, 28), ready)
 			tooltip: 'Fill an empty pattern with up to nine contiguous selected bytes when opening Search Memory'
+		},
+		label('Match limit', limit_x, limit_y, 78, 28, 12, muted, false),
+		ui2.Element{
+			...memory_search_field(memory_search_match_limit_id, 'Unlimited', 'Match limit', view.match_limit,
+				ui2.rect(limit_x + 82, limit_y, 112, 28), ready)
+			tooltip: 'Set the maximum matches from each bulk search. Leave blank to search all matches.'
 		},
 		diff_option('memory-search-instructions', 'Instructions', view.instructions,
 			ui2.rect(12, filter_y, 111, 28), ready),
@@ -760,9 +769,14 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	} else {
 		24
 	}
+	status := if view.limit_reached && !view.show_recent {
+		'Match limit reached · ${note}'
+	} else {
+		note
+	}
 	children << ui2.Element{
-		...label(note, 12, status_y, width - reserved, 26, 12, muted, false)
-		tooltip: view.table.filter_error
+		...label(status, 12, status_y, width - reserved, 26, 12, muted, false)
+		tooltip: if view.limit_reached { status } else { view.table.filter_error }
 	}
 	return children
 }

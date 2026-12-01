@@ -311,6 +311,11 @@ format options. Each mask bit set to 1 must match the corresponding bit in
 the byte sequence. Scroll the preview horizontally to inspect long patterns.
 Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
+Use **Match limit** to cap the matches returned by each bulk search. Leave it
+blank for unlimited results. When a search reaches the limit, its table,
+filters, and exports use the collected matches. A combination uses the
+applied limit for each input search. Decomp remembers the setting across
+launches. Directional finds keep working beyond the limit.
 **Loaded blocks** searches virtual addresses. Enable **Unmapped file bytes**
 to include gaps in the executable's file backing, such as unallocated
 sections. File hits use `file:0x…` offsets and open in Memory's file view.

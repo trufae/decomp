@@ -99,6 +99,8 @@ mut:
 	previous          []string
 	result            ServiceMemorySearch
 	bulk_request      ?ServiceRequest
+	match_limit       string
+	limit_reached     bool
 	combined          bool
 	combined_rows     []ServiceMemoryBytes
 	combine_menu      bool
@@ -143,6 +145,7 @@ mut:
 fn (mut view MemorySearchView) clear_results() {
 	view.result = ServiceMemorySearch{}
 	view.bulk_request = none
+	view.limit_reached = false
 	view.combined = false
 	view.combined_rows = []
 	view.combine_menu = false
@@ -354,10 +357,14 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	}
 	saved := if paging { view.bulk_request } else { none }
 	request := saved or {
-		view.validated_memory_request() or {
+		view.memory_result_request(!move.directional()) or {
 			app.memory_search.note = err.msg()
 			return
 		}
+	}
+	mut page_index := 0
+	if paging {
+		page_index = view.previous.len + if move == .next { 1 } else { -1 }
 	}
 	app.memory_search.show_recent = false
 	app.memory_search.combine_menu = false
@@ -367,6 +374,7 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 		...request
 		op:     if move.directional() { 'find_memory' } else { 'search_memory' }
 		resume: resume
+		limit:  request.memory_page_limit(memory_search_page_size, page_index * memory_search_page_size)
 		origin: if move.directional() { origin } else { '' }
 		scope:  move.scope()
 	}
@@ -394,7 +402,7 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 		.first {
 			app.memory_search.remember_search()
 			app.memory_search.clear_results()
-			if request := app.memory_search.validated_memory_request() {
+			if request := app.memory_search.memory_result_request(true) {
 				app.memory_search.bulk_request = request
 			}
 		}
@@ -422,6 +430,13 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 	}
 	app.memory_search.result = update.memory_search
 	if !app.memory_search.combined {
+		if saved := app.memory_search.bulk_request {
+			count := app.memory_search.previous.len * memory_search_page_size + update.memory_search.matches.len
+			if saved.memory_limit_reached(count, &update.memory_search) {
+				app.memory_search.limit_reached = true
+				app.memory_search.result = ServiceMemorySearch{ ...update.memory_search, next: '' }
+			}
+		}
 		app.memory_search.record_highlight_page(update.memory_search.matches)
 	}
 	if app.memory_search.result.matches.len == 0 {
@@ -490,6 +505,10 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		return true
 	}
 	if app.memory_search.busy { return true }
+	if event == memory_search_match_limit_id {
+		app.edit_memory_match_limit(ui2.text(event))
+		return true
+	}
 	if app.handle_memory_column_filter(event) { return true }
 	if app.handle_memory_result_filter_options(event) { return true }
 	if app.handle_memory_result_export(event) { return true }
