@@ -286,6 +286,15 @@ choose **Whole Image**. The report counts file-backed bytes in address order,
 including ranges separated by holes. Choose **Byte Order** to compare the
 numeric checksum bytes directly with Ghidra.
 
+Open **Memory → Debug Memory…** and choose **Launch** to start the opened
+executable under LLDB. This uses `lldb-dap` on `PATH` or the macOS developer
+tools. When the process stops, enter a runtime address or a `+` offset from
+the displayed runtime image base, enter a byte count from 1 to 256, and
+choose **Read**.
+Use **Continue** and **Pause** to inspect another stop. **Reread** highlights
+bytes that changed at the same address, and **End Debugging** closes the
+launched process. **Image Memory** returns to the executable's mapped bytes.
+
 Open **Search Memory** to find raw bytes. In **Hex**, spaces separate groups.
 **Big endian** reads the bytes in each group as entered, and **Little endian**
 reverses the bytes within each group. For example, `1234 56` matches

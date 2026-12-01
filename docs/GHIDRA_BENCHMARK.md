@@ -527,9 +527,17 @@ in-image names after accounting for the image base, including two aliases at
 one address. Both also showed the named external import. Decomp's export list
 matched the externally visible definitions in the ELF dynamic symbol table.
 
+**Debug Memory** in the native `-prod` UI and the Ghidra 12.2 LLDB agent's
+memory reader captured identical 16-byte ranges at two stops of a local
+Mach-O fixture. Both read at runtime image offset `0x8000` with ASLR enabled.
+The first byte changed from `12` to `9a`. The native UI marked that byte on
+reread and verified pause and session cleanup. The Ghidra check collected the
+agent's bytes through a test trace sink.
+[Ghidra dynamic memory reads](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/A4-MachineState.html)
+
 Program-level merging, interactive match review, shared type archives,
-interactive debugging, and broader processor and loader coverage also remain
-open.
+debugger attachment and trace history, and broader processor and loader
+coverage remain open.
 [Program Diff](https://ghidra.re/ghidra_docs/api/ghidra/program/util/ProgramDiffFilter.html),
 [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html),
 [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).

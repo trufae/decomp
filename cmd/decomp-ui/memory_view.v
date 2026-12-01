@@ -63,7 +63,8 @@ fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 		workspace_button('workspace-checksums', 'Checksums…',
 			ui2.rect(125, 38, 104, 27), false, app.format != ''),
 	]
-	list_y := if app.memory.alternate_ranges.len > 0 { 106.0 } else { 73.0 }
+	debug_y := if app.memory.alternate_ranges.len > 0 { 104.0 } else { 71.0 }
+	list_y := debug_y + 35
 	if app.memory.alternate_ranges.len > 0 {
 		children << workspace_button('memory-switch-space', if app.memory.file {
 			'Show Mapped Ranges'
@@ -71,6 +72,8 @@ fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 			'Show Unmapped File Ranges'
 		}, ui2.rect(12, 71, 192, 27), false, !app.memory.reading)
 	}
+	children << workspace_button('workspace-debug-memory', 'Debug Memory…', ui2.rect(12, debug_y, 133, 27),
+		false, app.format != '')
 	if count > 0 {
 		layout := ui2.virtual_list_fixed(count, memory_range_height, 0) or { panic(err) }
 		app.memory.viewport = math.max(frame.height - list_y - 7, 1)
@@ -91,7 +94,7 @@ fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 			}
 		) or { panic(err) }
 	} else if app.format != '' && !app.memory.map_loading && !app.memory.map_ready {
-		children << workspace_button('memory-retry-map', 'Retry', ui2.rect(12, 73, 65, 28), false, true)
+		children << workspace_button('memory-retry-map', 'Retry', ui2.rect(12, list_y, 65, 28), false, true)
 	}
 	return panel(frame, children)
 }
@@ -155,8 +158,8 @@ fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection
 	}
 }
 
-fn (memory &MemoryView) memory_dump(frame ui2.Rect, highlights []bool) ui2.Element {
-	region := memory.ranges[memory.region]
+fn (memory &MemoryView) memory_dump(frame ui2.Rect, highlights []bool, live bool) ui2.Element {
+	region := if live { MemoryRange{} } else { memory.ranges[memory.region] }
 	selection := memory.selected_ranges()
 	mut cells := [
 		memory_mono('Address', ui2.rect(12, 4, 126, memory_row_height), muted, .left, true),
@@ -176,8 +179,22 @@ fn (memory &MemoryView) memory_dump(frame ui2.Rect, highlights []bool) ui2.Eleme
 			value := memory.bytes[index]
 			glyph := if value >= 0x20 && value <= 0x7e { value } else { `.` }
 			highlighted := highlights.len > 0 && highlights[index]
-			cells << memory.memory_hex_cell(index, region, selection, highlighted, ui2.rect(memory_byte_x(index - start), y + 1,
-				memory_byte_width - 1, memory_row_height - 2))
+			byte_frame := ui2.rect(memory_byte_x(index - start), y + 1, memory_byte_width - 1, memory_row_height - 2)
+			if live {
+				cells << ui2.view('', byte_frame, ui2.BoxStyle{
+					bg:     if highlighted {
+						memory_match_bg
+					} else {
+						workspace_bg
+					}
+					radius: 2
+				}, [
+					memory_mono('${value:02x}', ui2.rect(0, 0, byte_frame.width, byte_frame.height),
+						if highlighted { memory_match_fg } else { text_fg }, .center, highlighted),
+				])
+			} else {
+				cells << memory.memory_hex_cell(index, region, selection, highlighted, byte_frame)
+			}
 			x := memory_ascii_x + f64(index - start) * memory_ascii_step
 			if highlighted {
 				cells << ui2.view('', ui2.rect(x, y + 1, memory_ascii_step, memory_row_height - 2),
@@ -194,8 +211,10 @@ fn (memory &MemoryView) memory_dump(frame ui2.Rect, highlights []bool) ui2.Eleme
 	}
 	canvas := ui2.view('', ui2.rect(0, 0, memory_dump_width, y + 8), ui2.BoxStyle{ bg: workspace_bg }, cells)
 	return ui2.Element{
-		...ui2.scroll_persistent(memory_dump_id, frame, workspace_bg, [canvas])
-		accessibility_label: if memory.file {
+		...ui2.scroll_persistent(if live { 'debug-memory-dump' } else { memory_dump_id }, frame, workspace_bg, [canvas])
+		accessibility_label: if live {
+			'Captured process memory in hexadecimal and ASCII'
+		} else if memory.file {
 			'Unmapped file bytes in hexadecimal and ASCII'
 		} else {
 			'Mapped bytes in hexadecimal and ASCII'
@@ -341,7 +360,7 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	if has_bytes {
 		highlights := app.memory_search.memory_highlight_mask(memory.page, memory.file)
 		children << memory.memory_dump(ui2.rect(11, note_y + 30, frame.width - 22,
-			math.max(frame.height - note_y - 41, 1)), highlights)
+			math.max(frame.height - note_y - 41, 1)), highlights, false)
 		app.schedule_memory_reveal()
 	}
 	return panel(frame, children)

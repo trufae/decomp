@@ -60,6 +60,7 @@ mut:
 	relocations          RelocationsView
 	call_tree            CallTreeView
 	memory               MemoryView
+	debug_memory         DebugMemoryView
 	sections             SectionsView
 	checksums            ChecksumsView
 	memory_search        MemorySearchView
@@ -99,6 +100,8 @@ fn (mut app Workbench) open(path string) {
 		return
 	}
 	app.clear_translation()
+	app.debug_memory.close()
+	app.debug_memory = DebugMemoryView{}
 	app.cancel.close()
 	app.requests.close()
 	app.requests = chan ServiceRequest{cap: 8}
@@ -463,7 +466,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_reference_event(event) || app.handle_control_flow_event(event)
 		|| app.handle_call_tree_event(event)
 		|| app.handle_instruction_info_event(event)
-		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
+		|| app.handle_memory_event(event) || app.handle_debug_memory_event(event) || app.handle_memory_search_event(event)
 		|| app.handle_checksum_event(event) || app.handle_section_event(event)
 		|| app.handle_defined_data_event(event) || app.handle_relocations_event(event)
 		|| app.handle_program_text_event(event) || app.handle_scalar_event(event)
@@ -686,9 +689,10 @@ fn on_scroll(id string) {
 	}
 }
 
-fn stop_translation_on_exit() {
+fn stop_workbench_on_exit() {
 	mut app := unsafe { workbench }
 	app.clear_translation()
+	app.debug_memory.close()
 }
 
 fn main() {
@@ -731,9 +735,10 @@ fn main() {
 	ui2.on_drop(on_drop)
 	ui2.on_scroll(on_scroll)
 	// AppKit may terminate the process directly when the window closes.
-	at_exit(stop_translation_on_exit) or {}
+	at_exit(stop_workbench_on_exit) or {}
 	ui2.run_window('decomp', 1320, 810, build, on_event)
 	app.clear_translation()
+	app.debug_memory.close()
 	app.cancel.close()
 	app.requests.close()
 }

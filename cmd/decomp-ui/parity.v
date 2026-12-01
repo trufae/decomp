@@ -18,6 +18,7 @@ enum WorkbenchPage {
 	call_tree
 	references
 	memory
+	debug_memory
 	sections
 	checksums
 	defined_data

@@ -173,6 +173,7 @@ fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, no
 fn build() ui2.Element {
 	mut app := unsafe { workbench }
 	app.collect_updates()
+	app.debug_memory.collect()
 	app.collect_translation()
 	app.schedule_translation_clock()
 	app.collect_parity_updates()
@@ -285,6 +286,7 @@ fn build() ui2.Element {
 		.defined_data { children << app.defined_data_panel(tool_frame) }
 		.relocations { children << app.relocations_panel(tool_frame) }
 		.memory { children << app.memory_panel(tool_frame) }
+		.debug_memory { children << app.debug_memory_panel(tool_frame) }
 		.checksums { children << app.checksums_panel(tool_frame) }
 		.sections { children << app.sections_panel(tool_frame) }
 		.memory_search {
