@@ -6,20 +6,25 @@ import image
 
 pub struct DiffReference implements IClone {
 pub:
-	source         string
-	target         string @[omitempty]
-	slot           string @[omitempty]
-	address        string
-	target_address string @[omitempty]
-	slot_address   string @[omitempty]
-	kind           string
-	width          int @[omitempty]
-	case_index     ?int
-	library        string @[omitempty]
-	symbol         string @[omitempty]
-	version        string @[omitempty]
-	ordinal        u32    @[omitempty]
-	addend         i64    @[omitempty]
+	source           string
+	target           string @[omitempty]
+	slot             string @[omitempty]
+	address          string
+	target_address   string @[omitempty]
+	slot_address     string @[omitempty]
+	kind             string
+	width            int @[omitempty]
+	case_index       ?int
+	library          string @[omitempty]
+	symbol           string @[omitempty]
+	version          string @[omitempty]
+	ordinal          u32    @[omitempty]
+	addend           i64    @[omitempty]
+	function         string @[omitempty]
+	function_address string @[omitempty]
+	stack_offset     string @[omitempty]
+	stack_area       string @[omitempty]
+	operand          ?int
 pub mut:
 	status string
 }
@@ -50,10 +55,13 @@ mut:
 	rows map[string]DiffReference
 }
 
+fn (scan &ReferenceScan) includes(address u64) bool {
+	return !scan.window || (address >= scan.origin && address - scan.origin >= scan.start
+		&& address - scan.origin < scan.end)
+}
+
 fn (mut scan ReferenceScan) record(img &image.Image, fact &ReferenceFact) {
-	if scan.window && (fact.address < scan.origin || fact.address - scan.origin < scan.start || fact.address - scan.origin >= scan.end) {
-		return
-	}
+	if !scan.includes(fact.address) { return }
 	empty := image.Import{}
 	imported := if fact.import_index >= 0 && fact.import_index < img.imports.len {
 		&img.imports[fact.import_index]
@@ -131,8 +139,7 @@ fn (mut scan ReferenceScan) code_references(img &image.Image, function &discover
 	}
 }
 
-fn collect_diff_references(img &image.Image, program &discover.Program, opts DiffOptions, start u64, end u64) map[string]DiffReference {
-	mut scan := ReferenceScan{ origin: diff_origin(img, opts.relative), window: opts.window, start: start, end: end }
+fn (mut scan ReferenceScan) image_references(img &image.Image, program &discover.Program) {
 	for function in program.functions { scan.code_references(img, &function) }
 	for pointer in img.pointers {
 		kind := if pointer.ifunc { 'ifunc-resolver' } else { 'pointer' }
@@ -142,6 +149,12 @@ fn collect_diff_references(img &image.Image, program &discover.Program, opts Dif
 		if imported.slot == 0 { continue }
 		scan.record(img, &ReferenceFact{ address: imported.slot, kind: 'import', width: 64, import_index: index })
 	}
+}
+
+fn collect_diff_references(img &image.Image, program &discover.Program, opts DiffOptions, start u64, end u64) !map[string]DiffReference {
+	mut scan := ReferenceScan{ origin: diff_origin(img, opts.relative), window: opts.window, start: start, end: end }
+	if opts.references { scan.image_references(img, program) }
+	if opts.stack_references { scan.stack_references(img, program)! }
 	return scan.rows
 }
 

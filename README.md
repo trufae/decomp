@@ -94,6 +94,7 @@ symbols, imports, exports, libraries, and entry points.
 ./bin/decomp diff build/before build/after --relative --address 0x1000 --length 256
 ./bin/decomp diff build/before build/after --projects --json
 ./bin/decomp diff build/before build/after --references --relative --json
+./bin/decomp diff build/before build/after --references --stack-references --json
 ./bin/decomp diff build/before build/after --instructions --relative --json
 ./bin/decomp diff build/before build/after --data --projects --json
 ```
@@ -120,6 +121,11 @@ calls, branches, and bounded jump-table slots, plus loader pointer and import
 references. The report lists added and removed references. Each row includes
 the source and destination in the selected coordinates and the original virtual
 addresses. A range filters by source address.
+
+`--stack-references` compares explicit stack loads and stores, including
+accesses to the incoming argument area. Each row identifies the instruction,
+owning function, operand index, access width, and signed offset from the stack
+pointer at function entry. The comparison uses proven, fixed stack offsets.
 
 With `--instructions`, `diff` compares recovered instructions by their starting
 addresses, sizes, and encodings. Each changed row shows the complete instruction

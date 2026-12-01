@@ -26,10 +26,10 @@ def run(*args, expect=0):
     return run_cli('diff', *args, expect=expect)
 
 
-def data_image(address, payload, size, permissions):
+def data_image(address, payload, size, permissions, entry=0, machine=62):
     """A sectionless x86-64 ELF with a data mapping and a zero-filled tail."""
     ident = b'\x7fELF\x02\x01\x01' + b'\0' * 9
-    header = struct.pack('<16sHHIQQQIHHHHHH', ident, 2, 62, 1, 0, 64, 0, 0,
+    header = struct.pack('<16sHHIQQQIHHHHHH', ident, 2, machine, 1, entry, 64, 0, 0,
                          64, 56, 1, 64, 0, 0)
     segment = struct.pack('<IIQQQQQQ', 1, permissions, 0x1000, address, address,
                           len(payload), size, 0x1000)
@@ -128,12 +128,75 @@ def check_bookmarks(work, old, new):
     assert path.read_bytes() == saved + saved.splitlines(keepends=True)[0]
 
 
+def check_stack_references(work):
+    def executable(name, code, address=0x401000, machine=62):
+        path = work / f'{name}.elf'
+        path.write_bytes(data_image(address, code, len(code), 5, entry=address, machine=machine))
+        return path
+
+    # Frame-pointer prologue, a local store/load, and a read of the first
+    # stack-passed argument at entry SP + 8.
+    original = bytes.fromhex('554889e5897df88b45f80345105dc3')
+    changed = bytes.fromhex('554889e5897dfc8b45fc0345105dc3')
+    old = executable('old-stack', original)
+    new = executable('new-stack', changed, 0x601000)
+    rebased = executable('rebased-stack', original, 0x601000)
+    flags = ('--stack-references', '--relative', '--json')
+    assert json.loads(run(old, new, '--references', '--relative', '--json'))['references']['changes'] == []
+    assert json.loads(run(old, rebased, *flags))['references']['changes'] == []
+    delta = json.loads(run(old, new, *flags))['references']
+    assert delta['added'] == delta['removed'] == 2
+    rows = {(r['source'], r['status']): r for r in delta['changes']}
+    assert set(rows) == {(offset, status) for offset in ('0x4', '0x7') for status in ('added', 'removed')}
+    for offset, kind, operand in [('0x4', 'stack-write', 0), ('0x7', 'stack-read', 1)]:
+        before, after = rows[offset, 'removed'], rows[offset, 'added']
+        assert before['stack_offset'] == '-0x10' and after['stack_offset'] == '-0xc'
+        assert before['width'] == after['width'] == 32
+        assert before['kind'] == after['kind'] == kind and before['operand'] == after['operand'] == operand
+        assert before['stack_area'] == after['stack_area'] == 'local'
+        assert before['function'] == after['function'] == '0x0'
+        assert before['function_address'] == '0x401000' and after['function_address'] == '0x601000'
+    limited = json.loads(run(old, new, *flags, '--address', 4, '--length', 1))['references']
+    assert limited == {'added': 1, 'removed': 1, 'changes': [r for r in delta['changes'] if r['source'] == '0x4']}
+    absolute = json.loads(run(old, rebased, '--stack-references', '--json'))['references']
+    assert absolute['added'] == absolute['removed'] == 3
+    assert sorted(r['address'] for r in absolute['changes'] if r['status'] == 'removed') == [
+        '0x401004', '0x401007', '0x40100a',
+    ]
+    incoming = next(r for r in absolute['changes'] if r['address'] == '0x40100a')
+    assert incoming['kind'] == 'stack-read' and incoming['stack_area'] == 'incoming'
+    assert incoming['stack_offset'] == '0x8'
+
+    # The load keeps its encoding and uses a register assigned by LEA.
+    before = executable('old-stack-alias', bytes.fromhex('554889e5488d4df88b015dc3'))
+    after = executable('new-stack-alias', bytes.fromhex('554889e5488d4dfc8b015dc3'))
+    alias = json.loads(run(before, after, *flags))['references']['changes']
+    assert {(r['source'], r['stack_offset']) for r in alias} == {('0x8', '-0x10'), ('0x8', '-0xc')}
+
+    # The rounded stack pointer has no fixed offset from entry.
+    before = executable('old-aligned-stack', bytes.fromhex('554889e54883e4e08b4424084889ec5dc3'))
+    after = executable('new-aligned-stack', bytes.fromhex('554889e54883e4e08b4424104889ec5dc3'))
+    assert json.loads(run(before, after, *flags))['references']['changes'] == []
+
+    first = [0xa9be7bfd, 0x910003fd, 0xb90013e0, 0xb94013a0, 0xa8c27bfd, 0xd65f03c0]
+    second = first[:2] + [0xb90017e0, 0xb94017a0] + first[4:]
+    before = executable('old-arm-stack', struct.pack('<6I', *first), machine=183)
+    after = executable('new-arm-stack', struct.pack('<6I', *second), machine=183)
+    arm = json.loads(run(before, after, *flags))['references']
+    assert arm['added'] == arm['removed'] == 2
+    assert {(r['source'], r['kind'], r['stack_offset']) for r in arm['changes']} == {
+        ('0x8', 'stack-write', '-0x10'), ('0x8', 'stack-write', '-0xc'),
+        ('0xc', 'stack-read', '-0x10'), ('0xc', 'stack-read', '-0xc'),
+    }
+
+
 with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as temporary:
     work = Path(temporary)
     old, new = work / 'old.elf', work / 'new.elf'
     old.write_bytes(data_image(0x401000, bytes(range(1, 9)), 12, 4))
     new.write_bytes(data_image(0x601000, bytes([1, 9, 9, 4, 0, 6, 7, 0]), 13, 6))
     check_bookmarks(work, old, new)
+    check_stack_references(work)
     before, after = old.read_bytes(), new.read_bytes()
     raw = json.loads(run(old, new, '--json'))
     assert raw['before_file'] == str(old) and raw['after_file'] == str(new)
@@ -284,6 +347,8 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert aligned['changed_bytes'] == 0
     assert aligned['references'] == {'added': 0, 'removed': 0, 'changes': []}
     diff = json.loads(run(old_code, new_code, '--relative', '--references', '--json'))['references']
+    assert json.loads(run(old_code, new_code, '--stack-references', '--references',
+                          '--relative', '--json'))['references'] == diff
     assert diff['added'] == diff['removed'] == 3
     rows = {(row['status'], row['kind'], row['source']): row for row in diff['changes']}
     assert {key: row['target'] for key, row in rows.items()} == {
@@ -406,4 +471,4 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert same['data'] == empty
     assert {p: p.read_bytes() for directory in (left_types, right_types) for p in directory.iterdir()} == snapshot
 
-print('PASS native bookmarks and program diff of bytes, projects, references, instructions, and data')
+print('PASS native bookmarks and program diff of bytes, projects, references, stack, instructions, and data')

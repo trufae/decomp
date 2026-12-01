@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.143 s | 9/9 · 8.430 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.089 s | 9/9 · 8.948 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.095 s | 8/9 · 16.138 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.115 s | 8/9 · 18.854 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.228 s · 2 marked | 9/9 · 19.496 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.047 s | 9/9 · 4.159 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.048 s | 9/9 · 4.242 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.048 s | 8/9 · 3.785 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.046 s | 8/9 · 3.643 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.079 s · 2 marked | 9/9 · 4.095 s |
 
 ## Initial results
 
@@ -105,8 +105,9 @@ comments, names, signatures, type assertions, and type header text.
 pointer and import references. `diff --instructions` compares recovered
 instruction starts, sizes, and encodings. `diff --data` compares sized object
 symbols, loader slots, and optional project-defined global types. Program Diff
-compares project bookmarks by address, type, and category. Program Diff gaps
-include variable references and broader defined-data recovery.
+compares project bookmarks by address, type, and category. `diff --stack-references`
+compares explicit reads and writes with proven entry-stack offsets. Other
+variable references and broader defined-data recovery remain open.
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

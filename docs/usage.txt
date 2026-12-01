@@ -62,6 +62,8 @@ overlay comparison, including bookmarks. A range limits annotations and
 bookmarks to addressed subjects within it.
 --references compares recovered code and data references. A range filters their
 source addresses. In relative mode, the source, destination, and slot use offsets.
+--stack-references compares explicit stack reads and writes with proven offsets
+from the stack pointer at function entry. It can be combined with --references.
 --instructions compares recovered instructions at matching starts. A range
 includes any instruction whose bytes intersect it.
 --data compares sized object symbols and loader slots. With --projects, it also

@@ -16,7 +16,16 @@ fn run_diff(a &Args) ! {
 	limit := if a.has('max-ranges') { strconv.atoi(a.option('max-ranges'))! } else { 1000 }
 	before := image.open(a.positionals[0].clone())!
 	after := image.open(a.positionals[1].clone())!
-	opts := pipeline.DiffOptions{ relative: a.has('relative'), window: window, address: address, length: length, max_ranges: limit, references: a.has('references'), instructions: a.has('instructions') }
+	opts := pipeline.DiffOptions{
+		relative:         a.has('relative')
+		window:           window
+		address:          address
+		length:           length
+		max_ranges:       limit
+		references:       a.has('references')
+		stack_references: a.has('stack-references')
+		instructions:     a.has('instructions')
+	}
 	mut report := pipeline.diff_programs(&before, &after, opts)!
 	report.before_file = a.positionals[0].clone()
 	report.after_file = a.positionals[1].clone()
