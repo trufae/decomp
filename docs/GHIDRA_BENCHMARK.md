@@ -22,7 +22,7 @@ Semantic correctness and readability require separate checks.
 
 ## Current results
 
-One fresh process per tool and input on the same Apple M5 Max. Decomp used
+One fresh process per tool and input on the same shared Apple M5 Max. Decomp used
 `-ownership -no-parallel -prod -cc cc -cflags -fno-lto` with an ownership
 compiler built with `-no-prealloc`. Each cell reports exact-entry responses
 and startup-to-output wall time. Marked responses count toward exact-entry
@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.153 s | 9/9 · 7.056 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.076 s | 9/9 · 6.066 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.076 s | 8/9 · 5.388 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.066 s | 8/9 · 5.102 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.124 s · 2 marked | 9/9 · 6.506 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.175 s | 9/9 · 15.838 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.101 s | 9/9 · 14.994 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.098 s | 8/9 · 12.032 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.113 s | 8/9 · 12.176 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.249 s · 2 marked | 9/9 · 14.655 s |
 
 ## Initial results
 
@@ -130,6 +130,12 @@ The **Defined Data** browser in Memory shows sized symbols, loader slots, and
 project-defined global types. With equivalent explicit definitions on a
 synthetic x86-64 ELF, both tools showed the same eight struct bytes and field
 offsets, a 48-byte array of 24 elements, and the same code pointer destination.
+
+The **Relocations** browser in Memory exposes load-time records and original
+file bytes. On an x86-64 ELF fixture, Decomp and Ghidra matched all 105 RELA
+rows by image-relative address, numeric type, original bytes, and symbol.
+Separate Decomp fixtures covered packed ELF RELR, PE DIR64, and Mach-O dyld
+rebases and chained fixups.
 
 The **Comments** browser in Annotations lists saved function, instruction, and
 data comments. On an x86-64 fixture, the two tools returned the same text and

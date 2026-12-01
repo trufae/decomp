@@ -151,6 +151,7 @@ pub mut:
 	functions          []FunctionHint
 	entries            []EntryPoint
 	pointers           []PointerSlot
+	relocations        []Relocation
 	warnings           []string
 	libraries          []string
 	debug_file         string
@@ -216,6 +217,7 @@ fn (mut img Image) finish() ! {
 	img.functions.sort(a.address < b.address)
 	img.symbols.sort(a.address < b.address)
 	img.pointers.sort(a.slot < b.slot)
+	img.relocations.sort_with_compare(relocation_order)
 	img.imports.sort(a.slot < b.slot)
 	img.tables_sorted = true
 }

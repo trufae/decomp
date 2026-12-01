@@ -49,9 +49,11 @@ fn (mut app Workbench) scroll_memory_ranges() {
 fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 	count := app.memory.ranges.len
 	mut children := [
-		label('Mapped Ranges', 12, 5, frame.width - 100, 27, 14, text_fg, true),
-		ui2.label('', count.str(), ui2.rect(frame.width - 74, 5, 61, 27),
+		label('Mapped Ranges', 12, 5, frame.width - 166, 27, 14, text_fg, true),
+		ui2.label('', count.str(), ui2.rect(frame.width - 154, 5, 28, 27),
 			ui2.TextStyle{ size: 12, color: muted, align: .right }),
+		workspace_button('workspace-relocations', 'Relocations…',
+			ui2.rect(frame.width - 119, 5, 107, 27), false, app.format != ''),
 	]
 	if count > 0 {
 		layout := ui2.virtual_list_fixed(count, memory_range_height, 0) or { panic(err) }

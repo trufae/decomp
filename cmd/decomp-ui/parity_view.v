@@ -72,7 +72,7 @@ fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
 			.function_tags,
 			.comments,
 		])
-			|| (tab.page == .memory && page == .defined_data)
+			|| (tab.page == .memory && page in [.defined_data, .relocations])
 			|| (tab.page == .code && page == .instruction_info)
 		buttons << workspace_button(tab.id, tab.title, frames[index], active, true)
 	}

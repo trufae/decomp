@@ -61,6 +61,18 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 				selection: row.address
 			}
 		}
+		.relocations {
+			view := &app.relocations
+			selection := if row := app.selected_relocation() { row.index.str() } else { '' }
+			NavigationPoint{
+				page:      app.page
+				function:  function
+				query:     view.applied_query
+				category:  view.applied_category
+				cursor:    view.cursor
+				selection: selection
+			}
+		}
 		.references {
 			view := &app.references
 			selection := if site := app.selected_reference() {
@@ -191,6 +203,7 @@ fn (app &Workbench) can_navigate(forward bool) bool {
 	return match stack.last().page {
 		.references { !app.references.busy }
 		.defined_data { !app.defined_data.busy }
+		.relocations { !app.relocations.busy }
 		.comments { !app.comments.busy }
 		.symbols { !app.symbol_browser.busy }
 		.strings { app.string_browser.pending == .idle }
@@ -297,6 +310,19 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 				}
 			}
 		}
+		.relocations {
+			view := &app.relocations
+			reload := !view.loaded || view.applied_query != point.query
+				|| view.applied_category != point.category || view.cursor != point.cursor
+			app.relocations.query = point.query
+			app.relocations.category = point.category
+			app.history.pending = point
+			if reload {
+				app.request_relocations(point.cursor)
+			} else {
+				app.restore_result_selection(.relocations)
+			}
+		}
 		.defined_data {
 			view := &app.defined_data
 			reload := !view.loaded || view.applied_query != point.query
@@ -378,6 +404,17 @@ fn (mut app Workbench) restore_result_selection(page WorkbenchPage) {
 					ui2.scroll_to_offset(comments_list_id, y)
 				}
 				break
+			}
+		}
+		.relocations {
+			index := app.relocations.result.rows.map(it.index.str()).index(point.selection)
+			if index >= 0 {
+				app.relocations.selected = index
+				y := f64(index) * relocation_row_height
+				if y < app.relocations.scroll || y + relocation_row_height > app.relocations.scroll + app.relocations.viewport {
+					app.relocations.scroll = y
+					ui2.scroll_to_offset(relocations_list_id, y)
+				}
 			}
 		}
 		.defined_data {

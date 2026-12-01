@@ -263,6 +263,13 @@ see its byte preview and the fields or elements of its saved type. Open the
 exact bytes, incoming references, data annotation, or a resolved pointer
 target from the detail pane.
 
+Use **Relocations…** in the Mapped Ranges pane to inspect load-time ELF RELA
+and RELR records, PE base relocations, and Mach-O dyld fixups. Filter by address,
+type, symbol, or binding status. The details show the original file bytes when
+the width and backing are known, the addend when available, and any resolved
+target. Open the relocation address in Memory, look up incoming references,
+or follow a mapped target.
+
 Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
 `48 8? ??`, where each `?` matches one nibble, or select **UTF-8** or
 **UTF-16LE** for case-sensitive literal text. Optional start and exclusive end
@@ -649,6 +656,11 @@ forwarded exports.
 `category` of `typed`, `objects`, or `slots`. Pass an exact row `address` to
 `data_details` for its backing, byte preview, typed components, and resolved
 pointer or resolver destination.
+
+`relocations_page` accepts `cursor`, `limit`, a case-insensitive `grep`, and an
+optional `category` of `resolved` (including resolvers), `binding`, or `other`.
+Each record includes its source, type, status, and known width. When available,
+it returns the addend, original file byte preview, symbol, and mapped target.
 
 `serve BINARY --read-only` exposes the inspection operations and prepares
 whole-program facts on the first request that needs them.

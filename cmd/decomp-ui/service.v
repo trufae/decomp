@@ -180,6 +180,7 @@ enum UpdateKind {
 	instruction_info
 	defined_data
 	data_details
+	relocations_page
 	call_tree
 	memory_map
 	memory_bytes
@@ -209,6 +210,7 @@ struct Update {
 	instruction_info  InstructionDetails
 	defined_data      DefinedDataPage
 	data_details      DefinedDataDetails
+	relocations       RelocationPage
 	call_tree         ServiceCallTreePage
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
@@ -281,6 +283,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .go_to, query: request.name, jump_results: result })
+			continue
+		}
+		if request.op == 'relocations_page' {
+			update := Update{ kind: .relocations_page, cursor: request.cursor }
+			result := service.call[RelocationPage](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, relocations: result })
 			continue
 		}
 		if request.op == 'data_page' {

@@ -19,6 +19,7 @@ enum WorkbenchPage {
 	references
 	memory
 	defined_data
+	relocations
 	memory_search
 	program_text
 	strings

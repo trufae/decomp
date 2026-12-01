@@ -141,6 +141,8 @@ read_only_requests = [
     {'id': 'interior-address', 'op': 'function_annotations', 'address': hex(int(sum_address, 16) + 1)},
     {'id': 'instruction', 'op': 'line_annotations', 'address': sum_address},
     {'id': 'invalid-instruction', 'op': 'line_annotations', 'address': header_address},
+    {'id': 'relocations', 'op': 'relocations_page', 'category': 'binding', 'grep': 'CALLOC'},
+    {'id': 'invalid-relocations', 'op': 'relocations_page', 'limit': 0},
 ]
 read_only = [json.loads(line) for line in run(
     'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
@@ -169,6 +171,14 @@ assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
 assert 'search_memory' in read_only[6]['result']['operations']
 assert 'search_text' in read_only[6]['result']['operations']
+assert 'relocations_page' in read_only[6]['result']['operations']
+binding = next(row for row in read_only[18]['result']['rows'] if row['symbol'] == 'calloc')
+assert binding['status'] == 'binding' and binding['source'] == 'ELF RELA' and binding['mapped']
+assert binding['address'] in {row['slot'] for row in read_only[12]['result']['symbols']}
+assert binding['target'] == '' and binding['width'] == 8
+offset = int(binding['file_offset'], 16)
+assert binding['original_bytes'] == fixture.read_bytes()[offset:offset + binding['width']].hex()
+assert not read_only[19]['ok']
 memory_search_requests = [
     {'id': 'exact', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'wildcard', 'pattern': '7? ?? 4c 46', 'end': hex(int(header_address, 16) + 4)},
