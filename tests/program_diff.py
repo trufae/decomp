@@ -14,8 +14,8 @@ exe = Path(os.environ.get('DECOMP_BINARY', root / 'bin' / 'decomp'))
 memory_error = re.compile(r'double\s+(?:[A-Za-z_][A-Za-z_0-9]*\.)?free|use[- ]after[- ]free|AddressSanitizer', re.I)
 
 
-def run_cli(*args, expect=0):
-    result = subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True,
+def run_cli(*args, expect=0, input=None):
+    result = subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, input=input,
                             timeout=120)
     assert result.returncode == expect, (args, result.returncode, result.stdout, result.stderr)
     assert not memory_error.search(result.stdout + result.stderr), (result.stdout, result.stderr)
@@ -254,6 +254,48 @@ def check_register_references(work):
     }
 
 
+def check_site_references(work):
+    image = work / 'reference-sites.elf'
+    image.write_bytes(reference_image(0x401000))
+    requests = [
+        {'op': 'help'},
+        {'scope': 'to', 'address': '0x402000'},
+        {'scope': 'to', 'address': '0x402000', 'cursor': 1, 'limit': 1},
+        {'scope': 'from', 'address': '0x40100c'},
+        {'scope': 'function', 'address': '0x401006'},
+        {'scope': 'to', 'address': '0x401013'},
+        {'scope': 'to', 'address': '0x402000', 'cursor': 3},
+        {'scope': 'function', 'address': '0x402000'},
+        {'scope': 'unsupported', 'address': '0x401000'},
+        {'scope': 'to', 'address': '0x402000', 'limit': 5001},
+    ]
+    for request_id, request in enumerate(requests):
+        request.setdefault('op', 'references')
+        request['id'] = request_id
+    inputs = ''.join(json.dumps(request) + '\n' for request in requests)
+    replies = [json.loads(line) for line in run_cli('serve', image, '--read-only', input=inputs).splitlines()]
+    assert [reply['id'] for reply in replies] == list(range(len(requests)))
+    assert 'references' in replies[0]['result']['operations']
+    incoming, page, outgoing, function, empty = (reply['result'] for reply in replies[1:6])
+    assert incoming['total'] == page['total'] == 2
+    assert [(r['address'], r['target_address'], r['kind'], r['width'])
+            for r in incoming['references']] == [
+                ('0x401000', '0x402000', 'read', 32),
+                ('0x401006', '0x402000', 'read', 32),
+            ]
+    assert page['references'] == incoming['references'][1:]
+    assert outgoing['total'] == 1
+    assert outgoing['references'][0]['target_address'] == '0x401020'
+    assert outgoing['references'][0]['kind'] == 'call'
+    assert function['total'] == 4
+    assert {r['function_address'] for r in function['references']} == {'0x401000'}
+    assert function['references'][:2] == incoming['references']
+    assert function['references'][2:3] == outgoing['references']
+    assert function['references'][3]['kind'] == 'branch'
+    assert empty == {'references': [], 'total': 0}
+    assert all(reply['ok'] is False for reply in replies[6:])
+
+
 with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as temporary:
     work = Path(temporary)
     old, new = work / 'old.elf', work / 'new.elf'
@@ -262,6 +304,7 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     check_bookmarks(work, old, new)
     check_stack_references(work)
     check_register_references(work)
+    check_site_references(work)
     before, after = old.read_bytes(), new.read_bytes()
     raw = json.loads(run(old, new, '--json'))
     assert raw['before_file'] == str(old) and raw['after_file'] == str(new)

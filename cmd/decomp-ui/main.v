@@ -11,38 +11,41 @@ const row_height = 44.0
 @[heap]
 struct Workbench {
 mut:
-	cli            string
-	path           string
-	format         string
-	architecture   string
-	functions      []Function
-	filter         string
-	matches        []int
-	selected       int = -1
-	requested      string
-	listing_result Update
-	listing        CodeDocument
-	pseudocode     CodeDocument
-	listing_note   string
-	code_note      string
-	status         string = 'Open or drop an executable to begin.'
-	scroll         f64
-	visible        ui2.VirtualListRange
-	viewport       f64
-	generation     int
-	requests       chan string = chan string{cap: 1}
-	updates        chan Update = chan Update{cap: 4}
-	cancel         chan bool   = chan bool{}
-	accounts       []TranslationAccount
-	account_id     string
-	account_picker ui2.SelectState
-	preference_dir string
-	model_ids      map[TranslationProvider]string
-	model_picker   ui2.SelectState
-	translation    TranslationView
-	page           WorkbenchPage
-	program_diff   ProgramDiffView
-	bookmarks      BookmarksView
+	cli                 string
+	path                string
+	format              string
+	architecture        string
+	functions           []Function
+	filter              string
+	matches             []int
+	selected            int = -1
+	requested           string
+	listing_site        string
+	reveal_listing_site bool
+	listing_result      Update
+	listing             CodeDocument
+	pseudocode          CodeDocument
+	listing_note        string
+	code_note           string
+	status              string = 'Open or drop an executable to begin.'
+	scroll              f64
+	visible             ui2.VirtualListRange
+	viewport            f64
+	generation          int
+	requests            chan ServiceRequest = chan ServiceRequest{cap: 2}
+	updates             chan Update         = chan Update{cap: 4}
+	cancel              chan bool           = chan bool{}
+	accounts            []TranslationAccount
+	account_id          string
+	account_picker      ui2.SelectState
+	preference_dir      string
+	model_ids           map[TranslationProvider]string
+	model_picker        ui2.SelectState
+	translation         TranslationView
+	page                WorkbenchPage
+	program_diff        ProgramDiffView
+	bookmarks           BookmarksView
+	references          ReferencesView
 }
 
 const workbench = &Workbench{}
@@ -70,11 +73,12 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan string{cap: 1}
+	app.requests = chan ServiceRequest{cap: 2}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
 	app.reset_parity_views()
+	app.references = ReferencesView{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -83,6 +87,8 @@ fn (mut app Workbench) open(path string) {
 	app.matches = []
 	app.selected = -1
 	app.requested = ''
+	app.listing_site = ''
+	app.reveal_listing_site = false
 	app.listing_result = Update{}
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
@@ -113,6 +119,8 @@ fn (mut app Workbench) select_function(index int) {
 	}
 	app.clear_translation()
 	app.selected = index
+	app.listing_site = ''
+	app.reveal_listing_site = false
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
 	app.listing_note = 'Loading disassembly…'
@@ -125,7 +133,7 @@ fn (mut app Workbench) request_selection() {
 	if app.requested == '' && app.selected >= 0 {
 		app.requested = app.functions[app.selected].address
 		app.listing_result = Update{}
-		app.requests <- app.requested
+		app.requests <- ServiceRequest{ address: app.requested }
 	}
 }
 
@@ -162,6 +170,9 @@ fn (mut app Workbench) collect_updates() {
 					}
 				}
 				app.select_function(initial)
+				if app.page == .references {
+					app.show_references()
+				}
 			}
 			.open_failed {
 				app.status = 'Could not open ${os.file_name(app.path)}.'
@@ -187,6 +198,9 @@ fn (mut app Workbench) collect_updates() {
 				} else {
 					app.request_selection()
 				}
+			}
+			.reference_sites {
+				app.receive_reference_sites(update)
 			}
 		}
 	}
@@ -226,6 +240,10 @@ fn on_event(event string) {
 		}
 	}
 	if app.handle_parity_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_reference_event(event) {
 		ui2.refresh()
 		return
 	}
@@ -302,6 +320,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == reference_list_id {
+		app.scroll_reference_sites()
+		return
+	}
 	if id == bookmark_list_id {
 		app.scroll_bookmarks()
 		return

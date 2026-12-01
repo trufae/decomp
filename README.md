@@ -186,6 +186,17 @@ an executable onto the window. The app defaults to `main` when discovered.
 Keep `decomp-ui` and `decomp` in the same directory. The **Code** tab gets
 disassembly and pseudocode from the CLI over a read-only stdio session.
 
+### Cross-references
+
+Open **References** and enter an image address. **Incoming** finds references
+to that address, **At Address** shows references from an instruction or loader
+slot there, and **In Function** shows references originating in the containing
+function. **Find References** in the Disassembly header starts an incoming
+search at the selected function or the instruction reached through a reference.
+
+Select a result to open its source or a recovered code target in Disassembly.
+Use **Find Uses** to look up the target address, including data addresses.
+
 ### Program Diff and bookmarks
 
 Open the first executable and select **Program Diff**. Choose the second file
@@ -441,6 +452,11 @@ Read operations include `info`, `memory_map`, `bytes`, `functions`, `disasm`, `c
 `offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes
 signatures/parameters, callers/callees, strings/globals/classes, assertions,
 diagnostics and verification. `callers` and `callees` are directional queries.
+
+The `references` operation takes `address` and a `scope` of `to`, `from`, or
+`function`. It returns individual recovered reference sites, including their
+source instruction and owning function when available. Results support
+`cursor` and `limit`.
 
 `serve BINARY --read-only` exposes the inspection operations and prepares
 whole-program facts on the first request that needs them.

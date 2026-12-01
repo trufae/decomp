@@ -11,6 +11,7 @@ mut:
 	id        int
 	op        string
 	address   string
+	scope     string
 	cursor    int
 	limit     int = 5000
 	offset    int
@@ -146,6 +147,7 @@ enum UpdateKind {
 	open_failed
 	disassembly
 	pseudocode
+	reference_sites
 }
 
 struct Update {
@@ -155,6 +157,8 @@ struct Update {
 	functions    []Function
 	address      string
 	document     CodeDocument
+	references   ServiceReferences
+	cursor       int
 	err          string
 }
 
@@ -177,7 +181,7 @@ fn (mut service Service) view(op string, kind UpdateKind, address string) Update
 	return Update{ kind: kind, address: address, document: highlight_code(text, kind) }
 }
 
-fn analyze_file(cli string, path string, requests chan string, updates chan Update, cancel chan bool) {
+fn analyze_file(cli string, path string, requests chan ServiceRequest, updates chan Update, cancel chan bool) {
 	mut process := os.new_process(cli)
 	process.set_args(['serve', path, '--read-only'])
 	process.set_redirect_stdio()
@@ -205,11 +209,21 @@ fn analyze_file(cli string, path string, requests chan string, updates chan Upda
 		architecture: info.architecture
 		functions:    functions
 	})
-	if functions.len == 0 {
-		return
-	}
 	for !cancelled(cancel) {
-		address := <-requests or { break }
+		request := <-requests or { break }
+		if request.op == 'references' {
+			references := service.call[ServiceReferences](request) or {
+				publish(cancel, updates, Update{ kind: .reference_sites, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{
+				kind:       .reference_sites
+				references: references
+				cursor:     request.cursor
+			})
+			continue
+		}
+		address := request.address
 		listing := service.view('disasm', .disassembly, address)
 		publish(cancel, updates, listing)
 		pseudocode := service.view('decompile', .pseudocode, address)

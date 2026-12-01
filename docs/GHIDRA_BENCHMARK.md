@@ -110,6 +110,12 @@ compares explicit reads and writes with proven entry-stack offsets.
 `diff --register-references` compares explicit register reads traced to incoming
 ABI argument registers. Other variable references and broader defined-data
 recovery remain open.
+
+The desktop References tab exposes individual recovered sites through the
+resident service. On the sectionless x86-64 test fixture, both tools identified
+the reads at `0x401000` and `0x401006` of `0x402000`. Ghidra also showed a
+reference from its ELF program-header overlay.
+
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

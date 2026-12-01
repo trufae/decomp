@@ -9,6 +9,7 @@ import ui2
 
 enum WorkbenchPage {
 	code
+	references
 	program_diff
 	bookmarks
 }

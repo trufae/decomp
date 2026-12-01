@@ -181,7 +181,7 @@ fn build() ui2.Element {
 	main_x := side + 23
 	main_width := width - main_x - 12
 	toolbar_height := if width < compact_toolbar_width { 105.0 } else { 67.0 }
-	body_y := toolbar_height + 48
+	body_y := toolbar_height + workspace_tab_height(width) + 9
 	body_height := height - body_y - 39
 	stacked := width < 870
 	first_width := if stacked { main_width } else { (main_width - 9) * 0.47 }
@@ -202,6 +202,11 @@ fn build() ui2.Element {
 	match app.page {
 		.code {
 			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+			mut actions := []ui2.Element{}
+			if first_width >= 240 && app.selected >= 0 {
+				actions << workspace_button('references-selection', 'Find References',
+					ui2.rect(first_width - 117, 3, 109, 27), false, !app.references.busy)
+			}
 			children << code_panel('listing-${selection}', 'Disassembly',
 				ui2.rect(main_x, body_y, first_width, first_height), app.listing,
 				if app.listing.text != '' {
@@ -210,9 +215,11 @@ fn build() ui2.Element {
 					app.listing_note
 				} else {
 					'Select a function to view its instructions.'
-				}, false)
+				}, false, ...actions)
+			app.schedule_listing_reveal('listing-${selection}')
 			children << app.decompiler_panel(selection, second)
 		}
+		.references { children << app.references_panel(tool_frame) }
 		.program_diff { children << app.program_diff_panel(tool_frame) }
 		.bookmarks { children << app.bookmarks_panel(tool_frame) }
 	}

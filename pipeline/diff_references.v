@@ -30,7 +30,7 @@ pub:
 	argument_slot    ?int
 	operand          ?int
 pub mut:
-	status string
+	status string @[omitempty]
 }
 
 pub struct ReferenceDiff {
@@ -55,8 +55,11 @@ struct ReferenceScan {
 	window bool
 	start  u64
 	end    u64
+	scope  ReferenceScope
+	query  u64
 mut:
-	rows map[string]DiffReference
+	rows  map[string]DiffReference
+	owner ?u64
 }
 
 fn (scan &ReferenceScan) includes(address u64) bool {
@@ -66,6 +69,12 @@ fn (scan &ReferenceScan) includes(address u64) bool {
 
 fn (mut scan ReferenceScan) record(img &image.Image, fact &ReferenceFact) {
 	if !scan.includes(fact.address) { return }
+	if scan.scope == .from && fact.address != scan.query { return }
+	if scan.scope == .to {
+		target_matches := if target := fact.target { target == scan.query } else { false }
+		slot_matches := if slot := fact.slot { slot == scan.query } else { false }
+		if !target_matches && !slot_matches { return }
+	}
 	empty := image.Import{}
 	imported := if fact.import_index >= 0 && fact.import_index < img.imports.len {
 		&img.imports[fact.import_index]
@@ -73,37 +82,39 @@ fn (mut scan ReferenceScan) record(img &image.Image, fact &ReferenceFact) {
 		&empty
 	}
 	row := DiffReference{
-		source:         diff_address_relative(fact.address, scan.origin)
-		target:         if target := fact.target {
+		source:           diff_address_relative(fact.address, scan.origin)
+		target:           if target := fact.target {
 			diff_address_relative(target, scan.origin)
 		} else {
 			''
 		}
-		slot:           if slot := fact.slot {
+		slot:             if slot := fact.slot {
 			diff_address_relative(slot, scan.origin)
 		} else {
 			''
 		}
-		address:        diff_address(fact.address)
-		target_address: if target := fact.target { diff_address(target) } else { '' }
-		slot_address:   if slot := fact.slot { diff_address(slot) } else { '' }
-		kind:           fact.kind.clone()
-		width:          fact.width
-		case_index:     fact.case_index
-		library:        imported.library.clone()
-		symbol:         imported.name.clone()
-		version:        imported.version.clone()
-		ordinal:        imported.ordinal
-		addend:         imported.addend
+		address:          diff_address(fact.address)
+		target_address:   if target := fact.target { diff_address(target) } else { '' }
+		slot_address:     if slot := fact.slot { diff_address(slot) } else { '' }
+		kind:             fact.kind.clone()
+		width:            fact.width
+		case_index:       fact.case_index
+		library:          imported.library.clone()
+		symbol:           imported.name.clone()
+		version:          imported.version.clone()
+		ordinal:          imported.ordinal
+		addend:           imported.addend
+		function_address: if owner := scan.owner { diff_address(owner) } else { '' }
 	}
 	case_index := row.case_index or { -1 }
 	// Length prefixes keep arbitrary loader names out of the field delimiters.
-	key := '${row.source}:${row.kind}:${row.target}:${row.slot}:${row.width}:${case_index}:${row.ordinal}:${row.addend}:${row.library.len}:${row.library}${row.symbol.len}:${row.symbol}${row.version}'
+	key := '${row.source}:${row.kind}:${row.target}:${row.slot}:${row.width}:${case_index}:${row.function_address}:${row.ordinal}:${row.addend}:${row.library.len}:${row.library}${row.symbol.len}:${row.symbol}${row.version}'
 	// Shared instruction bytes can appear in multiple discovered functions.
 	scan.rows[key] = row
 }
 
 fn (mut scan ReferenceScan) code_references(img &image.Image, function &discover.Function) {
+	if scan.scope != .all { scan.owner = function.address }
 	for reference in function.references {
 		scan.record(img, &ReferenceFact{ address: reference.address, target: reference.target, kind: reference.kind.clone(), width: reference.width })
 	}
@@ -145,6 +156,7 @@ fn (mut scan ReferenceScan) code_references(img &image.Image, function &discover
 
 fn (mut scan ReferenceScan) image_references(img &image.Image, program &discover.Program) {
 	for function in program.functions { scan.code_references(img, &function) }
+	scan.owner = none
 	for pointer in img.pointers {
 		kind := if pointer.ifunc { 'ifunc-resolver' } else { 'pointer' }
 		scan.record(img, &ReferenceFact{ address: pointer.slot, target: pointer.target, kind: kind, width: 64 })
