@@ -76,7 +76,15 @@ fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
 			|| (tab.page == .code && page == .instruction_info)
 			|| (tab.page == .program_text && page == .scalars)
 			|| (tab.page == .program_diff && page == .function_comparison)
-		buttons << workspace_button(tab.id, tab.title, frames[index], active, true)
+		button := workspace_button(tab.id, tab.title, frames[index], active, true)
+		buttons << if tab.page == .memory_search {
+			ui2.Element{
+				...button
+				tooltip: 'From Code or Memory, press F3 or Shift+F3 to repeat the last memory search.'
+			}
+		} else {
+			button
+		}
 	}
 	return ui2.view('workspace-tabs', ui2.rect(0, y, width, frames.last().y + 38),
 		ui2.BoxStyle{ bg: panel_bg }, buttons)

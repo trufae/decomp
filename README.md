@@ -316,6 +316,11 @@ workbench location. Each hit updates that address and appears above the bulk
 results. Select the hit to inspect it in **Memory**. Searches stop at the
 range boundaries.
 
+From **Code** or **Memory**, press **F3** or **Shift+F3** to repeat the last
+completed memory search forward or backward from the current location.
+In Code, an instruction hit selects it in the listing. Other hits open in
+Memory. Use **Back** to return to the starting location.
+
 ### Program text
 
 Open **Search Text** or press **Command/Ctrl + Shift + F** to find literal text

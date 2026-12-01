@@ -97,3 +97,62 @@ fn test_memory_search_history_records_successful_first_pages() {
 	app.receive_memory_search(Update{})
 	assert app.memory_search.recent.len == 1
 }
+
+fn test_repeat_memory_search_uses_applied_settings_and_drops_a_stale_reply() {
+	mut app := Workbench{
+		format: 'ELF'
+		page:   .memory
+		memory: MemoryView{ region: 0, selection: 0x402010 }
+	}
+	assert !app.request_memory_repeat(false)
+	app.memory_search.recent = [MemorySearchQuery{
+		pattern:        '1234'
+		hex_byte_order: 'little'
+		start:          '0x402000'
+		end:            '0x402080'
+		alignment:      '16'
+	}]
+	app.memory_search.pattern = 'an unsent draft'
+	assert app.request_memory_repeat(true)
+	mut request := ServiceRequest{}
+	assert app.requests.try_pop(mut request) == .success
+	assert request.op == 'find_memory'
+	assert request.origin == '0x402010'
+	assert request.scope == 'backward'
+	assert request.pattern == '1234'
+	assert request.byte_order == 'little'
+	assert request.address == '0x402000' && request.end == '0x402080' && request.alignment == 16
+	assert !request.find_in_listing
+
+	app.memory.selection = 0x402020
+	app.receive_memory_search(Update{
+		memory_search: ServiceMemorySearch{ matches: [ServiceMemoryBytes{ address: '0x402000' }] }
+	})
+	assert app.memory.selection == 0x402020
+	assert app.history.back.len == 0
+	assert app.memory_search.repeat_origin == none
+	assert app.memory_search.pattern == 'an unsent draft'
+}
+
+fn test_repeat_memory_search_records_a_jump_from_the_current_location() {
+	mut app := Workbench{
+		format:       'ELF'
+		page:         .code
+		listing_site: '0x401003'
+		functions:    [Function{ address: '0x401000' }]
+		selected:     0
+	}
+	app.memory_search.recent = [MemorySearchQuery{ pattern: '90' }]
+	assert app.request_memory_repeat(false)
+	mut request := ServiceRequest{}
+	assert app.requests.try_pop(mut request) == .success
+	assert request.find_in_listing && request.scope == 'forward'
+	assert request.origin == '0x401003'
+	app.receive_memory_search(Update{
+		memory_search: ServiceMemorySearch{ matches: [ServiceMemoryBytes{ address: '0x401004' }] }
+		jump_results:  JumpResults{ matches: [JumpLocation{ function_address: '0x401000', address: '0x401004' }] }
+	})
+	assert app.page == .code && app.listing_site == '0x401004'
+	assert app.history.back.len == 1 && app.history.back[0].address == '0x401003'
+	assert app.status == 'Found a memory match at 0x401004.'
+}

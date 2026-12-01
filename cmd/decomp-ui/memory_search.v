@@ -45,6 +45,19 @@ fn (move MemorySearchMove) directional() bool {
 	return move in [.find_previous, .find_next]
 }
 
+fn (move MemorySearchMove) scope() string {
+	return match move {
+		.find_previous { 'backward' }
+		.find_next { 'forward' }
+		else { '' }
+	}
+}
+
+fn (move MemorySearchMove) miss_message(address string) string {
+	direction := if move == .find_previous { 'before' } else { 'after' }
+	return 'No matching bytes ${direction} ${address}.'
+}
+
 struct ServiceMemorySearch {
 	matches []ServiceMemoryBytes
 	next    string
@@ -89,6 +102,7 @@ mut:
 	show_recent       bool
 	find_from         string
 	find_match        ServiceMemoryBytes
+	repeat_origin     ?NavigationPoint
 }
 
 fn (mut view MemorySearchView) clear_results() {
@@ -131,7 +145,7 @@ fn (query &MemorySearchQuery) selected_byte_order() string {
 	return ''
 }
 
-fn (query &MemorySearchQuery) history_key() ServiceRequest {
+fn (query &MemorySearchQuery) search_request() ServiceRequest {
 	alignment := query.alignment.trim_space()
 	return ServiceRequest{
 		...query.pattern_request()
@@ -143,11 +157,11 @@ fn (query &MemorySearchQuery) history_key() ServiceRequest {
 
 fn (mut view MemorySearchView) remember_search() {
 	entry := view.MemorySearchQuery
-	key := entry.history_key()
+	key := entry.search_request()
 	mut recent := [entry]
 	for older in view.recent {
 		if recent.len == memory_search_recent_limit { break }
-		if older.history_key() != key { recent << older }
+		if older.search_request() != key { recent << older }
 	}
 	view.recent = recent
 }
@@ -224,11 +238,7 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 		end:       app.memory_search.end
 		resume:    resume
 		origin:    if move.directional() { origin } else { '' }
-		scope:     match move {
-			.find_previous { 'backward' }
-			.find_next { 'forward' }
-			else { '' }
-		}
+		scope:     move.scope()
 		limit:     memory_search_page_size
 		alignment: alignment
 	}
@@ -237,6 +247,11 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 fn (mut app Workbench) receive_memory_search(update Update) {
 	if !app.memory_search.busy { return }
 	app.memory_search.busy = false
+	if origin := app.memory_search.repeat_origin {
+		app.memory_search.repeat_origin = none
+		app.receive_memory_repeat(&origin, update)
+		return
+	}
 	app.memory_search.note = update.err
 	if update.err != '' { return }
 	match app.memory_search.move {
@@ -252,12 +267,7 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 		.find_previous, .find_next {
 			app.memory_search.remember_search()
 			if update.memory_search.matches.len == 0 {
-				direction := if app.memory_search.move == .find_previous {
-					'before'
-				} else {
-					'after'
-				}
-				app.memory_search.note = 'No matching bytes ${direction} ${app.memory_search.find_from.trim_space()}.'
+				app.memory_search.note = app.memory_search.move.miss_message(app.memory_search.find_from.trim_space())
 			} else {
 				hit := update.memory_search.matches[0]
 				app.memory_search.find_match = hit

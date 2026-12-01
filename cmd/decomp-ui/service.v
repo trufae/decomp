@@ -24,6 +24,7 @@ mut:
 	end              string @[omitempty]
 	resume           string @[omitempty]
 	origin           string @[omitempty]
+	find_in_listing  bool   @[skip]
 	referenced_only  bool   @[omitempty]
 	match_case       bool   @[omitempty]
 	ignore_case      bool   @[omitempty]
@@ -442,7 +443,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				publish(cancel, updates, Update{ kind: .memory_search, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .memory_search, memory_search: result })
+			mut update := Update{ kind: .memory_search, memory_search: result }
+			if request.find_in_listing && result.matches.len > 0 {
+				location := service.call[JumpResults](ServiceRequest{
+					op:   'go_to'
+					name: result.matches[0].address
+				}) or { JumpResults{} }
+				update = Update{ ...update, jump_results: location }
+			}
+			publish(cancel, updates, update)
 			continue
 		}
 		if request.op == 'preview_memory_pattern' {

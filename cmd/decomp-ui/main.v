@@ -548,6 +548,12 @@ fn on_key(event ui2.KeyEvent) {
 		ui2.refresh()
 		return
 	}
+	if event.code == .f3 && !event.cmd && !event.ctrl && !event.alt
+		&& !app.account_picker.open && !app.model_picker.open && app.request_memory_repeat(event.shift) {
+		ui2.consume_key()
+		ui2.refresh()
+		return
+	}
 	if event.code == .o && (event.cmd || event.ctrl) {
 		ui2.consume_key()
 		open_picker()

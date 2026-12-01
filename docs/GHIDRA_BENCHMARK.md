@@ -252,6 +252,13 @@ forward and backward searches, cursor exclusion, range boundaries,
 alignment, and a match spanning the starting address.
 [Ghidra incremental search actions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L306)
 
+On a second x86-64 ELF with two functions and repeated data bytes, Decomp
+and Ghidra 12.2 agreed on eight repeat-search queries. Both returned
+instruction hits for four queries and data hits for three, with one reaching
+the range boundary. Decomp exposes repeats from Code and Memory through
+**F3** and **Shift+F3**.
+[Ghidra repeat-search shortcuts](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L425)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at
