@@ -40,6 +40,9 @@ mut:
 	model_ids      map[TranslationProvider]string
 	model_picker   ui2.SelectState
 	translation    TranslationView
+	page           WorkbenchPage
+	program_diff   ProgramDiffView
+	bookmarks      BookmarksView
 }
 
 const workbench = &Workbench{}
@@ -71,6 +74,7 @@ fn (mut app Workbench) open(path string) {
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
+	app.reset_parity_views()
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -221,6 +225,10 @@ fn on_event(event string) {
 			return
 		}
 	}
+	if app.handle_parity_event(event) {
+		ui2.refresh()
+		return
+	}
 	match event {
 		'open' {
 			open_picker()
@@ -283,16 +291,24 @@ fn on_key(event ui2.KeyEvent) {
 fn on_drop(event ui2.DropEvent) {
 	if event.paths.len > 0 {
 		mut app := unsafe { workbench }
-		app.open(event.paths[0])
+		if app.page == .program_diff && app.path != '' {
+			app.set_diff_target(event.paths[0])
+		} else {
+			app.open(event.paths[0])
+		}
 		ui2.refresh()
 	}
 }
 
 fn on_scroll(id string) {
+	mut app := unsafe { workbench }
+	if id == bookmark_list_id {
+		app.scroll_bookmarks()
+		return
+	}
 	if id != functions_id {
 		return
 	}
-	mut app := unsafe { workbench }
 	app.scroll = ui2.scroll_offset(id)
 	layout := ui2.virtual_list_fixed(app.matches.len, row_height, 0) or { return }
 	next := layout.range(app.viewport, app.scroll, 3)

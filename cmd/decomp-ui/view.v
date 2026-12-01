@@ -173,6 +173,7 @@ fn build() ui2.Element {
 	app.collect_updates()
 	app.collect_translation()
 	app.schedule_translation_clock()
+	app.collect_parity_updates()
 	bounds := ui2.bounds()
 	width := math.max(bounds.width, 310)
 	height := math.max(bounds.height, 275)
@@ -180,7 +181,7 @@ fn build() ui2.Element {
 	main_x := side + 23
 	main_width := width - main_x - 12
 	toolbar_height := if width < compact_toolbar_width { 105.0 } else { 67.0 }
-	body_y := toolbar_height + 10
+	body_y := toolbar_height + 48
 	body_height := height - body_y - 39
 	stacked := width < 870
 	first_width := if stacked { main_width } else { (main_width - 9) * 0.47 }
@@ -195,19 +196,27 @@ fn build() ui2.Element {
 	models := app.translation_model_picker(bounds)
 	mut children := [
 		toolbar(app, width, toolbar_height, accounts, models),
-		app.function_panel(ui2.rect(13, body_y, side, body_height)),
-		code_panel('listing-${selection}', 'Disassembly',
-			ui2.rect(main_x, body_y, first_width, first_height), app.listing,
-			if app.listing.text != '' {
-				''
-			} else if app.listing_note != '' {
-				app.listing_note
-			} else {
-				'Select a function to view its instructions.'
-			}, false),
-		app.decompiler_panel(selection, second),
-		label(app.status, 14, height - 34, width - 28, 27, 12, muted, false),
+		workspace_tabs(app.page, toolbar_height, width),
 	]
+	tool_frame := ui2.rect(13, body_y, width - 26, body_height)
+	match app.page {
+		.code {
+			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+			children << code_panel('listing-${selection}', 'Disassembly',
+				ui2.rect(main_x, body_y, first_width, first_height), app.listing,
+				if app.listing.text != '' {
+					''
+				} else if app.listing_note != '' {
+					app.listing_note
+				} else {
+					'Select a function to view its instructions.'
+				}, false)
+			children << app.decompiler_panel(selection, second)
+		}
+		.program_diff { children << app.program_diff_panel(tool_frame) }
+		.bookmarks { children << app.bookmarks_panel(tool_frame) }
+	}
+	children << label(app.status, 14, height - 34, width - 28, 27, 12, muted, false)
 	if accounts.state.open {
 		children << ui2.select_popup(accounts) or { panic(err) }
 	} else if models.state.open {

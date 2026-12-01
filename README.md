@@ -183,8 +183,23 @@ make ui
 
 You can also start with an empty window, then choose **Open Binary…** or drop
 an executable onto the window. The app defaults to `main` when discovered.
-Keep `decomp-ui` and `decomp` in the same directory. The GUI talks to the
-ownership-checked CLI over a read-only stdio session.
+Keep `decomp-ui` and `decomp` in the same directory. The **Code** tab gets
+disassembly and pseudocode from the CLI over a read-only stdio session.
+
+### Program Diff and bookmarks
+
+Open the first executable and select **Program Diff**. Choose the second file
+with **Choose File…** or drop it onto the tab, then click **Compare**. Enable
+**Relative addresses** to align rebased binaries. **Analysis details** includes
+instructions, data definitions, and references, including stack and register
+references. **Project overlays** compares annotations, bookmarks, and type
+headers when both binaries have adjacent `.fdproj` directories.
+
+Open **Bookmarks** to list and edit bookmarks for the current executable. Click
+**Create Project** if the binary has no project. Enter an address, type,
+category, and comment, then click **Add Bookmark**. Select a row to edit its
+comment or remove the bookmark. **New** starts a bookmark at the selected
+function's address when available.
 
 ### Translate pseudocode
 
