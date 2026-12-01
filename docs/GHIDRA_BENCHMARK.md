@@ -111,6 +111,12 @@ compares explicit reads and writes with proven entry-stack offsets.
 ABI argument registers. Other variable references and broader defined-data
 recovery remain open.
 
+The **Compare Functions** view uses the native match report and displays
+aligned pseudocode or disassembly. On two rebased x86-64 builds, Decomp and
+Ghidra decompiled the same `calculate` function entries and showed the
+addition changing from 5 to 7. Decomp aligns the unchanged instruction
+lines using offsets from the function entry.
+
 The desktop References tab exposes individual recovered sites through the
 resident service. On the sectionless x86-64 test fixture, both tools identified
 the reads at `0x401000` and `0x401006` of `0x402000`. Ghidra also showed a

@@ -25,6 +25,7 @@ enum WorkbenchPage {
 	strings
 	symbols
 	program_diff
+	function_comparison
 	transfer
 	bookmarks
 }
@@ -84,6 +85,7 @@ fn has_workbench_project(path string) bool {
 
 fn (mut app Workbench) reset_parity_views() {
 	app.program_diff = ProgramDiffView{}
+	app.reset_function_comparison()
 	app.transfer = TransferView{}
 	app.bookmarks = BookmarksView{}
 	if app.page == .bookmarks {
@@ -98,7 +100,9 @@ fn (mut app Workbench) set_diff_target(path string) {
 	app.program_diff.target = os.abs_path(path)
 	app.program_diff.projects = false
 	app.transfer = TransferView{}
+	app.reset_function_comparison()
 	app.clear_diff_result()
+	if app.page == .function_comparison { app.start_function_matching() }
 }
 
 fn (mut app Workbench) clear_diff_result() {
@@ -270,6 +274,10 @@ fn bookmarks_worker(cli string, path string, action string, mark Bookmark, resul
 
 // Read both pipes as the child runs so large diff reports cannot fill a pipe.
 fn run_parity_command(cli string, args []string) !string {
+	return run_parity_command_with_cancel(cli, args, none)
+}
+
+fn run_parity_command_with_cancel(cli string, args []string, cancel ?chan bool) !string {
 	mut process := os.new_process(cli)
 	process.set_args(args)
 	process.set_redirect_stdio()
@@ -285,6 +293,9 @@ fn run_parity_command(cli string, args []string) !string {
 	mut output := strings.new_builder(4096)
 	mut diagnostic := strings.new_builder(256)
 	for {
+		if stop := cancel {
+			if cancelled(stop) { return error('Analysis cancelled') }
+		}
 		out := process.stdout_read()
 		err := process.stderr_read()
 		output.write_string(out)
@@ -318,6 +329,7 @@ fn run_parity_command(cli string, args []string) !string {
 
 fn (mut app Workbench) collect_parity_updates() {
 	app.collect_transfer_updates()
+	app.collect_function_comparison()
 	app.collect_function_tags()
 	mut diff := DiffResult{}
 	if app.program_diff.results.try_pop(mut diff) == .success {

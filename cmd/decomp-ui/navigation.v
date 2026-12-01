@@ -371,6 +371,7 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 				app.load_bookmarks()
 			}
 		}
+		.function_comparison { app.start_function_matching() }
 		.types { app.ensure_project_types() }
 		else {}
 	}

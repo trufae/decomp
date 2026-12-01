@@ -310,6 +310,17 @@ instructions, data definitions, and references, including stack and register
 references. **Project overlays** compares annotations, bookmarks, and type
 headers when both binaries have adjacent `.fdproj` directories.
 
+Choose **Compare Functions…** in Program Diff to review discovered matches,
+changed bytes, moved entries, and unpaired functions. Select a row to compare
+pseudocode or disassembly in aligned columns. Disassembly offsets are relative
+to each function entry. Generated pseudocode headers omit the entry address
+shown above each column. **Previous Change** and **Next Change** navigate the
+highlighted lines, with **Shift+F7** and **F7** as shortcuts. Select lines and
+press **Command/Ctrl+C** to copy them. Use **Manual Pair** to compare functions
+by exact name or image address, including two functions in the same executable.
+This view uses the unannotated output of both executables and requires matching
+architectures and calling conventions.
+
 Open **Transfer** with the source executable loaded. Choose or drop the
 destination executable, then create its project if needed. **Preview Transfer**
 lists the annotations and type declarations with their source and destination

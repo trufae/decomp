@@ -288,6 +288,7 @@ fn build() ui2.Element {
 		.program_text { children << app.program_text_panel(tool_frame) }
 		.strings { children << app.string_browser_panel(tool_frame) }
 		.symbols { children << app.symbol_browser_panel(tool_frame) }
+		.function_comparison { children << app.function_comparison_panel(tool_frame) }
 		.program_diff { children << app.program_diff_panel(tool_frame) }
 		.transfer { children << app.transfer_panel(tool_frame) }
 		.bookmarks { children << app.bookmarks_panel(tool_frame) }

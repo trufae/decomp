@@ -74,6 +74,7 @@ fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
 		])
 			|| (tab.page == .memory && page in [.defined_data, .relocations])
 			|| (tab.page == .code && page == .instruction_info)
+			|| (tab.page == .program_diff && page == .function_comparison)
 		buttons << workspace_button(tab.id, tab.title, frames[index], active, true)
 	}
 	return ui2.view('workspace-tabs', ui2.rect(0, y, width, frames.last().y + 38),
@@ -114,6 +115,8 @@ fn (app &Workbench) program_diff_panel(frame ui2.Rect) ui2.Element {
 			ui2.rect(projects_x, projects_y, 136, 28), ready && app.diff_projects_available()),
 		workspace_button('diff-run', 'Compare', ui2.rect(12, compare_y, 104, 32), true,
 			ready && diff.target != ''),
+		workspace_button('workspace-function-comparison', 'Compare Functions…',
+			ui2.rect(123, compare_y, 150, 32), false, ready && app.format != ''),
 	]
 	note := if diff.document.text != '' {
 		''

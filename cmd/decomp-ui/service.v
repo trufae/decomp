@@ -52,6 +52,7 @@ struct ServiceFunctions {
 }
 
 struct ServiceText {
+	address     string
 	text        string
 	signature   ServiceSignature
 	frame_slots []ServiceFrameSlot
@@ -161,8 +162,11 @@ fn (mut service Service) function_text(op string, address string) !ServiceText {
 	for {
 		page := service.call[ServiceText](ServiceRequest{ op: op, address: address, offset: out.len })!
 		out.write_string(page.text)
+		if page.address != address {
+			return error('Requested function at ${address}, but decomp returned ${page.address}.')
+		}
 		if !page.truncated {
-			return ServiceText{ text: out.str(), signature: page.signature, frame_slots: page.frame_slots }
+			return ServiceText{ address: address, text: out.str(), signature: page.signature, frame_slots: page.frame_slots }
 		}
 		if page.text.len == 0 {
 			return error('decomp returned an incomplete ${op} result')
@@ -247,20 +251,26 @@ fn (mut service Service) view(op string, kind UpdateKind, address string) Update
 	return Update{ kind: kind, address: address, document: highlight_code(result.text, kind), signature: result.signature.text, parameters: result.signature.params, frame_slots: result.frame_slots }
 }
 
-fn analyze_file(cli string, path string, requests chan ServiceRequest, updates chan Update, cancel chan bool) {
+fn open_read_only_service(cli string, path string, options []string, cancel chan bool) Service {
 	mut process := os.new_process(cli)
-	process.set_args(['serve', path, '--read-only'])
+	mut args := ['serve', path, '--read-only']
+	args << options
+	process.set_args(args)
 	process.set_redirect_stdio()
 	process.create_no_window = true
 	process.run()
-	defer {
-		if process.is_alive() {
-			process.signal_kill()
-		}
-		process.wait()
-		process.close()
-	}
-	mut service := Service{ process: process, cancel: cancel }
+	return Service{ process: process, cancel: cancel }
+}
+
+fn (mut service Service) close() {
+	if service.process.is_alive() { service.process.signal_kill() }
+	service.process.wait()
+	service.process.close()
+}
+
+fn analyze_file(cli string, path string, requests chan ServiceRequest, updates chan Update, cancel chan bool) {
+	mut service := open_read_only_service(cli, path, [], cancel)
+	defer { service.close() }
 	info := service.call[ServiceInfo](ServiceRequest{ op: 'info' }) or {
 		publish(cancel, updates, Update{ kind: .open_failed, err: err.msg() })
 		return

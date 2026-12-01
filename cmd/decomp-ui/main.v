@@ -49,6 +49,7 @@ mut:
 	translation          TranslationView
 	page                 WorkbenchPage
 	program_diff         ProgramDiffView
+	function_comparison  FunctionComparisonView
 	transfer             TransferView
 	bookmarks            BookmarksView
 	references           ReferencesView
@@ -209,6 +210,9 @@ fn (mut app Workbench) collect_updates() {
 				app.filter_functions(app.filter)
 				if app.page == .comments {
 					app.show_comments()
+				}
+				if app.page == .function_comparison {
+					app.start_function_matching()
 				}
 				if app.page == .function_tags {
 					app.load_function_tags()
@@ -410,6 +414,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		}
 	}
 	if app.handle_parity_event(event) || app.handle_transfer_event(event)
+		|| app.handle_function_comparison_event(event)
 		|| app.handle_function_tag_event(event)
 		|| app.handle_reference_event(event) || app.handle_control_flow_event(event)
 		|| app.handle_call_tree_event(event)
@@ -504,6 +509,11 @@ fn on_key(event ui2.KeyEvent) {
 			}
 		}
 	}
+	if app.handle_function_comparison_key(event) {
+		ui2.consume_key()
+		ui2.refresh()
+		return
+	}
 	if event.code == .o && (event.cmd || event.ctrl) {
 		ui2.consume_key()
 		open_picker()
@@ -518,7 +528,7 @@ fn on_key(event ui2.KeyEvent) {
 fn on_drop(event ui2.DropEvent) {
 	if event.paths.len > 0 {
 		mut app := unsafe { workbench }
-		if app.page in [.program_diff, .transfer] && app.path != '' {
+		if app.page in [.program_diff, .transfer, .function_comparison] && app.path != '' {
 			app.set_diff_target(event.paths[0])
 		} else {
 			app.open(event.paths[0])
@@ -531,6 +541,18 @@ fn on_scroll(id string) {
 	mut app := unsafe { workbench }
 	if id in [tag_catalog_id, tag_members_id] {
 		app.scroll_tag_list(id)
+		return
+	}
+	if id == function_pair_list_id {
+		app.scroll_comparison_list()
+		return
+	}
+	if id == ui2.diff_body_id(function_comparison_diff_id) {
+		offset := ui2.scroll_offset(id)
+		if offset != app.function_comparison.diff_scroll {
+			app.function_comparison.diff_scroll = offset
+			ui2.request_refresh()
+		}
 		return
 	}
 	if id == transfer_list_id {
