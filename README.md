@@ -94,11 +94,12 @@ ownership-checked CLI over a read-only stdio session.
 
 ### Translate pseudocode
 
-Install and sign in to the `codex` or `claude` CLI, then choose a **Translation
-account** in the toolbar. Select a function and click **Translate** in the
-Decompiler pane. The selected CLI sends that function's pseudocode to its
-provider and returns a readable C rewrite. Use **Original** and **Translation**
-to switch views. [Codex CLI reference](https://developers.openai.com/codex/cli/reference) · [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+Install and sign in to the `codex` or `claude` CLI, then choose an **Account** and
+**Model** in the toolbar. Codex defaults to Terra and Claude defaults to Sonnet.
+The workbench remembers your model choice for each provider. Select a function
+and click **Translate** in the Decompiler pane. The selected CLI sends that
+function's pseudocode to its provider and returns a readable C rewrite. Use
+**Original** and **Translation** to switch views. [Codex CLI reference](https://developers.openai.com/codex/cli/reference) · [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 The picker lists each CLI's default login and discovers additional accounts
 from `~/.fusecode/codex-accounts/` and `~/.fusecode/claude-accounts/`. It uses

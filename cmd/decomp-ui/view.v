@@ -33,14 +33,14 @@ fn panel(frame ui2.Rect, children []ui2.Element) ui2.Element {
 	}, children)
 }
 
-fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig) ui2.Element {
+fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig, models ui2.SelectConfig) ui2.Element {
 	title := if app.path == '' { 'No executable open' } else { os.file_name(app.path) }
 	subtitle := if app.format == '' {
 		app.path
 	} else {
 		'${app.format.to_upper()}  ·  ${app.architecture}  ·  ${app.path}'
 	}
-	title_width := if width < compact_toolbar_width { width - 166 } else { width - 360 }
+	title_width := if width < compact_toolbar_width { width - 166 } else { accounts.frame.x - 164 }
 	return ui2.view('', ui2.rect(0, 0, width, height), ui2.BoxStyle{ bg: panel_bg }, [
 		ui2.button('open', 'Open Binary…', ui2.rect(14, 17, 120, 34), ui2.BoxStyle{
 			bg:     selected_bg
@@ -49,6 +49,7 @@ fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig) ui2
 		label(title, 150, 10, title_width, 24, 16, text_fg, true),
 		label(subtitle, 150, 35, title_width, 19, 12, muted, false),
 		ui2.select_box(accounts) or { panic(err) },
+		ui2.select_box(models) or { panic(err) },
 	])
 }
 
@@ -177,9 +178,10 @@ fn build() ui2.Element {
 		ui2.rect(main_x + first_width + 9, body_y, main_width - first_width - 9, body_height)
 	}
 	selection := '${app.generation}-${app.selected}'
-	accounts := app.translation_account_picker()
+	accounts := app.translation_account_picker(bounds)
+	models := app.translation_model_picker(bounds)
 	mut children := [
-		toolbar(app, width, toolbar_height, accounts),
+		toolbar(app, width, toolbar_height, accounts, models),
 		app.function_panel(ui2.rect(13, body_y, side, body_height)),
 		code_panel('listing-${selection}', 'Disassembly',
 			ui2.rect(main_x, body_y, first_width, first_height), app.listing,
@@ -193,6 +195,8 @@ fn build() ui2.Element {
 	]
 	if accounts.state.open {
 		children << ui2.select_popup(accounts) or { panic(err) }
+	} else if models.state.open {
+		children << ui2.select_popup(models) or { panic(err) }
 	}
 	return ui2.screen(workspace_bg, children)
 }

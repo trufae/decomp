@@ -35,6 +35,9 @@ mut:
 	accounts       []TranslationAccount
 	account_id     string
 	account_picker ui2.SelectState
+	preference_dir string
+	model_ids      map[TranslationProvider]string
+	model_picker   ui2.SelectState
 	translation    TranslationView
 }
 
@@ -200,8 +203,15 @@ fn on_event(event string) {
 		app.refresh_accounts()
 	}
 	if app.account_picker.open || event == ui2.select_toggle_action(translation_account_id) {
-		if step := ui2.select_update(app.translation_account_picker(), event) {
+		if step := ui2.select_update(app.translation_account_picker(ui2.bounds()), event) {
 			app.apply_account_step(step)
+			ui2.refresh()
+			return
+		}
+	}
+	if app.model_picker.open || event == ui2.select_toggle_action(translation_model_id) {
+		if step := ui2.select_update(app.translation_model_picker(ui2.bounds()), event) {
+			app.apply_model_step(step)
 			ui2.refresh()
 			return
 		}
@@ -240,8 +250,18 @@ fn on_event(event string) {
 fn on_key(event ui2.KeyEvent) {
 	mut app := unsafe { workbench }
 	if app.account_picker.open {
-		if step := ui2.select_key(app.translation_account_picker(), event) {
+		if step := ui2.select_key(app.translation_account_picker(ui2.bounds()), event) {
 			app.apply_account_step(step)
+			ui2.refresh()
+			if !step.propagate {
+				ui2.consume_key()
+				return
+			}
+		}
+	}
+	if app.model_picker.open {
+		if step := ui2.select_key(app.translation_model_picker(ui2.bounds()), event) {
+			app.apply_model_step(step)
 			ui2.refresh()
 			if !step.propagate {
 				ui2.consume_key()
@@ -300,7 +320,8 @@ fn main() {
 		eprintln('decomp-ui: build both executables with make ui and keep them in the same directory.')
 		exit(2)
 	}
-	app.account_id = (os.read_file(translation_preference_path()) or { '' }).trim_space()
+	app.preference_dir = os.join_path(os.home_dir(), '.decomp')
+	app.load_translation_preferences()
 	app.refresh_accounts()
 	if os.args.len == 2 {
 		app.open(os.args[1])

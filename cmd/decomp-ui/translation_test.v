@@ -62,6 +62,18 @@ fn test_translation_reads_provider_output_and_reports_errors() {
 		codex := os.join_path(bin, 'codex')
 		claude := os.join_path(bin, 'claude')
 		fixture := r'#!/bin/sh
+check_model() {
+  expected="$1"
+  shift
+  while [ "$#" -gt 1 ]; do
+    if [ "$1" = "--model" ]; then
+      [ "$2" = "$expected" ]
+      return
+    fi
+    shift
+  done
+  return 1
+}
 [ "$HTTPS_PROXY" = "http://proxy.example:8080" ] && [ "$https_proxy" = "$HTTPS_PROXY" ] &&
   [ "$ALL_PROXY" = "$HTTPS_PROXY" ] && [ "$NO_PROXY" = "$no_proxy" ] || exit 4
 case ",$NO_PROXY," in
@@ -73,14 +85,16 @@ case "$(cat)" in
   *) echo "missing function on stdin" >&2; exit 2 ;;
 esac
 '
-		os.write_file(codex, fixture + r'while [ "$1" != "--output-last-message" ]; do
+		os.write_file(codex, fixture + r'check_model gpt-6.2-sol "$@" || exit 6
+while [ "$1" != "--output-last-message" ]; do
   [ "$#" -gt 0 ] || exit 3
   shift
 done
 printf "int answer(void) { return 73; }\n" > "$2"
 echo "provider progress"
 ') or { panic(err) }
-		os.write_file(claude, fixture + r'cat <<\JSON
+		os.write_file(claude, fixture + r'check_model opus "$@" || exit 6
+cat <<\JSON
 {"result":"```c\nint answer(void) { return 73; }\n```","is_error":false}
 JSON
 ') or { panic(err) }
@@ -89,8 +103,9 @@ JSON
 		}
 		for provider in [TranslationProvider.codex, .claude] {
 			account := TranslationAccount{ provider: provider }
+			model := if provider == .codex { 'gpt-6.2-sol' } else { 'opus' }
 			cancel := chan bool{}
-			code := run_translation(account, 'int FUN(void) { return 73; }', cancel) or {
+			code := run_translation(account, model, 'int FUN(void) { return 73; }', cancel) or {
 				panic(err)
 			}
 			assert code == 'int answer(void) { return 73; }'
@@ -102,7 +117,7 @@ JSON
 			time.sleep(150 * time.millisecond)
 			cancel.close()
 		}()
-		if _ := run_translation(TranslationAccount{ provider: .claude }, 'return 73;', cancel) {
+		if _ := run_translation(TranslationAccount{ provider: .claude }, 'sonnet', 'return 73;', cancel) {
 			panic('Expected cancellation')
 		} else {
 			assert err.msg() == 'Translation cancelled.'

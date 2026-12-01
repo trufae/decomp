@@ -5,10 +5,47 @@ import os
 import ui2
 
 const translation_account_id = 'translation-account'
-const compact_toolbar_width = 595.0
+const translation_model_id = 'translation-model'
+const compact_toolbar_width = 720.0
+const translation_model_width = 116.0
+const translation_picker_gap = 8.0
+const translation_picker_theme = ui2.ComponentTheme{
+	background:       panel_bg
+	foreground:       text_fg
+	muted:            header_bg
+	muted_foreground: muted
+	border:           border
+	primary:          selected_bg
+}
 
-fn translation_preference_path() string {
-	return os.join_path(os.home_dir(), '.decomp', 'translation-account')
+fn (app &Workbench) read_translation_preference(name string) string {
+	return (os.read_file(os.join_path(app.preference_dir, name)) or { '' }).trim_space()
+}
+
+fn (app &Workbench) save_translation_preference(name string, value string) {
+	os.mkdir_all(app.preference_dir, mode: 0o700) or { return }
+	os.write_file(os.join_path(app.preference_dir, name), value) or {}
+}
+
+fn (provider TranslationProvider) model_preference_name() string {
+	return '${translation_model_id}-${provider}'
+}
+
+fn (mut app Workbench) load_translation_preferences() {
+	app.account_id = app.read_translation_preference(translation_account_id)
+	for provider in [TranslationProvider.codex, .claude] {
+		app.model_ids[provider] = app.read_translation_preference(provider.model_preference_name())
+	}
+}
+
+fn (app &Workbench) selected_translation_model(provider TranslationProvider) TranslationModel {
+	models := provider.translation_models()
+	for model in models {
+		if model.id == app.model_ids[provider] {
+			return model
+		}
+	}
+	return models[0]
 }
 
 fn (app &Workbench) selected_account() ?TranslationAccount {
@@ -27,17 +64,19 @@ fn (mut app Workbench) refresh_accounts() {
 	}
 }
 
-fn (app &Workbench) translation_account_picker() ui2.SelectConfig {
-	bounds := ui2.bounds()
+fn translation_account_frame(bounds ui2.Rect) ui2.Rect {
 	width := math.max(bounds.width, 310)
-	frame := if width < compact_toolbar_width {
-		ui2.rect(14, 62, 182, 33)
-	} else {
-		ui2.rect(width - 196, 17, 182, 33)
+	if width < compact_toolbar_width {
+		account_width := math.min(182.0, width - 28 - translation_model_width - translation_picker_gap)
+		return ui2.rect(14, 62, account_width, 33)
 	}
+	return ui2.rect(width - 196 - translation_model_width - translation_picker_gap, 17, 182, 33)
+}
+
+fn (app &Workbench) translation_account_picker(bounds ui2.Rect) ui2.SelectConfig {
 	return ui2.SelectConfig{
 		id:                  translation_account_id
-		frame:               frame
+		frame:               translation_account_frame(bounds)
 		window:              bounds
 		options:             app.accounts.map(ui2.picker_option(it.id(), it.label()))
 		selected:            if app.selected_account() == none {
@@ -46,28 +85,59 @@ fn (app &Workbench) translation_account_picker() ui2.SelectConfig {
 			[app.account_id]
 		}
 		state:               app.account_picker
-		placeholder:         'Translation account…'
+		placeholder:         'Account…'
 		menu_width:          236
 		accessibility_label: 'Translation account'
-		theme:               ui2.ComponentTheme{
-			background:       panel_bg
-			foreground:       text_fg
-			muted:            header_bg
-			muted_foreground: muted
-			border:           border
-			primary:          selected_bg
-		}
+		theme:               translation_picker_theme
+	}
+}
+
+fn (app &Workbench) translation_model_picker(bounds ui2.Rect) ui2.SelectConfig {
+	frame := translation_account_frame(bounds)
+	account := app.selected_account()
+	mut options := []ui2.PickerOption{}
+	mut selected := []string{}
+	if current := account {
+		options = current.provider.translation_models().map(ui2.picker_option(it.id, it.label))
+		selected = [app.selected_translation_model(current.provider).id]
+	}
+	return ui2.SelectConfig{
+		id:                  translation_model_id
+		frame:               ui2.rect(frame.x + frame.width + translation_picker_gap, frame.y,
+			translation_model_width, frame.height)
+		window:              bounds
+		options:             options
+		selected:            selected
+		state:               app.model_picker
+		placeholder:         'Model…'
+		enabled:             account != none
+		accessibility_label: 'Translation model'
+		theme:               translation_picker_theme
 	}
 }
 
 fn (mut app Workbench) apply_account_step(step ui2.SelectStep) {
 	app.account_picker = step.state
+	if step.state.open {
+		app.model_picker = ui2.SelectState{}
+	}
 	if step.changed && step.selected.len > 0 {
 		app.clear_translation()
 		app.account_id = step.selected[0]
-		path := translation_preference_path()
-		os.mkdir_all(os.dir(path), mode: 0o700) or { return }
-		os.write_file(path, app.account_id) or {}
+		app.save_translation_preference(translation_account_id, app.account_id)
+	}
+}
+
+fn (mut app Workbench) apply_model_step(step ui2.SelectStep) {
+	app.model_picker = step.state
+	if step.state.open {
+		app.account_picker = ui2.SelectState{}
+	}
+	if step.changed && step.selected.len > 0 {
+		account := app.selected_account() or { return }
+		app.clear_translation()
+		app.model_ids[account.provider] = step.selected[0]
+		app.save_translation_preference(account.provider.model_preference_name(), step.selected[0])
 	}
 }
 
@@ -93,19 +163,20 @@ fn (mut app Workbench) translation_action() {
 	}
 	account := app.selected_account() or {
 		app.refresh_accounts()
-		if step := ui2.select_update(app.translation_account_picker(),
+		if step := ui2.select_update(app.translation_account_picker(ui2.bounds()),
 			ui2.select_toggle_action(translation_account_id)) {
 			app.apply_account_step(step)
 		}
 		return
 	}
+	model := app.selected_translation_model(account.provider)
 	cancel := chan bool{}
 	updates := chan TranslationResult{cap: 1}
-	worker := spawn translate_function(account, app.pseudocode.text, updates, cancel)
+	worker := spawn translate_function(account, model.id, app.pseudocode.text, updates, cancel)
 	app.translation = TranslationView{
 		showing: true
 		running: true
-		note:    'Translating with ${account.label()}…'
+		note:    'Translating with ${account.label()} · ${model.label}…'
 		cancel:  cancel
 		updates: updates
 		worker:  worker

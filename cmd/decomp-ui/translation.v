@@ -24,22 +24,23 @@ struct ClaudeTranslationReply {
 	is_error bool
 }
 
-fn (provider TranslationProvider) translation_args(output_path string) []string {
+fn (provider TranslationProvider) translation_args(model string, output_path string) []string {
 	return match provider {
 		.codex {
-			['-a', 'never', 'exec', '--ignore-user-config', '--disable', 'shell_tool', '--disable',
-				'view_image', '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
-				'--sandbox', 'read-only', '--ephemeral', '--skip-git-repo-check', '--color', 'never',
-				'--output-last-message', output_path, '--', '-']
+			['-a', 'never', 'exec', '--model', model, '--ignore-user-config', '--disable', 'shell_tool',
+				'--disable', 'view_image', '-c', 'web_search="disabled"', '-c',
+				'project_doc_max_bytes=0', '--sandbox', 'read-only', '--ephemeral',
+				'--skip-git-repo-check', '--color', 'never', '--output-last-message', output_path,
+				'--', '-']
 		}
 		.claude {
-			['--print', '--output-format', 'json', '--no-session-persistence', '--safe-mode',
-				'--no-chrome', '--strict-mcp-config', '--tools', '']
+			['--print', '--model', model, '--output-format', 'json', '--no-session-persistence',
+				'--safe-mode', '--no-chrome', '--strict-mcp-config', '--tools', '']
 		}
 	}
 }
 
-fn run_translation(account TranslationAccount, source string, cancel chan bool) !string {
+fn run_translation(account TranslationAccount, model string, source string, cancel chan bool) !string {
 	if cancelled(cancel) {
 		return error('Translation cancelled.')
 	}
@@ -63,7 +64,7 @@ fn run_translation(account TranslationAccount, source string, cancel chan bool) 
 	mut process := os.new_process(executable)
 	process.set_work_folder(work_dir)
 	process.set_environment(env)
-	process.set_args(account.provider.translation_args(output_path))
+	process.set_args(account.provider.translation_args(model, output_path))
 	process.set_stdin_path(prompt_path)
 	process.set_redirect_stdio()
 	process.create_no_window = true
@@ -157,8 +158,8 @@ fn unwrap_translation(response string) string {
 	return code
 }
 
-fn translate_function(account TranslationAccount, text string, updates chan TranslationResult, cancel chan bool) {
-	code := run_translation(account, text, cancel) or {
+fn translate_function(account TranslationAccount, model string, text string, updates chan TranslationResult, cancel chan bool) {
+	code := run_translation(account, model, text, cancel) or {
 		if !cancelled(cancel) {
 			updates <- TranslationResult{ err: err.msg() }
 			ui2.request_refresh()
