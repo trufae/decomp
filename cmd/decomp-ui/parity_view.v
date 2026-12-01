@@ -30,6 +30,7 @@ struct WorkspaceTab {
 
 const workspace_tab_items = [
 	WorkspaceTab{ page: .code, id: 'workspace-code', title: 'Code', width: 62 },
+	WorkspaceTab{ page: .annotations, id: 'workspace-annotations', title: 'Annotations', width: 100 },
 	WorkspaceTab{ page: .control_flow, id: 'workspace-flow', title: 'Control Flow', width: 100 },
 	WorkspaceTab{ page: .references, id: 'workspace-references', title: 'References', width: 97 },
 	WorkspaceTab{ page: .memory, id: 'workspace-memory', title: 'Memory', width: 78 },

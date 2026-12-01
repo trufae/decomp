@@ -8,6 +8,27 @@ import project
 import x86
 import arm64
 
+pub struct FunctionAnnotations {
+pub:
+	name        string
+	comment     string
+	has_project bool
+	can_rename  bool
+}
+
+pub fn (s &Session) function_annotations(address u64) !FunctionAnnotations {
+	index := s.program.function_at(address) or {
+		return error('0x${address:x} is not a discovered function entry')
+	}
+	facts := s.annotations['func:0x${address:x}']
+	return FunctionAnnotations{
+		name:        facts.name.clone()
+		comment:     facts.comment.clone()
+		has_project: s.has_project
+		can_rename:  !s.program.functions[index].import_thunk
+	}
+}
+
 fn annotation_owner(img &image.Image, program &discover.Program, subject &project.Subject, has_name bool) !int {
 	if subject.kind in [.func, .param, .frame] {
 		index := program.function_at(subject.address) or {

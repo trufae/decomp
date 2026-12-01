@@ -19,6 +19,7 @@ mut:
 	filter              string
 	matches             []int
 	selected            int = -1
+	restore_function    string
 	requested           string
 	listing_site        string
 	reveal_listing_site bool
@@ -33,7 +34,7 @@ mut:
 	function_list_frame ui2.Rect
 	list_refresh_queued bool
 	generation          int
-	requests            chan ServiceRequest = chan ServiceRequest{cap: 6}
+	requests            chan ServiceRequest = chan ServiceRequest{cap: 7}
 	updates             chan Update         = chan Update{cap: 4}
 	cancel              chan bool           = chan bool{}
 	accounts            []TranslationAccount
@@ -51,6 +52,7 @@ mut:
 	memory              MemoryView
 	string_browser      StringBrowser
 	symbol_browser      SymbolBrowser
+	annotations         AnnotationView
 }
 
 const workbench = &Workbench{}
@@ -78,7 +80,7 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan ServiceRequest{cap: 6}
+	app.requests = chan ServiceRequest{cap: 7}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
@@ -88,6 +90,7 @@ fn (mut app Workbench) open(path string) {
 	app.memory = MemoryView{}
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
+	app.annotations = AnnotationView{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -95,6 +98,7 @@ fn (mut app Workbench) open(path string) {
 	app.filter = ''
 	app.matches = []
 	app.selected = -1
+	app.restore_function = ''
 	app.requested = ''
 	app.listing_site = ''
 	app.reveal_listing_site = false
@@ -138,6 +142,7 @@ fn (mut app Workbench) select_function(index int) {
 	if app.page == .control_flow {
 		app.request_control_flow()
 	}
+	app.request_function_annotations()
 	app.request_selection()
 }
 
@@ -183,11 +188,15 @@ fn (mut app Workbench) collect_updates() {
 					}
 					continue
 				}
-				mut initial := 0
-				for index, function in app.functions {
-					if function.name in ['main', '_main'] {
-						initial = index
-						break
+				mut initial := app.function_index(app.restore_function)
+				app.restore_function = ''
+				if initial == -1 {
+					initial = 0
+					for index, function in app.functions {
+						if function.name in ['main', '_main'] {
+							initial = index
+							break
+						}
 					}
 				}
 				app.select_function(initial)
@@ -240,6 +249,9 @@ fn (mut app Workbench) collect_updates() {
 			}
 			.symbols_page {
 				app.receive_symbols_page(update)
+			}
+			.function_annotations {
+				app.receive_function_annotations(update)
 			}
 		}
 	}
@@ -299,6 +311,10 @@ fn on_event(event string) {
 		return
 	}
 	if app.handle_symbol_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_annotation_event(event) {
 		ui2.refresh()
 		return
 	}

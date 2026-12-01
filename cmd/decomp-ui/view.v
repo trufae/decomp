@@ -162,6 +162,7 @@ fn build() ui2.Element {
 	app.collect_translation()
 	app.schedule_translation_clock()
 	app.collect_parity_updates()
+	app.collect_annotation_write()
 	bounds := ui2.bounds()
 	width := math.max(bounds.width, 310)
 	height := math.max(bounds.height, 275)
@@ -196,6 +197,10 @@ fn build() ui2.Element {
 				actions << workspace_button('references-selection', 'Find References',
 					ui2.rect(first_width - 117, 3, 109, 27), false, !app.references.busy)
 			}
+			if first_width >= 335 && app.selected >= 0 {
+				actions << workspace_button('annotate-selection', 'Annotate…',
+					ui2.rect(first_width - 212, 3, 89, 27), false, true)
+			}
 			children << code_panel('listing-${selection}', 'Disassembly',
 				ui2.rect(main_x, body_y, first_width, first_height), app.listing,
 				if app.listing.text != '' {
@@ -207,6 +212,10 @@ fn build() ui2.Element {
 				}, false, ...actions)
 			app.schedule_listing_reveal('listing-${selection}')
 			children << app.decompiler_panel(selection, second)
+		}
+		.annotations {
+			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+			children << app.annotation_panel(ui2.rect(main_x, body_y, main_width, body_height))
 		}
 		.control_flow {
 			if width >= 600 {

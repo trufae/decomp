@@ -31,9 +31,9 @@ fn parse(argv &[]string) !Args {
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
 		'source-project', 'max-ranges', 'category']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
-		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply',
-		'relative', 'projects', 'references', 'stack-references', 'register-references', 'instructions',
-		'data', 'calls']
+		'delete', 'clear-name', 'clear-comment', 'help', 'no-libsig', 'libsig-only', 'no-debug',
+		'no-strnames', 'read-only', 'apply', 'relative', 'projects', 'references', 'stack-references',
+		'register-references', 'instructions', 'data', 'calls']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -119,7 +119,10 @@ fn validate_options(a &Args) ! {
 		'serve' { ['read-only'] }
 		'project' { ['dir'] }
 		'bookmark' { ['dir', 'address', 'type', 'category', 'comment', 'json'] }
-		'annotate' { ['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'by', 'note'] }
+		'annotate' {
+			['dir', 'name', 'comment', 'sig', 'type', 'decl', 'delete', 'clear-name', 'clear-comment',
+				'by', 'note']
+		}
 		else { []string{} }
 	}
 	for flag in a.flags.keys() {
@@ -492,12 +495,13 @@ fn run_annotate(a &Args) ! {
 	bytes := os.read_bytes(a.file)!
 	mut guard := project.lock_edits(&path, false)!
 	defer { guard.release() }
-	_ := project.load(&path, &bytes, a.has('force'))!
+	mut pending := project.load(&path, &bytes, a.has('force'))!
 	img := image.parse(bytes.clone())!
 	kind := a.positionals[1].clone()
 	if kind == 'types' {
 		if a.positionals.len != 2 { return error('annotate types accepts no address') }
-		for flag in ['name', 'comment', 'sig', 'type', 'delete', 'by', 'note'] {
+		for flag in ['name', 'comment', 'sig', 'type', 'delete', 'clear-name', 'clear-comment',
+			'by', 'note'] {
 			if a.has(flag.clone()) { return error('--${flag} does not apply to type declarations') }
 		}
 		declaration := a.option('decl')
@@ -513,13 +517,36 @@ fn run_annotate(a &Args) ! {
 	}
 	by := a.option('by')
 	note := a.option('note')
-	record := project.new_annotation(&subject, &props, a.has('delete'), &by, &note)!
+	mut clear := map[string]string{}
+	for key in ['name', 'comment'] {
+		flag := 'clear-${key}'
+		if a.has(flag) {
+			if key in props || a.has('delete') {
+				return error('--${flag} conflicts with --${key} or --delete')
+			}
+			clear[key.clone()] = ''
+		}
+	}
 	// Binding needs the decoded image, while storage validation uses the
 	// pending project. Keeping the load independent also permits repairing an
 	// invalid old signature by appending a valid replacement.
 	session := pipeline.open(&a.file, &pipeline.Options{ no_project: true, force: a.has('force'), gap_scan: !a.has('no-gap-scan'), no_debug: a.has('no-debug'), pdb_path: a.option('pdb'), no_string_names: a.has('no-strnames'), libsig: pipeline.LibsigOptions{ off: a.has('no-libsig'), files: a.libsig_files.clone(), only_files: a.has('libsig-only') } })!
+	abi := pipeline.image_project_abi(&img)
+	if clear.len == 0 {
+		record := project.new_annotation(&subject, &props, a.has('delete'), &by, &note)!
+		bound := session.bind_annotation(&record)!
+		project.append_checked_for_target(&path, &bound, abi)!
+		return
+	}
+	retraction := project.new_annotation(&subject, &clear, true, &by, &note)!
+	if props.len == 0 {
+		project.append_checked_for_target(&path, &retraction, abi)!
+		return
+	}
+	record := project.new_annotation(&subject, &props, false, &by, &note)!
 	bound := session.bind_annotation(&record)!
-	project.append_checked_for_target(&path, &bound, pipeline.image_project_abi(&img))!
+	empty_types := ''
+	pending.append_transferred(&[retraction, bound], &empty_types, abi)!
 }
 
 fn annotate_subject(a &Args) !project.Subject {

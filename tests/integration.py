@@ -135,6 +135,8 @@ read_only_requests = [
     {'id': 'symbol-page', 'op': 'symbols_page', 'category': 'functions', 'name': 'LIST_SUM'},
     {'id': 'import-page', 'op': 'symbols_page', 'category': 'imports', 'name': 'calloc'},
     {'id': 'export-page', 'op': 'symbols_page', 'category': 'exports', 'name': 'list_sum'},
+    {'id': 'unannotated', 'op': 'function_annotations', 'address': sum_address},
+    {'id': 'interior-address', 'op': 'function_annotations', 'address': hex(int(sum_address, 16) + 1)},
 ]
 read_only = [json.loads(line) for line in run(
     'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
@@ -157,6 +159,8 @@ assert any(row['name'] == 'list_sum' and row['address'] == sum_address and row['
            for row in function_symbols)
 assert any(row['name'] == 'calloc' and row['slot_mapped'] for row in read_only[12]['result']['symbols'])
 assert read_only[13]['result'] == {'symbols': [], 'total': 0}
+assert read_only[14]['result'] == {'name': '', 'comment': '', 'has_project': False, 'can_rename': True}
+assert read_only[15]['ok'] is False
 assert not project_dir.exists()
 mcp = run('mcp', fixture, input='\n'.join(map(json.dumps, [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},
@@ -178,6 +182,24 @@ assert re.search(r'struct node\s*\*\s*list', renamed), renamed
 before_bad = (project_dir / 'annotations.jsonl').read_bytes()
 run('annotate', fixture, 'func', sum_address, '--project', project_dir, '--sig', 'not_a_real_type broken(void)', expect=2)
 assert before_bad == (project_dir / 'annotations.jsonl').read_bytes()
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--name', 'revised_sum', '--clear-name', expect=2)
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--clear-comment', '--sig', 'not_a_real_type broken(void)', expect=2)
+assert before_bad == (project_dir / 'annotations.jsonl').read_bytes()
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--name', 'revised_sum', '--clear-comment')
+revised = run('decompile', fixture, '--function', 'revised_sum', '--project', project_dir)
+assert 'sum linked-list keys' not in revised and 'asserted signature:' in revised
+comment = 'first line\nsecond line — Unicode 💡'
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--clear-name', '--comment', comment)
+annotations = json.loads(run('serve', fixture, '--project', project_dir, '--read-only',
+    input=json.dumps({'id': 1, 'op': 'function_annotations', 'address': sum_address}) + '\n'))
+assert annotations['result'] == {'name': '', 'comment': comment, 'has_project': True, 'can_rename': True}
+assert 'asserted signature:' in run('decompile', fixture, '--function', 'list_sum', '--project', project_dir)
+run('annotate', fixture, 'func', sum_address, '--project', project_dir,
+    '--name', 'sum_keys', '--comment', 'sum linked-list keys')
 before_types = (project_dir / 'types.h').read_bytes()
 run('annotate', fixture, 'types', '--project', project_dir, '--decl', 'struct invalid { struct invalid by_value; };', expect=2)
 assert before_types == (project_dir / 'types.h').read_bytes()

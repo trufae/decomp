@@ -161,6 +161,7 @@ enum UpdateKind {
 	strings_page
 	string_details
 	symbols_page
+	function_annotations
 }
 
 struct Update {
@@ -177,6 +178,7 @@ struct Update {
 	string_results ServiceStrings
 	string_row     RecoveredString
 	symbol_results ServiceSymbols
+	annotations    ServiceFunctionAnnotations
 	cursor         int
 	err            string
 }
@@ -230,6 +232,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
+		if request.op == 'function_annotations' {
+			annotations := service.call[ServiceFunctionAnnotations](request) or {
+				publish(cancel, updates, Update{ kind: .function_annotations, address: request.address, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .function_annotations, address: request.address, annotations: annotations })
+			continue
+		}
 		if request.op == 'symbols_page' {
 			result := service.call[ServiceSymbols](request) or {
 				publish(cancel, updates, Update{ kind: .symbols_page, err: err.msg() })

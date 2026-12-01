@@ -9,6 +9,7 @@ import ui2
 
 enum WorkbenchPage {
 	code
+	annotations
 	control_flow
 	references
 	memory
