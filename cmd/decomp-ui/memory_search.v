@@ -10,6 +10,7 @@ const memory_search_alignment_id = 'memory-search-alignment'
 const memory_search_list_id = 'memory-search-results'
 const memory_search_preview_id = 'memory-search-pattern-preview'
 const memory_search_page_size = 100
+const memory_search_recent_limit = 8
 
 enum MemorySearchEncoding {
 	hex
@@ -47,20 +48,25 @@ struct ServiceMemoryPattern {
 	mask  string
 }
 
-struct MemorySearchView {
+struct MemorySearchQuery {
 mut:
-	pattern           string
-	encoding          MemorySearchEncoding
-	text_encoding     MemorySearchEncoding = .utf8
-	ignore_case       bool
-	escape_sequences  bool
-	start             string
-	end               string
-	alignment         string
-	width             int = 32
-	unsigned          bool
-	byte_order        string = 'little'
-	hex_byte_order    string = 'big'
+	pattern          string
+	encoding         MemorySearchEncoding
+	text_encoding    MemorySearchEncoding = .utf8
+	ignore_case      bool
+	escape_sequences bool
+	start            string
+	end              string
+	alignment        string
+	width            int = 32
+	unsigned         bool
+	byte_order       string = 'little'
+	hex_byte_order   string = 'big'
+}
+
+struct MemorySearchView {
+	MemorySearchQuery
+mut:
 	resume            string
 	previous          []string
 	result            ServiceMemorySearch
@@ -72,6 +78,8 @@ mut:
 	preview_revision  int
 	preview_requested int
 	preview_busy      bool
+	recent            []MemorySearchQuery
+	show_recent       bool
 }
 
 fn (mut view MemorySearchView) clear_results() {
@@ -79,6 +87,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.previous.clear()
 	view.resume = ''
 	view.note = ''
+	view.show_recent = false
 }
 
 fn (mut view MemorySearchView) clear_preview() {
@@ -87,16 +96,51 @@ fn (mut view MemorySearchView) clear_preview() {
 	view.preview_error = ''
 }
 
-fn (view &MemorySearchView) pattern_request() ServiceRequest {
+fn (query &MemorySearchQuery) pattern_request() ServiceRequest {
 	return ServiceRequest{
-		pattern:          view.pattern
-		encoding:         view.encoding.str()
-		width:            view.width
-		unsigned:         view.unsigned
-		byte_order:       view.selected_byte_order()
-		ignore_case:      view.ignore_case
-		escape_sequences: view.escape_sequences
+		pattern:          query.pattern
+		encoding:         query.encoding.str()
+		width:            if query.encoding == .decimal { query.width } else { 0 }
+		unsigned:         query.encoding == .decimal && query.unsigned
+		byte_order:       query.selected_byte_order()
+		ignore_case:      query.encoding.text() && query.ignore_case
+		escape_sequences: query.encoding.text() && query.escape_sequences
 	}
+}
+
+fn (query &MemorySearchQuery) selected_byte_order() string {
+	if query.encoding == .hex { return query.hex_byte_order }
+	if query.encoding.numeric() { return query.byte_order }
+	return ''
+}
+
+fn (query &MemorySearchQuery) history_key() ServiceRequest {
+	alignment := query.alignment.trim_space()
+	return ServiceRequest{
+		...query.pattern_request()
+		address:   query.start.trim_space()
+		end:       query.end.trim_space()
+		alignment: if alignment == '' { 1 } else { alignment.int() }
+	}
+}
+
+fn (mut view MemorySearchView) remember_search() {
+	entry := view.MemorySearchQuery
+	key := entry.history_key()
+	mut recent := [entry]
+	for older in view.recent {
+		if recent.len == memory_search_recent_limit { break }
+		if older.history_key() != key { recent << older }
+	}
+	view.recent = recent
+}
+
+fn (mut view MemorySearchView) recall_search(index int) bool {
+	if !view.show_recent || index < 0 || index >= view.recent.len { return false }
+	view.MemorySearchQuery = view.recent[index]
+	view.clear_results()
+	view.clear_preview()
+	return true
 }
 
 fn (mut app Workbench) request_memory_pattern_preview() {
@@ -126,6 +170,7 @@ fn (mut view MemorySearchView) receive_pattern_preview(update Update) {
 
 fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	if app.format == '' || app.memory_search.busy || app.memory_search.pattern == '' { return }
+	app.memory_search.show_recent = false
 	alignment_text := app.memory_search.alignment.trim_space()
 	alignment := if alignment_text == '' {
 		1
@@ -164,17 +209,16 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	}
 }
 
-fn (view &MemorySearchView) selected_byte_order() string {
-	return if view.encoding == .hex { view.hex_byte_order } else { view.byte_order }
-}
-
 fn (mut app Workbench) receive_memory_search(update Update) {
 	if !app.memory_search.busy { return }
 	app.memory_search.busy = false
 	app.memory_search.note = update.err
 	if update.err != '' { return }
 	match app.memory_search.move {
-		.first { app.memory_search.clear_results() }
+		.first {
+			app.memory_search.remember_search()
+			app.memory_search.clear_results()
+		}
 		.previous { app.memory_search.resume = app.memory_search.previous.pop() }
 		.next {
 			app.memory_search.previous << app.memory_search.resume
@@ -251,7 +295,19 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		'memory-search-run' { app.request_memory_search(.first) }
 		'memory-search-prev' { app.request_memory_search(.previous) }
 		'memory-search-next' { app.request_memory_search(.next) }
+		'memory-search-recent' {
+			if app.memory_search.recent.len > 0 {
+				app.memory_search.show_recent = !app.memory_search.show_recent
+			}
+		}
 		else {
+			if event.starts_with('memory-search-recent:') {
+				index := strconv.atoi(event.all_after(':')) or { return true }
+				if app.memory_search.recall_search(index) {
+					ui2.after(0.015, fn () { ui2.focus(memory_search_pattern_id) })
+				}
+				return true
+			}
 			if event.starts_with('memory-search-width:') {
 				app.memory_search.width = event.all_after(':').int()
 				app.memory_search.clear_results()

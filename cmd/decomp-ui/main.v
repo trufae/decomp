@@ -504,6 +504,12 @@ fn on_key(event ui2.KeyEvent) {
 		}
 		return
 	}
+	if event.code == .escape && app.page == .memory_search && app.memory_search.show_recent {
+		ui2.consume_key()
+		app.memory_search.show_recent = false
+		ui2.refresh()
+		return
+	}
 	if app.page == .code && app.selected >= 0 && event.code == .i && (event.cmd || event.ctrl)
 		&& !event.shift && !event.alt {
 		ui2.consume_key()

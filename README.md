@@ -306,7 +306,9 @@ Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
 Results include mapped zero-fill and stay within one mapped range per match.
 Select a result to open its first byte in **Memory**. **Back** returns to the
-result list.
+result list. **Recent** recalls up to eight searches from the current binary
+session. Select an entry to restore its pattern, format options, range, and
+alignment, then select **Search** to run it again.
 
 ### Program text
 

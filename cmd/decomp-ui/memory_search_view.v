@@ -6,6 +6,7 @@ import ui2
 const memory_search_row_height = 31.0
 const memory_search_narrow_width = 420.0
 const memory_search_preview_height = 54.0
+const memory_search_recent_row_height = 46.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
 	return ui2.Element{
@@ -83,6 +84,56 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
 	return ui2.scroll_persistent(memory_search_list_id, frame, workspace_bg, rows)
 }
 
+fn (query &MemorySearchQuery) history_description() string {
+	name := match query.encoding {
+		.ascii { 'ASCII' }
+		.utf8 { 'UTF-8' }
+		.utf16le { 'UTF-16LE' }
+		.utf16be { 'UTF-16BE' }
+		else { query.encoding.str().capitalize() }
+	}
+	mut settings := [name]
+	order := query.selected_byte_order()
+	if order != '' { settings << '${order.capitalize()} endian' }
+	if query.encoding == .decimal {
+		sign := if query.unsigned { 'unsigned' } else { 'signed' }
+		settings << '${query.width}-bit ${sign}'
+	}
+	if query.encoding.text() {
+		if query.ignore_case { settings << 'Ignore case' }
+		if query.escape_sequences { settings << 'Escapes' }
+	}
+	start := query.start.trim_space()
+	end := query.end.trim_space()
+	if start != '' || end != '' {
+		lower := if start == '' { 'Start' } else { start }
+		upper := if end == '' { 'End' } else { end }
+		settings << '${lower}–${upper}'
+	}
+	alignment := query.alignment.trim_space().int()
+	if alignment > 1 { settings << 'Alignment ${alignment}' }
+	return settings.join(' · ')
+}
+
+fn (view &MemorySearchView) recent_searches(frame ui2.Rect) ui2.Element {
+	mut rows := []ui2.Element{cap: view.recent.len}
+	for index, query in view.recent {
+		pattern := query.pattern.replace_each(['\r', '\\r', '\n', '\\n', '\t', '\\t'])
+		description := query.history_description()
+		rows << ui2.Element{
+			...ui2.button_view('memory-search-recent:${index}',
+				ui2.rect(0, f64(index) * memory_search_recent_row_height, frame.width, memory_search_recent_row_height),
+				ui2.BoxStyle{ bg: if index % 2 == 0 { workspace_bg } else { panel_bg } }, [
+					memory_mono(pattern, ui2.rect(10, 2, frame.width - 20, 23), text_fg, .left, true),
+					label(description, 10, 24, frame.width - 20, 18, 12, muted, false),
+				])
+			accessibility_label: '${pattern}, ${description}'
+			tooltip:             '${pattern}\n${description}'
+		}
+	}
+	return ui2.scroll('memory-search-recent-list', frame, workspace_bg, rows)
+}
+
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	minimum := 330.0 + memory_search_preview_height +
 		if frame.width < memory_search_narrow_width { 34.0 } else { 0.0 } +
@@ -123,6 +174,8 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	count := view.result.matches.len
 	note := if view.busy {
 		'Searching mapped bytes…'
+	} else if view.show_recent {
+		'Recent searches'
 	} else if view.note != '' {
 		view.note
 	} else if app.format == '' {
@@ -133,7 +186,9 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		'Leave addresses blank to search all mapped ranges.'
 	}
 	mut children := [
-		label('Search Memory', 12, 6, frame.width - 24, 27, 15, text_fg, true),
+		label('Search Memory', 12, 6, frame.width - 109, 27, 15, text_fg, true),
+		workspace_button('memory-search-recent', 'Recent', ui2.rect(frame.width - 85, 6, 73, 27),
+			view.show_recent, ready && view.recent.len > 0),
 		workspace_button('memory-search-hex', 'Hex', ui2.rect(12, 40, 46, 28), view.encoding == .hex, ready),
 		workspace_button('memory-search-binary', 'Binary', ui2.rect(64, 40, 59, 28), view.encoding == .binary, ready),
 		workspace_button('memory-search-text', 'Text', ui2.rect(129, 40, 58, 28), view.encoding.text(), ready),
@@ -196,13 +251,20 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		children << diff_option('memory-search-unsigned', 'Unsigned', view.unsigned,
 			ui2.rect(if narrow { 182 } else { 198 }, options_y + 35, 100, 28), ready)
 	}
-	if count > 0 {
+	list_frame := ui2.rect(12, status_y + 32, frame.width - 24, math.max(frame.height - status_y - 44, 1))
+	if view.show_recent {
+		children << view.recent_searches(list_frame)
+	} else if count > 0 {
 		children << workspace_button('memory-search-prev', 'Previous', ui2.rect(frame.width - 132, status_y, 66, 26),
 			false, ready && view.previous.len > 0)
 		children << workspace_button('memory-search-next', 'Next', ui2.rect(frame.width - 60, status_y, 48, 26),
 			false, ready && view.result.next != '')
-		children << view.match_list(ui2.rect(12, status_y + 32, frame.width - 24, math.max(frame.height - status_y - 44, 1)))
+		children << view.match_list(list_frame)
 	}
-	children << label(note, 12, status_y, frame.width - if count > 0 { 152 } else { 24 }, 26, 12, muted, false)
+	children << label(note, 12, status_y, frame.width - if count > 0 && !view.show_recent {
+		152
+	} else {
+		24
+	}, 26, 12, muted, false)
 	return panel(frame, children)
 }

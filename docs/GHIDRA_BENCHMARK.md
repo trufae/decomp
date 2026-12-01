@@ -238,6 +238,13 @@ and mask pairs for all 15 sampled inputs. [Ghidra Search Memory controls](https:
 | ASCII, UTF-8, UTF-16LE, and UTF-16BE | 4 of 4 |
 | Decimal, Float, and Double | 3 of 3 |
 
+**Recent** in Search Memory restores the entered pattern and its format
+settings, as does the Ghidra 12.2 search history. Decomp keeps separate
+entries when the same pattern and format use different settings or ranges.
+In a headless check of Ghidra's history, rerunning the same hex input
+with a different byte order replaced the earlier entry.
+[Ghidra Search Memory controls](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L95)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at
