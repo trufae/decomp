@@ -266,8 +266,8 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 	}
 	selector := if two_level { first.index } else { load.index }
 	mut bound := m.bound(selector) or { ValueBound{ max: ~u64(0) } }
-	heuristic := bound.max >= 65536
-	if heuristic {
+	scan_capped := bound.max >= 65536
+	if scan_capped {
 		if bound.guarded || two_level || !unproven { return unresolved }
 		bound = ValueBound{ max: 1023 }
 	}
@@ -314,7 +314,8 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 			blocked << address
 		}
 	}
-	truncated := u64(targets.len) != bound.max + 1
+	// Exhausting a heuristic scan budget does not prove a selector bound.
+	truncated := scan_capped || u64(targets.len) != bound.max + 1
 	if (truncated && (!unproven || targets.len < 3)) || targets.len == 0 { return unresolved }
 	if blocked.len > 0 {
 		unresolved.blocked = blocked
@@ -328,7 +329,7 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 		extents << CodeRange{ start: first.table, end: first.table + u64(targets.len * first.size) }
 	}
 	mut needs := u32(0)
-	if truncated || heuristic {
+	if truncated {
 		mut guarded_needs := u32(0)
 		for fact in m.facts { if fact.bound.guarded { guarded_needs |= m.needs(fact.value, 0) } }
 		selector_needs := m.needs(selector, 0)
@@ -346,7 +347,7 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 			address:      load.table
 			encoding:     encoding
 			targets:      targets
-			bound_proven: !truncated && !heuristic
+			bound_proven: !truncated
 			extents:      extents
 			needs:        needs
 		}
