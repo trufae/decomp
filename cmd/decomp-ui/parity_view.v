@@ -41,6 +41,7 @@ const workspace_tab_items = [
 	WorkspaceTab{ page: .strings, id: 'workspace-strings', title: 'Strings', width: 75 },
 	WorkspaceTab{ page: .symbols, id: 'workspace-symbols', title: 'Symbols', width: 84 },
 	WorkspaceTab{ page: .program_diff, id: 'workspace-diff', title: 'Program Diff', width: 100 },
+	WorkspaceTab{ page: .transfer, id: 'workspace-transfer', title: 'Transfer', width: 78 },
 	WorkspaceTab{ page: .bookmarks, id: 'workspace-bookmarks', title: 'Bookmarks', width: 98 },
 ]
 
@@ -54,7 +55,7 @@ fn workspace_tab_frames(width f64) []ui2.Rect {
 			y += 34
 		}
 		frames << ui2.rect(x, y, tab.width, 30)
-		x += tab.width + 6
+		x += tab.width + 4
 	}
 	return frames
 }
@@ -86,7 +87,7 @@ fn diff_option(id string, title string, checked bool, frame ui2.Rect, enabled bo
 
 fn (app &Workbench) program_diff_panel(frame ui2.Rect) ui2.Element {
 	diff := &app.program_diff
-	ready := app.path != '' && !diff.busy
+	ready := app.path != '' && !diff.busy && app.transfer.job == .idle
 	wide := frame.width >= 445
 	projects_y := if wide { 78.0 } else { 107.0 }
 	projects_x := if wide { 303.0 } else { 12.0 }

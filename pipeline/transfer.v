@@ -24,7 +24,8 @@ pub:
 	planned     int
 	rows        []TransferRow
 pub mut:
-	written int
+	written  int
+	revision string
 }
 
 pub struct TransferPlan {
@@ -211,7 +212,7 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 		} else {
 			transfer_target(before, after, &subject, &matches, &source_lines, &destination_lines)
 		}
-		to := target.subject.key()
+		to := if target.reason == '' { target.subject.key() } else { '' }
 		existing := right[to].clone()
 		fingerprint, size := if target.owner >= 0 {
 			function_fingerprint(&before.program.functions[target.owner])

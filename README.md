@@ -264,6 +264,13 @@ instructions, data definitions, and references, including stack and register
 references. **Project overlays** compares annotations, bookmarks, and type
 headers when both binaries have adjacent `.fdproj` directories.
 
+Open **Transfer** with the source executable loaded. Choose or drop the
+destination executable, then create its project if needed. **Preview Transfer**
+lists the annotations and type declarations with their source and destination
+values, match evidence, and any conflicts or skips. Select an item to inspect
+its full values. **Apply Transfer** writes the reviewed eligible batch into the
+destination project. If the plan changes, preview it again before applying.
+
 Open **Bookmarks** to list and edit bookmarks for the current executable. Click
 **Create Project** if the binary has no project. Enter an address, type,
 category, and comment, then click **Add Bookmark**. Select a row to edit its
@@ -509,6 +516,9 @@ destination fingerprint.
 Repeating a transfer reports already copied values as unchanged.
 The `planned` and `written` counts include each annotation record and one
 additional item when the header changes.
+
+JSON previews include a `revision`. Use `--apply --expect-plan REVISION` to
+apply only when the plan under the destination lock matches that preview.
 
 ## Library recognition and debug input
 

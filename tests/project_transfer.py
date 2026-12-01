@@ -136,6 +136,10 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     existing = log.read_bytes()
     preview = transfer()
     assert preview['written'] == 0 and log.read_bytes() == existing
+    assert re.fullmatch(r'[0-9a-f]{64}', preview['revision'])
+    assert transfer()['revision'] == preview['revision']
+    run('transfer', old, new, '--source-project', source, '--project', destination,
+        '--expect-plan', preview['revision'], expect=2)
     rows = {r['value']: r for r in preview['rows']}
     assert not {'older_name', 'retracted_name'} & rows.keys()
     assert rows['stable comment']['status'] == 'unchanged'
@@ -152,6 +156,7 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     assert rows['shared_total']['to'] == f'global:{hex(global_address + slide)}'
     assert rows['old global comment']['status'] == 'conflict'
     assert rows['interior data comment']['reason'] == 'source address has no eligible object symbol'
+    assert rows['interior data comment']['to'] == ''
     assert preview['planned'] == 9, preview
 
     # Both processes must plan under the edit lock. Exactly one appends the
@@ -161,6 +166,10 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
         assert sorted(f.result()['written'] for f in requests) == [0, 9]
     assert source_log.read_bytes() == source_bytes
     assert log.read_bytes().startswith(existing + b'\n')
+    applied_log = log.read_bytes()
+    run('transfer', old, new, '--source-project', source, '--project', destination,
+        '--apply', '--expect-plan', preview['revision'], expect=2)
+    assert log.read_bytes() == applied_log
     saved = [json.loads(line) for line in log.read_text().splitlines() if not line.startswith('//')]
     name = next(row for row in saved if row.get('name') == 'sum_values')
     assert name['func'] == dest('arm_sum') and name['by'] == 'reviewer' and name['note'] == 'from source'
@@ -252,7 +261,8 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     run('project', 'init', new, '--dir', interrupted)
     (interrupted / 'types.h').write_bytes(merged)
     run('project', 'check', new, '--dir', interrupted)
-    assert json.loads(transfer_types('--apply', target=interrupted))['written'] == 4
+    expected = json.loads(transfer_types(target=interrupted))['revision']
+    assert json.loads(transfer_types('--apply', '--expect-plan', expected, target=interrupted))['written'] == 4
 
     conflicting = directory / 'conflicting-types.fdproj'
     run('project', 'init', new, '--dir', conflicting)

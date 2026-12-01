@@ -29,7 +29,7 @@ fn parse(argv &[]string) !Args {
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
-		'source-project', 'max-ranges', 'category', 'replace-from', 'expect-types']
+		'source-project', 'max-ranges', 'category', 'replace-from', 'expect-types', 'expect-plan']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
 		'delete', 'clear-name', 'clear-sig', 'clear-type', 'clear-comment', 'help', 'no-libsig',
 		'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply', 'relative', 'projects',
@@ -99,7 +99,7 @@ fn validate_options(a &Args) ! {
 	}
 	extra := match a.command {
 		'info', 'memory-map', 'compare' { ['json'] }
-		'transfer' { ['apply', 'json'] }
+		'transfer' { ['apply', 'expect-plan', 'json'] }
 		'diff' {
 			['address', 'length', 'max-ranges', 'relative', 'projects', 'source-project', 'project',
 				'references', 'stack-references', 'register-references', 'instructions', 'data',

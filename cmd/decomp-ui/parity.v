@@ -20,6 +20,7 @@ enum WorkbenchPage {
 	strings
 	symbols
 	program_diff
+	transfer
 	bookmarks
 }
 
@@ -78,6 +79,7 @@ fn has_workbench_project(path string) bool {
 
 fn (mut app Workbench) reset_parity_views() {
 	app.program_diff = ProgramDiffView{}
+	app.transfer = TransferView{}
 	app.bookmarks = BookmarksView{}
 	if app.page == .bookmarks {
 		app.load_bookmarks()
@@ -85,11 +87,12 @@ fn (mut app Workbench) reset_parity_views() {
 }
 
 fn (mut app Workbench) set_diff_target(path string) {
-	if app.program_diff.busy || !os.is_file(path) {
+	if app.program_diff.busy || app.transfer.job != .idle || !os.is_file(path) {
 		return
 	}
 	app.program_diff.target = os.abs_path(path)
 	app.program_diff.projects = false
+	app.transfer = TransferView{}
 	app.clear_diff_result()
 }
 
@@ -119,21 +122,30 @@ fn (app &Workbench) diff_args() []string {
 }
 
 fn (mut app Workbench) choose_diff_target() {
-	if app.path == '' || app.program_diff.busy {
+	if app.path == '' || app.program_diff.busy || app.transfer.job != .idle {
 		return
 	}
 	if !ui2.file_dialog_supported() {
-		app.program_diff.note = 'Drop the second executable onto this tab.'
+		if app.page == .transfer {
+			app.transfer.note = 'Drop the destination executable onto this tab.'
+		} else {
+			app.program_diff.note = 'Drop the second executable onto this tab.'
+		}
 		return
 	}
-	paths := ui2.open_file_dialog(title: 'Choose executable to compare')
+	title := if app.page == .transfer {
+		'Choose destination executable'
+	} else {
+		'Choose executable to compare'
+	}
+	paths := ui2.open_file_dialog(title: title)
 	if paths.len > 0 {
 		app.set_diff_target(paths[0])
 	}
 }
 
 fn (mut app Workbench) compare_programs() {
-	if app.path == '' || app.program_diff.target == '' || app.program_diff.busy {
+	if app.path == '' || app.program_diff.target == '' || app.program_diff.busy || app.transfer.job != .idle {
 		return
 	}
 	app.clear_diff_result()
@@ -300,6 +312,7 @@ fn run_parity_command(cli string, args []string) !string {
 }
 
 fn (mut app Workbench) collect_parity_updates() {
+	app.collect_transfer_updates()
 	mut diff := DiffResult{}
 	if app.program_diff.results.try_pop(mut diff) == .success {
 		app.program_diff.busy = false

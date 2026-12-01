@@ -1,11 +1,16 @@
 module main
 
+import crypto.sha256
 import json2
 import os
 import pipeline
 import project
 
 fn run_transfer(a &Args) ! {
+	expected := a.option('expect-plan')
+	if a.has('expect-plan') && (!a.has('apply') || expected == '') {
+		return error('--expect-plan requires a revision and --apply')
+	}
 	options := comparison_options(a)
 	before := pipeline.open(&a.positionals[0], &options)!
 	after := pipeline.open(&a.positionals[1], &options)!
@@ -26,6 +31,15 @@ fn run_transfer(a &Args) ! {
 	defer { guard.release() }
 	mut to := project.load(&destination, &after.img.data, false)!
 	mut plan := pipeline.transfer_annotations(&before, &after, &from, &to)!
+	// Hash the records and merged header as well as the visible rows so the
+	// revision also covers differences in provenance and dependent types.
+	if a.has('json') || expected != '' {
+		receipt := from.sha256 + to.sha256 + json2.encode(&plan)
+		plan.report.revision = sha256.sum(receipt.bytes()).hex()
+	}
+	if expected != '' && expected != plan.report.revision {
+		return error('Transfer preview is stale. Preview the transfer again before applying.')
+	}
 	if a.has('apply') {
 		to.append_transferred(&plan.records, &plan.types, pipeline.image_project_abi(&after.img))!
 		plan.report.written = plan.report.planned

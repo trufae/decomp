@@ -266,6 +266,7 @@ fn build() ui2.Element {
 		.strings { children << app.string_browser_panel(tool_frame) }
 		.symbols { children << app.symbol_browser_panel(tool_frame) }
 		.program_diff { children << app.program_diff_panel(tool_frame) }
+		.transfer { children << app.transfer_panel(tool_frame) }
 		.bookmarks { children << app.bookmarks_panel(tool_frame) }
 	}
 	children << label(app.status, 14, height - 34, width - 28, 27, 12, muted, false)

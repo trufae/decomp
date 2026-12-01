@@ -49,6 +49,7 @@ mut:
 	translation          TranslationView
 	page                 WorkbenchPage
 	program_diff         ProgramDiffView
+	transfer             TransferView
 	bookmarks            BookmarksView
 	references           ReferencesView
 	flow                 ControlFlowView
@@ -365,7 +366,8 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 			return true
 		}
 	}
-	if app.handle_parity_event(event) || app.handle_reference_event(event) || app.handle_control_flow_event(event)
+	if app.handle_parity_event(event) || app.handle_transfer_event(event)
+		|| app.handle_reference_event(event) || app.handle_control_flow_event(event)
 		|| app.handle_call_tree_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
 		|| app.handle_program_text_event(event)
@@ -455,7 +457,7 @@ fn on_key(event ui2.KeyEvent) {
 fn on_drop(event ui2.DropEvent) {
 	if event.paths.len > 0 {
 		mut app := unsafe { workbench }
-		if app.page == .program_diff && app.path != '' {
+		if app.page in [.program_diff, .transfer] && app.path != '' {
 			app.set_diff_target(event.paths[0])
 		} else {
 			app.open(event.paths[0])
@@ -466,6 +468,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == transfer_list_id {
+		app.scroll_transfer_rows()
+		return
+	}
 	for side in 0 .. 2 {
 		if id == call_tree_list_id(side) {
 			app.scroll_call_tree(side)

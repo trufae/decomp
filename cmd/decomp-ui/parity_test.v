@@ -29,7 +29,7 @@ fn test_workspace_tabs_dispatch_and_preserve_bookmark_draft() {
 	tabs := workspace_tabs(.code, 67, 310)
 	assert tabs.children.map(it.text) == ['Code', 'Annotations', 'Types', 'Control Flow', 'Call Tree',
 		'References', 'Memory', 'Search Memory', 'Search Text', 'Strings', 'Symbols', 'Program Diff',
-		'Bookmarks']
+		'Transfer', 'Bookmarks']
 	assert app.handle_annotation_event('workspace-annotations')
 	assert app.page == .annotations
 	assert app.handle_parity_event('workspace-diff')

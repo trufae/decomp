@@ -8,7 +8,7 @@ Commands:
   bytes         Read mapped bytes (--address VA, --length N, --json)
   compare       Compare functions across two binaries (OLD NEW, --json)
   diff          Compare mapped bytes, metadata, and projects (OLD NEW, --json)
-  transfer      Preview project annotation transfer (OLD NEW, --apply, --json)
+  transfer      Preview project annotation transfer (OLD NEW, --apply [--expect-plan SHA256], --json)
   functions     List functions (--name SUBSTRING, --json)
   imports       Imported symbols and library interfaces (--name, --json)
   disasm        Disassemble (--function NAME or --address VA)
