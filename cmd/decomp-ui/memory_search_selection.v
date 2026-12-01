@@ -8,6 +8,7 @@ fn (mut view MemorySearchView) add_find_match(hit ServiceMemoryBytes) {
 	}
 	view.find_matches[hit.address] = hit
 	view.removed_matches.delete(hit.address)
+	view.highlights_dirty = true
 	view.find_highlight = hit.address
 	view.find_from = hit.address
 	view.note = 'Found a match at ${hit.address}.'
@@ -60,6 +61,7 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			}
 			view.selected_matches.clear()
 			view.note = ''
+			view.highlights_dirty = true
 		}
 		else {
 			if !event.starts_with('memory-search-select:') { return false }
@@ -78,11 +80,22 @@ fn (view &MemorySearchView) selected_match_ranges() []MemorySelection {
 	mut hits := []MemorySelection{cap: view.selected_matches.len}
 	for hit in view.visible_matches() {
 		if hit.address !in view.selected_matches { continue }
-		location := parse_memory_location(hit.address) or { continue }
-		start := location.address
-		if hit.length <= 0 || u64(hit.length) > ~u64(0) - start { continue }
-		hits << MemorySelection{ start: start, end: start + u64(hit.length), file: location.file }
+		if range := hit.memory_range() { hits << range }
 	}
+	return coalesce_memory_selections(mut hits)
+}
+
+fn (hit &ServiceMemoryBytes) memory_range() ?MemorySelection {
+	location := parse_memory_location(hit.address)?
+	if hit.length <= 0 || u64(hit.length) > ~u64(0) - location.address { return none }
+	return MemorySelection{
+		start: location.address
+		end:   location.address + u64(hit.length)
+		file:  location.file
+	}
+}
+
+fn coalesce_memory_selections(mut hits []MemorySelection) []MemorySelection {
 	hits.sort_with_compare(fn (a &MemorySelection, b &MemorySelection) int {
 		if a.file != b.file { return if a.file { 1 } else { -1 } }
 		if a.start == b.start { return 0 }

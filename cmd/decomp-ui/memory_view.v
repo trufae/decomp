@@ -10,7 +10,10 @@ const memory_row_height = 24.0
 const memory_address_width = 143.0
 const memory_byte_width = 27.0
 const memory_ascii_x = 612.0
+const memory_ascii_step = 8.0
 const memory_dump_width = 752.0
+const memory_match_bg = u32(0x503b21)
+const memory_match_fg = u32(0xffdb8d)
 
 fn (app &Workbench) memory_range_item(index int, frame ui2.Rect) ui2.Element {
 	region := app.memory.ranges[index]
@@ -111,7 +114,7 @@ fn memory_mono(text string, frame ui2.Rect, color u32, align ui2.Align, bold boo
 	})
 }
 
-fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection []MemorySelection, frame ui2.Rect) ui2.Element {
+fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection []MemorySelection, highlighted bool, frame ui2.Rect) ui2.Element {
 	byte := memory.bytes[index]
 	address := memory.page.start + u64(index)
 	active := address == memory.selection
@@ -122,15 +125,25 @@ fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection
 		'file backed'
 	} else {
 		'zero-fill'
-	}}'
+	}}${if highlighted { ', search match' } else { '' }}'
 	return ui2.Element{
 		...ui2.button_view('memory-byte:${index}', frame, ui2.BoxStyle{
-			bg:     if active || in_range { selected_bg } else { workspace_bg }
-			radius: 4
+			bg:            if active || in_range {
+				selected_bg
+			} else if highlighted {
+				memory_match_bg
+			} else {
+				workspace_bg
+			}
+			border_bottom: if highlighted && (active || in_range) { 2 } else { 0 }
+			border_color:  memory_match_fg
+			radius:        4
 		}, [
 			memory_mono(text, ui2.rect(0, 0, frame.width, frame.height),
 				if active {
 					accent
+				} else if highlighted && !in_range {
+					memory_match_fg
 				} else if backed {
 					text_fg
 				} else {
@@ -142,7 +155,7 @@ fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection
 	}
 }
 
-fn (memory &MemoryView) memory_dump(frame ui2.Rect) ui2.Element {
+fn (memory &MemoryView) memory_dump(frame ui2.Rect, highlights []bool) ui2.Element {
 	region := memory.ranges[memory.region]
 	selection := memory.selected_ranges()
 	mut cells := [
@@ -159,21 +172,34 @@ fn (memory &MemoryView) memory_dump(frame ui2.Rect) ui2.Element {
 		address := memory.page.start + u64(start)
 		cells << memory_mono('${address:016x}', ui2.rect(12, y, 126, memory_row_height),
 			accent, .left, false)
-		mut ascii := []u8{cap: end - start}
 		for index in start .. end {
 			value := memory.bytes[index]
-			ascii << if value >= 0x20 && value <= 0x7e { value } else { `.` }
-			cells << memory.memory_hex_cell(index, region, selection, ui2.rect(memory_byte_x(index - start), y + 1,
+			glyph := if value >= 0x20 && value <= 0x7e { value } else { `.` }
+			highlighted := highlights.len > 0 && highlights[index]
+			cells << memory.memory_hex_cell(index, region, selection, highlighted, ui2.rect(memory_byte_x(index - start), y + 1,
 				memory_byte_width - 1, memory_row_height - 2))
+			x := memory_ascii_x + f64(index - start) * memory_ascii_step
+			if highlighted {
+				cells << ui2.view('', ui2.rect(x, y + 1, memory_ascii_step, memory_row_height - 2),
+					ui2.BoxStyle{ bg: memory_match_bg, radius: 2 }, [
+						memory_mono(glyph.ascii_str(), ui2.rect(0, 0, memory_ascii_step, memory_row_height - 2),
+							memory_match_fg, .center, false),
+					])
+			} else {
+				cells << memory_mono(glyph.ascii_str(), ui2.rect(x, y, memory_ascii_step, memory_row_height),
+					text_fg, .center, false)
+			}
 		}
-		cells << memory_mono(ascii.bytestr(), ui2.rect(memory_ascii_x, y, 126,
-			memory_row_height), text_fg, .left, false)
 		y += memory_row_height
 	}
 	canvas := ui2.view('', ui2.rect(0, 0, memory_dump_width, y + 8), ui2.BoxStyle{ bg: workspace_bg }, cells)
 	return ui2.Element{
 		...ui2.scroll_persistent(memory_dump_id, frame, workspace_bg, [canvas])
-		accessibility_label: 'Mapped bytes in hexadecimal and ASCII'
+		accessibility_label: if memory.file {
+			'Unmapped file bytes in hexadecimal and ASCII'
+		} else {
+			'Mapped bytes in hexadecimal and ASCII'
+		}
 	}
 }
 
@@ -288,6 +314,17 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 		workspace_button('memory-search-selection', 'Search selection', ui2.rect(128, range_y, 134, 28),
 			false, ready && memory.selected_ranges().len > 0 && !app.memory_search.busy),
 	]
+	show_toggle := app.memory_search.has_highlight_results()
+	stack_toggle := show_toggle && frame.width < 450
+	if show_toggle {
+		children << diff_option('memory-highlight-matches', 'Highlight matches', app.memory_search.show_highlights,
+			ui2.rect(if stack_toggle { 12 } else { 268 }, range_y + if stack_toggle {
+				34.0
+			} else {
+				0.0
+			},
+				168, 28), true)
+	}
 	note := if app.path == '' {
 		'Open an executable to inspect mapped bytes.'
 	} else if memory.note != '' {
@@ -299,10 +336,12 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	} else {
 		'Select a mapped range or enter an address.'
 	}
-	note_y := range_y + 31
+	note_y := range_y + 31 + if stack_toggle { 34.0 } else { 0.0 }
 	children << label(note, 12, note_y, frame.width - 24, 25, 12, muted, false)
 	if has_bytes {
-		children << memory.memory_dump(ui2.rect(11, note_y + 30, frame.width - 22, math.max(frame.height - note_y - 41, 1)))
+		highlights := app.memory_search.memory_highlight_mask(memory.page, memory.file)
+		children << memory.memory_dump(ui2.rect(11, note_y + 30, frame.width - 22,
+			math.max(frame.height - note_y - 41, 1)), highlights)
 		app.schedule_memory_reveal()
 	}
 	return panel(frame, children)

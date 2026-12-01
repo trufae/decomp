@@ -349,6 +349,14 @@ reported `file:0x16a`. Decomp searches the gaps in the file backing of
 loaded mappings, including padding between sections.
 [Ghidra memory regions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/bytesource/ProgramSearchRegion.java)
 
+**Highlight matches** marks the returned matches in Decomp's native Memory
+view. On an ELF fixture, Decomp's `-prod` UI highlighted the same 104 bytes
+covered by Ghidra 12.2's 102 overlapping search results. Decomp kept
+highlights from the earlier result page and marked a match spanning two
+Memory pages. Turning highlighting off and on preserved the results.
+Removing the match spanning the page boundary cleared its exclusive byte.
+[Ghidra Highlight Search Options](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

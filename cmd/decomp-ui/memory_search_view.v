@@ -485,6 +485,7 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 	filter_y := y + 40 + selection_height + memory_search_options_height(view.encoding)
 	filter_height := if narrow { 69.0 } else { 35.0 }
 	regions_y := filter_y + filter_height
+	stack_highlights := width < 503
 	mut children := [
 		label('Alignment (bytes)', 12, y, 115, 28, 12, muted, false),
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
@@ -502,6 +503,13 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 			ui2.rect(12, regions_y, 127, 28), ready),
 		diff_option('memory-search-file-bytes', 'Unmapped file bytes', view.file_bytes,
 			ui2.rect(145, regions_y, 166, 28), ready),
+		diff_option('memory-search-highlight-matches', 'Highlight matches', view.show_highlights,
+			ui2.rect(if stack_highlights { 12 } else { 317 }, regions_y + if stack_highlights {
+				34.0
+			} else {
+				0.0
+			},
+				172, 28), app.format != ''),
 	]
 	if view.encoding.text() {
 		children << [
@@ -537,7 +545,7 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 		children << diff_option('memory-search-unsigned', 'Unsigned', view.unsigned,
 			ui2.rect(if narrow { 182 } else { 198 }, options_y + 35, 100, 28), ready)
 	}
-	return children, regions_y + 35
+	return children, regions_y + if stack_highlights { 69.0 } else { 35.0 }
 }
 
 fn (view &MemorySearchView) find_controls(width f64, y f64, ready bool) ([]ui2.Element, f64) {

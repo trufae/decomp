@@ -114,7 +114,7 @@ fn (mut app Workbench) open(path string) {
 	app.memory = MemoryView{}
 	app.sections = SectionsView{}
 	app.checksums = ChecksumsView{}
-	app.memory_search = MemorySearchView{}
+	app.memory_search = MemorySearchView{ show_highlights: app.memory_search.show_highlights }
 	app.program_text = ProgramTextView{}
 	app.scalars = ScalarSearchView{}
 	app.string_browser = StringBrowser{}

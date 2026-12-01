@@ -137,6 +137,7 @@ fn (mut app Workbench) receive_memory_merge(update Update) {
 	app.memory_search.clear_results()
 	app.memory_search.combined = true
 	app.memory_search.combined_rows = rows
+	app.memory_search.highlights_dirty = true
 	app.memory_search.result = app.memory_search.combined_page('')
 	if rows.len == 0 { app.memory_search.note = 'The combined search has no matches.' }
 	ui2.scroll_to_offset(memory_search_list_id, 0)

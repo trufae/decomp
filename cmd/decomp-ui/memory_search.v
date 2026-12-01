@@ -121,6 +121,10 @@ mut:
 	repeat_origin     ?NavigationPoint
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
+	show_highlights   bool = true
+	highlighted_bulk  map[string]MemorySelection
+	highlight_ranges  []MemorySelection
+	highlights_dirty  bool
 }
 
 fn (mut view MemorySearchView) clear_results() {
@@ -138,6 +142,9 @@ fn (mut view MemorySearchView) clear_results() {
 	view.find_highlight = ''
 	view.selected_matches.clear()
 	view.removed_matches.clear()
+	view.highlighted_bulk.clear()
+	view.highlight_ranges.clear()
+	view.highlights_dirty = false
 }
 
 fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
@@ -390,6 +397,9 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 		}
 	}
 	app.memory_search.result = update.memory_search
+	if !app.memory_search.combined {
+		app.memory_search.record_highlight_page(update.memory_search.matches)
+	}
 	if app.memory_search.result.matches.len == 0 {
 		app.memory_search.note = 'No matching bytes in this range.'
 	}
@@ -419,6 +429,10 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	}
 	if event == 'memory-search-toggle-options' {
 		app.memory_search.hide_options = !app.memory_search.hide_options
+		return true
+	}
+	if event == 'memory-search-highlight-matches' {
+		app.memory_search.show_highlights = !app.memory_search.show_highlights
 		return true
 	}
 	if event == 'memory-search-combine-cancel' {

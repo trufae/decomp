@@ -347,6 +347,11 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 			app.request_memory_map()
 		}
 		'memory-retry-map' { app.request_memory_map() }
+		'memory-highlight-matches' {
+			if app.page == .memory {
+				app.memory_search.show_highlights = !app.memory_search.show_highlights
+			}
+		}
 		'memory-switch-space' {
 			if !app.memory.reading && app.memory.alternate_ranges.len > 0 {
 				app.memory.selection_anchor = none

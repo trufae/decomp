@@ -340,6 +340,10 @@ searches those ranges and skips the gaps between them. Use the row checkboxes
 and **Remove selected** to trim the current result set. Removals stay in
 effect while paging. **Search** rebuilds
 the results, and **Find Next** or **Find Previous** can add a hit back.
+**Highlight matches** marks returned hits in Memory’s hex and ASCII columns.
+It includes earlier result pages, directional hits, and combined results.
+The highlights follow row removals and remain distinct from byte selections.
+Toggle them in **Memory** or in the **Search Memory** options.
 **Hide Search** collapses the pattern, format, preview, and range fields.
 **Hide Options** independently closes the format settings, alignment, and
 filters. Both free space for results while keeping the active query, checked
