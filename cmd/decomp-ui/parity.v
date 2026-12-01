@@ -307,6 +307,7 @@ fn (mut app Workbench) collect_parity_updates() {
 	if app.bookmarks.results.try_pop(mut bookmarks) == .success {
 		app.bookmarks.busy = false
 		if bookmarks.err != '' {
+			app.discard_result_selection(.bookmarks)
 			app.bookmarks.note = bookmarks.err
 			return
 		}
@@ -327,6 +328,7 @@ fn (mut app Workbench) collect_parity_updates() {
 		} else if bookmarks.action == 'remove' || had_selection || app.bookmarks.address == '' {
 			app.new_bookmark()
 		}
+		app.restore_result_selection(.bookmarks)
 		app.bookmarks.note = match bookmarks.action {
 			'init' { 'Project created.' }
 			'set' { 'Bookmark saved.' }

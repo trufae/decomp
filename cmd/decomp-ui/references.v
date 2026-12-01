@@ -30,17 +30,21 @@ enum ReferenceDirection {
 
 struct ReferencesView {
 mut:
-	direction ReferenceDirection
-	address   string
-	rows      []ReferenceSite
-	total     int
-	cursor    int
-	selected  int = -1
-	busy      bool
-	note      string
-	scroll    f64
-	viewport  f64
-	visible   ui2.VirtualListRange
+	direction         ReferenceDirection
+	address           string
+	applied_address   string
+	applied_direction ReferenceDirection
+	applied_cursor    int
+	loaded            bool
+	rows              []ReferenceSite
+	total             int
+	cursor            int
+	selected          int = -1
+	busy              bool
+	note              string
+	scroll            f64
+	viewport          f64
+	visible           ui2.VirtualListRange
 }
 
 fn (mut app Workbench) show_references() {
@@ -75,6 +79,7 @@ fn (mut app Workbench) show_incoming_references(address string) {
 }
 
 fn (mut app Workbench) clear_reference_page() {
+	app.references.loaded = false
 	app.references.rows = []
 	app.references.cursor = 0
 	app.references.total = 0
@@ -94,6 +99,10 @@ fn (mut app Workbench) request_reference_sites(cursor int) {
 		return
 	}
 	app.references.address = address
+	app.references.applied_address = address
+	app.references.applied_direction = app.references.direction
+	app.references.applied_cursor = cursor
+	app.references.loaded = false
 	app.references.busy = true
 	app.references.note = 'Finding references…'
 	app.requests <- ServiceRequest{
@@ -108,6 +117,7 @@ fn (mut app Workbench) request_reference_sites(cursor int) {
 fn (mut app Workbench) receive_reference_sites(update Update) {
 	app.references.busy = false
 	if update.err != '' {
+		app.discard_result_selection(.references)
 		app.references.note = update.err
 		return
 	}
@@ -115,6 +125,8 @@ fn (mut app Workbench) receive_reference_sites(update Update) {
 	app.references.rows = update.references.references
 	app.references.total = update.references.total
 	app.references.cursor = update.cursor
+	app.references.loaded = true
+	app.restore_result_selection(.references)
 	if app.references.total == 0 {
 		app.references.note = 'No recovered references match this address.'
 	}

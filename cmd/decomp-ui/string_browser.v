@@ -36,6 +36,7 @@ struct StringBrowser {
 mut:
 	query           string
 	applied_query   string
+	applied_cursor  int
 	encoding        StringEncodingFilter
 	referenced_only bool
 	loaded          bool
@@ -69,6 +70,7 @@ fn (mut app Workbench) request_strings_page(cursor int) {
 	encoding := if browser.encoding == .all { '' } else { browser.encoding.str() }
 	app.string_browser.pending = .page
 	app.string_browser.applied_query = browser.query
+	app.string_browser.applied_cursor = cursor
 	app.string_browser.note = 'Finding recovered strings…'
 	if cursor == 0 {
 		app.string_browser.rows = []
@@ -91,6 +93,7 @@ fn (mut app Workbench) receive_strings_page(update Update) {
 	app.string_browser.loaded = true
 	app.string_browser.note = update.err
 	if update.err != '' {
+		app.discard_result_selection(.strings)
 		return
 	}
 	app.string_browser.rows = update.string_results.strings
@@ -99,7 +102,8 @@ fn (mut app Workbench) receive_strings_page(update Update) {
 	app.string_browser.selected = -1
 	app.string_browser.scroll = 0
 	ui2.scroll_to_offset(recovered_strings_list_id, 0)
-	if app.string_browser.rows.len > 0 {
+	app.restore_result_selection(.strings)
+	if app.string_browser.rows.len > 0 && app.string_browser.selected < 0 {
 		app.select_recovered_string(0)
 	}
 }

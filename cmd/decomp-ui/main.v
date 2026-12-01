@@ -57,6 +57,7 @@ mut:
 	symbol_browser       SymbolBrowser
 	annotations          AnnotationView
 	project_types        ProjectTypesView
+	history              NavigationHistory
 }
 
 const workbench = &Workbench{}
@@ -96,6 +97,7 @@ fn (mut app Workbench) open(path string) {
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
 	app.project_types = ProjectTypesView{}
+	app.history = NavigationHistory{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -301,60 +303,50 @@ fn open_picker() {
 
 fn on_event(event string) {
 	mut app := unsafe { workbench }
+	if event == 'open' {
+		open_picker()
+		return
+	}
+	if app.handle_workbench_event(event) { ui2.refresh() }
+}
+
+fn (mut app Workbench) handle_workbench_event(event string) bool {
+	if event in ['navigation-back', 'navigation-forward'] {
+		app.navigate_history(event == 'navigation-forward')
+		return true
+	}
+	generation := app.generation
+	loaded := app.format != ''
+	before := app.navigation_point()
+	if !app.dispatch_event(event) { return false }
+	if loaded && generation == app.generation && event !in [reference_address_id, 'bookmark-new'] {
+		app.history.record(before, app.navigation_point())
+	}
+	return true
+}
+
+fn (mut app Workbench) dispatch_event(event string) bool {
 	if event == ui2.select_toggle_action(translation_account_id) && !app.account_picker.open {
 		app.refresh_accounts()
 	}
 	if app.account_picker.open || event == ui2.select_toggle_action(translation_account_id) {
 		if step := ui2.select_update(app.translation_account_picker(ui2.bounds()), event) {
 			app.apply_account_step(step)
-			ui2.refresh()
-			return
+			return true
 		}
 	}
 	if app.model_picker.open || event == ui2.select_toggle_action(translation_model_id) {
 		if step := ui2.select_update(app.translation_model_picker(ui2.bounds()), event) {
 			app.apply_model_step(step)
-			ui2.refresh()
-			return
+			return true
 		}
 	}
-	if app.handle_parity_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_reference_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_control_flow_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_memory_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_string_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_symbol_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_annotation_event(event) {
-		ui2.refresh()
-		return
-	}
-	if app.handle_project_types_event(event) {
-		ui2.refresh()
-		return
+	if app.handle_parity_event(event) || app.handle_reference_event(event) || app.handle_control_flow_event(event)
+		|| app.handle_memory_event(event) || app.handle_string_event(event) || app.handle_symbol_event(event)
+		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
+		return true
 	}
 	match event {
-		'open' {
-			open_picker()
-			return
-		}
 		filter_id {
 			app.filter_functions(ui2.text(filter_id))
 			ui2.scroll_to_offset(functions_id, 0)
@@ -369,16 +361,16 @@ fn on_event(event string) {
 		}
 		else {
 			if !event.starts_with('function:') {
-				return
+				return false
 			}
 			index := event.all_after(':').int()
 			if index < 0 || index >= app.functions.len {
-				return
+				return false
 			}
 			app.select_function(index)
 		}
 	}
-	ui2.refresh()
+	return true
 }
 
 fn on_key(event ui2.KeyEvent) {
@@ -406,6 +398,11 @@ fn on_key(event ui2.KeyEvent) {
 	if event.code == .o && (event.cmd || event.ctrl) {
 		ui2.consume_key()
 		open_picker()
+	} else if event.code in [.left_bracket, .right_bracket] && (event.cmd || event.ctrl)
+		&& !event.alt && !event.shift {
+		ui2.consume_key()
+		app.navigate_history(event.code == .right_bracket)
+		ui2.refresh()
 	}
 }
 

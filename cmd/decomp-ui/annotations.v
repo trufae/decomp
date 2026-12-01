@@ -340,6 +340,8 @@ fn (mut app Workbench) reload_project() {
 	listing_site := app.listing_site
 	filter := app.filter
 	types := app.project_types
+	mut history := app.history
+	history.pending = none
 	symbol_query := app.symbol_browser.query
 	symbol_category := app.symbol_browser.category
 	app.open(app.path)
@@ -354,6 +356,7 @@ fn (mut app Workbench) reload_project() {
 	app.annotations.frame.scroll = frame_scroll
 	app.listing_site = listing_site
 	app.project_types = types
+	app.history = history
 	app.symbol_browser.query = symbol_query
 	app.symbol_browser.category = symbol_category
 }

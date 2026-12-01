@@ -40,14 +40,21 @@ fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig, mod
 	} else {
 		'${app.format.to_upper()}  ·  ${app.architecture}  ·  ${app.path}'
 	}
-	title_width := if width < compact_toolbar_width { width - 166 } else { accounts.frame.x - 164 }
+	title_x := 232.0
+	title_width := if width < compact_toolbar_width {
+		width - title_x - 16
+	} else {
+		accounts.frame.x - title_x - 14
+	}
 	return ui2.view('', ui2.rect(0, 0, width, height), ui2.BoxStyle{ bg: panel_bg }, [
 		ui2.button('open', 'Open Binary…', ui2.rect(14, 17, 120, 34), ui2.BoxStyle{
 			bg:     selected_bg
 			radius: 6
 		}, ui2.TextStyle{ color: text_fg, size: 13, bold: true, align: .center }),
-		label(title, 150, 10, title_width, 24, 16, text_fg, true),
-		label(subtitle, 150, 35, title_width, 19, 12, muted, false),
+		navigation_button(app, ui2.rect(144, 17, 36, 34), false),
+		navigation_button(app, ui2.rect(186, 17, 36, 34), true),
+		label(title, title_x, 10, title_width, 24, 16, text_fg, true),
+		label(subtitle, title_x, 35, title_width, 19, 12, muted, false),
 		ui2.select_box(accounts) or { panic(err) },
 		ui2.select_box(models) or { panic(err) },
 	])

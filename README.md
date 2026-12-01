@@ -390,6 +390,10 @@ data address in **Memory**, to edit its name, C type, and comment. Project
 names are searchable in **Symbols**. The editor links back to the exact
 address in **Memory** and to its incoming references.
 
+Use the toolbar arrows or **Command/Ctrl + [** and **Command/Ctrl + ]** to
+move back and forward through the current binary's workbench history.
+History restores linked addresses, view selections, and browser queries.
+
 Open **Types** to edit the project's `types.h` declarations. **Save Types**
 checks the header and the signatures and types that depend on it, then
 refreshes Code. If another edit changed the header, the editor keeps your

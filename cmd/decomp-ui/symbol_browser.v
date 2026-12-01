@@ -33,19 +33,20 @@ struct ServiceSymbols {
 
 struct SymbolBrowser {
 mut:
-	query         string
-	applied_query string
-	category      string
-	loaded        bool
-	busy          bool
-	rows          []WorkbenchSymbol
-	total         int
-	cursor        int
-	selected      int = -1
-	note          string
-	scroll        f64
-	viewport      f64
-	visible       ui2.VirtualListRange
+	query          string
+	applied_query  string
+	applied_cursor int
+	category       string
+	loaded         bool
+	busy           bool
+	rows           []WorkbenchSymbol
+	total          int
+	cursor         int
+	selected       int = -1
+	note           string
+	scroll         f64
+	viewport       f64
+	visible        ui2.VirtualListRange
 }
 
 fn (row WorkbenchSymbol) location() string {
@@ -83,6 +84,7 @@ fn (mut app Workbench) request_symbols_page(cursor int) {
 	}
 	app.symbol_browser.busy = true
 	app.symbol_browser.applied_query = app.symbol_browser.query
+	app.symbol_browser.applied_cursor = cursor
 	app.symbol_browser.note = 'Finding symbols…'
 	if cursor == 0 {
 		app.symbol_browser.rows = []
@@ -104,12 +106,14 @@ fn (mut app Workbench) receive_symbols_page(update Update) {
 	app.symbol_browser.loaded = true
 	app.symbol_browser.note = update.err
 	if update.err != '' {
+		app.discard_result_selection(.symbols)
 		return
 	}
 	app.symbol_browser.rows = update.symbol_results.symbols
 	app.symbol_browser.total = update.symbol_results.total
 	app.symbol_browser.cursor = update.cursor
 	app.symbol_browser.selected = if app.symbol_browser.rows.len > 0 { 0 } else { -1 }
+	app.restore_result_selection(.symbols)
 	app.symbol_browser.scroll = 0
 	ui2.scroll_to_offset(symbol_list_id, 0)
 }

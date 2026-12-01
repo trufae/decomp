@@ -103,6 +103,7 @@ fn (mut app Workbench) receive_control_flow(update Update) {
 		app.flow.layout = layout_control_flow(update.flow, app.flow.show_calls)
 		app.flow.selected = app.flow.layout.entry
 		app.flow.reveal = true
+		app.restore_result_selection(.control_flow)
 	} else if app.page == .control_flow {
 		app.request_control_flow()
 	}
