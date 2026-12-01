@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise native diffs of rebased mappings, loader metadata, and projects."""
+"""Exercise native diffs of rebased mappings, loader metadata, projects, and references."""
 import json
 import os
 from pathlib import Path
@@ -33,6 +33,27 @@ def data_image(address, payload, size, permissions):
     segment = struct.pack('<IIQQQQQQ', 1, permissions, 0x1000, address, address,
                           len(payload), size, 0x1000)
     return (header + segment).ljust(0x1000, b'\0') + payload
+
+
+def reference_image(base, data_target=0x1000, call_target=0x20, branch_target=0x18):
+    """Two reads of one address followed by a call and a conditional branch."""
+    ident = b'\x7fELF\x02\x01\x01' + b'\0' * 9
+    code = bytearray(b'\x90' * 0x36)
+    code[:6] = b'\x8b\x05' + struct.pack('<i', 0x1000 - 6)
+    code[6:12] = b'\x8b\x0d' + struct.pack('<i', data_target - 12)
+    code[12:17] = b'\xe8' + struct.pack('<i', call_target - 17)
+    code[17:22] = b'\x85\xc0\x75' + struct.pack('<b', branch_target - 21) + b'\xc3'
+    code[0x18:0x1b] = b'\x31\xc0\xc3'
+    code[0x1b:0x1e] = b'\x31\xc9\xc3'
+    for offset, value in [(0x20, 5), (0x30, 6)]:
+        code[offset:offset + 6] = b'\xb8' + struct.pack('<I', value) + b'\xc3'
+    payload = struct.pack('<II', 3, 4)
+    header = struct.pack('<16sHHIQQQIHHHHHH', ident, 2, 62, 1, base, 64, 0, 0,
+                         64, 56, 2, 64, 0, 0)
+    code_segment = struct.pack('<IIQQQQQQ', 1, 5, 0x1000, base, base, len(code), len(code), 0x1000)
+    data_segment = struct.pack('<IIQQQQQQ', 1, 6, 0x2000, base + 0x1000, base + 0x1000,
+                               len(payload), len(payload), 0x1000)
+    return ((header + code_segment + data_segment).ljust(0x1000, b'\0') + code).ljust(0x2000, b'\0') + payload
 
 
 with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as temporary:
@@ -164,6 +185,9 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     defaults = json.loads(run(old, new, '--projects', '--json'))['project']
     assert defaults['before'] == str(left) and defaults['after'] == f'{new}.fdproj'
     assert defaults['annotations'] and all(row['status'] == 'removed' for row in defaults['annotations'])
+    both = json.loads(run(old, new, '--projects', '--references', '--json'))
+    assert both['project'] == defaults
+    assert both['references'] == {'added': 0, 'removed': 0, 'changes': []}
 
     original = root / 'tests/fixtures/arm64_fixture.elf'
     data = original.read_bytes()
@@ -177,4 +201,36 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
         ('added', 'export', 'sum_add'), ('removed', 'export', 'arm_add'),
     }
 
-print('PASS program diff of mapped bytes, zero-fill, metadata, and effective project annotations')
+    old_code, new_code, rebased = [work / name for name in ('old-code.elf', 'new-code.elf', 'rebased.elf')]
+    old_code.write_bytes(reference_image(0x401000))
+    rebased.write_bytes(reference_image(0x601000))
+    new_code.write_bytes(reference_image(0x601000, 0x1004, 0x30, 0x1b))
+    assert 'references' not in json.loads(run(old_code, new_code, '--json'))
+    aligned = json.loads(run(old_code, rebased, '--relative', '--references', '--json'))
+    assert aligned['changed_bytes'] == 0
+    assert aligned['references'] == {'added': 0, 'removed': 0, 'changes': []}
+    diff = json.loads(run(old_code, new_code, '--relative', '--references', '--json'))['references']
+    assert diff['added'] == diff['removed'] == 3
+    rows = {(row['status'], row['kind'], row['source']): row for row in diff['changes']}
+    assert {key: row['target'] for key, row in rows.items()} == {
+        ('removed', 'read', '0x6'): '0x1000',
+        ('added', 'read', '0x6'): '0x1004',
+        ('removed', 'call', '0xc'): '0x20',
+        ('added', 'call', '0xc'): '0x30',
+        ('removed', 'branch', '0x13'): '0x18',
+        ('added', 'branch', '0x13'): '0x1b',
+    }
+    read = rows['added', 'read', '0x6']
+    assert read['address'] == '0x601006' and read['target_address'] == '0x602004' and read['width'] == 32
+    window = json.loads(run(old_code, new_code, '--relative', '--references', '--address', 6,
+                            '--length', 1, '--json'))['references']
+    assert window == {'added': 1, 'removed': 1,
+                      'changes': [row for row in diff['changes'] if row['source'] == '0x6']}
+    absolute = json.loads(run(old_code, new_code, '--references', '--address', '0x401006',
+                              '--length', 1, '--json'))['references']
+    assert absolute['added'] == 0 and absolute['removed'] == 1
+    assert absolute['changes'][0]['target'] == '0x402000'
+    assert 'references_added\t3\nreferences_removed\t3\nreference\t{' in run(
+        old_code, new_code, '--relative', '--references')
+
+print('PASS program diff of mapped bytes, zero-fill, metadata, project annotations, and references')

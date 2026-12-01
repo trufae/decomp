@@ -22,8 +22,7 @@ pub:
 // the loader's zero sentinel and represent locations below a relative origin.
 fn diff_metadata_address(address u64, origin u64) string {
 	if address == 0 { return '0x0' }
-	if address < origin { return '-0x${origin - address:x}' }
-	return diff_address(address - origin)
+	return diff_address_relative(address, origin)
 }
 
 fn diff_items(img &image.Image, origin u64) []DiffMetadataItem {

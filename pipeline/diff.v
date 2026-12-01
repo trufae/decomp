@@ -69,6 +69,7 @@ pub mut:
 	before_file string
 	after_file  string
 	project     ?ProjectDiff
+	references  ?ReferenceDiff
 }
 
 struct DiffSpan {
@@ -81,6 +82,11 @@ struct DiffSpan {
 }
 
 fn diff_address(address u64) string { return '0x${address:x}' }
+
+fn diff_address_relative(address u64, origin u64) string {
+	if address < origin { return '-0x${origin - address:x}' }
+	return diff_address(address - origin)
+}
 
 fn diff_origin(img &image.Image, relative bool) u64 {
 	if !relative || img.mappings.len == 0 { return 0 }

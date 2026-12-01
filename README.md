@@ -93,6 +93,7 @@ symbols, imports, exports, libraries, and entry points.
 ./bin/decomp diff build/before build/after --json
 ./bin/decomp diff build/before build/after --relative --address 0x1000 --length 256
 ./bin/decomp diff build/before build/after --projects --json
+./bin/decomp diff build/before build/after --references --relative --json
 ```
 
 The default coordinate is the virtual address. With `--relative`, offsets start
@@ -109,6 +110,12 @@ subjects and values on each side. Addressed subjects follow the same absolute or
 relative coordinates as the memory diff. A full diff includes field annotations
 and changes to the contents of `types.h`. A range includes annotations whose
 addresses fall within it. Comparing projects is read-only.
+
+With `--references`, native discovery compares instruction-level data accesses,
+calls, branches, and bounded jump-table slots, plus loader pointer and import
+references. The report lists added and removed references. Each row includes
+the source and destination in the selected coordinates and the original virtual
+addresses. A range filters by source address.
 
 `cfg` exports a recovered function graph as Graphviz DOT or JSON. Edges
 retain branch direction and switch slot indices, including repeated table

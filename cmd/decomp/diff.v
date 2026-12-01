@@ -23,6 +23,9 @@ fn run_diff(a &Args) ! {
 	if a.has('projects') || a.has('source-project') || a.has('project') {
 		report.project = load_diff_projects(a, &before, &after, opts)!
 	}
+	if a.has('references') {
+		report.references = pipeline.diff_references(&before, &after, opts)!
+	}
 	if a.has('json') {
 		println(json2.encode(report))
 		return
@@ -40,6 +43,10 @@ fn run_diff(a &Args) ! {
 	}
 	for row in report.metadata {
 		println('metadata\t${row.status}\t${json2.encode(row.item)}')
+	}
+	if references := report.references {
+		println('references_added\t${references.added}\nreferences_removed\t${references.removed}')
+		for row in references.changes { println('reference\t${json2.encode(row)}') }
 	}
 	if projects := report.project {
 		println('projects\t${json2.encode(projects.before)}\t${json2.encode(projects.after)}')

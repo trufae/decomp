@@ -57,6 +57,8 @@ first mapped address. Use --address VA --length N to compare one memory range.
 --projects includes verified OLD.fdproj and NEW.fdproj overlays. Set
 --source-project DIR or --project DIR to select a project directory and enable
 overlay comparison. A range limits annotations to addressed subjects within it.
+--references compares recovered code and data references. A range filters their
+source addresses. In relative mode, the source, destination, and slot use offsets.
 Transfer uses verified projects at OLD.fdproj and NEW.fdproj by default.
 Use --source-project DIR and --project DIR to select their directories.
 Review the preview before adding --apply to write eligible properties.
