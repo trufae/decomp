@@ -289,18 +289,26 @@ directories. The comparison uses discoveries from both images before project
 renaming. It can carry function names and comments across a unique symbol
 match even when the bytes changed. Signatures, parameter and frame annotations,
 and instruction comments require identical recovered code. A typed property
-also requires matching project declarations and field layouts. The preview
+also requires compatible layouts for the types it references. The preview
 lists conflicts, unchanged values, and skipped properties with their reasons.
 
 Global names and comments follow unique shared object symbols, including
 globals with a changed address or initializer. Global types also require
 equal, known object sizes and enough mapped storage for the asserted type.
-Field assertions and type headers require separate migration.
+
+Missing declarations from `types.h` transfer together in source order.
+The planner recognizes duplicates even when whitespace or comments differ.
+The preview reports conflicts in the declaration group. Field annotations
+match by structure name and byte
+offset. The field name and type transfer as a pair, with separate provenance
+for its comment. Overlapping fields and incompatible layouts appear as conflicts.
 
 `--apply` keeps existing destination values and transfers the eligible batch
 with the original author and note. Function-relative records get a fresh
 destination fingerprint.
 Repeating a transfer reports already copied values as unchanged.
+The `planned` and `written` counts include each annotation record and one
+additional item when the header changes.
 
 ## Library recognition and debug input
 

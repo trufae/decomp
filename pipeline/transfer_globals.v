@@ -107,15 +107,17 @@ fn transfer_global_targets(before &Session, after &Session, mut targets map[u64]
 	}
 }
 
-fn global_transfer_reason(target &TransferTarget, property &TransferProperty, same_types bool, types &project.TypeLibrary) string {
+fn global_transfer_reason(target &TransferTarget, property &TransferProperty, typing &TransferTyping) string {
 	if property.source.fp.len > 0 || (property.source.size or { target.source_size }) != target.source_size {
 		return 'source global fingerprint or size cannot be verified'
 	}
 	if property.key != 'type' { return '' }
 	if target.source_size == 0 || target.target_size == 0 { return 'global size is unknown' }
 	if target.source_size != target.target_size { return 'global size changed' }
-	if !same_types { return 'project type declarations or field layouts differ' }
-	parsed := project.parse_type(&property.value, types) or { return err.msg() }
+	if !typing.compatible(property) {
+		return 'referenced type declarations or field layouts differ'
+	}
+	parsed := project.parse_type(&property.value, typing.before) or { return err.msg() }
 	size, _ := parsed.types.size_align(parsed.type_id) or { return err.msg() }
 	if size > target.source_size { return 'asserted type exceeds the global size' }
 	return ''

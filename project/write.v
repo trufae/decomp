@@ -24,10 +24,34 @@ pub fn lock_edits(path &string, preview bool) !filelock.FileLock {
 	return guard
 }
 
+fn transfer_file_path(project_path &string, name string) !string {
+	path := os.join_path(*project_path, name)
+	if os.is_link(path) || (os.exists(path) && !os.is_file(path)) {
+		return error('expected a regular project file: ${path}')
+	}
+	return path
+}
+
+fn stage_transfer_file(dir &string, name string, text &string, original &string) !string {
+	path := os.join_path(*dir, name)
+	os.write_file(path.clone(), *text)!
+	if os.file_size(path) != u64(text.len) { return error('incomplete write to ${path}') }
+	$if !windows {
+		if stat := os.stat(*original) { os.chmod(path.clone(), int(stat.mode & 0o777))! }
+	}
+	return path
+}
+
 // The caller holds the edit lock and loaded this snapshot under that lock.
-// Validate the whole batch and publish the new log with a same-volume rename.
-pub fn (mut p Project) append_transferred(records &[]Annotation, abi TargetAbi) ! {
-	if records.len == 0 { return }
+// Stage both files before publishing. The header alone must remain valid with
+// the original log, so an interrupted apply can be safely retried.
+pub fn (mut p Project) append_transferred(records &[]Annotation, types &string, abi TargetAbi) ! {
+	if records.len == 0 && types.len == 0 { return }
+	old_types := p.types.clone()
+	if types.len > 0 {
+		p.types = types.clone()
+		p.validate_for_target(abi)!
+	}
 	mut lines := []string{cap: records.len}
 	for record in *records {
 		line := encode_record(&record)
@@ -36,24 +60,42 @@ pub fn (mut p Project) append_transferred(records &[]Annotation, abi TargetAbi) 
 		lines << line
 	}
 	p.validate_for_target(abi)!
-	path := os.join_path(p.path, 'annotations.jsonl')
-	if os.is_link(path) || os.is_dir(path) {
-		return error('expected a regular annotation file: ${path}')
-	}
-	previous := read_bounded(path.clone(), annotation_bytes_limit, true)!
-	separator := if previous.len == 0 || previous.ends_with('\n') { '' } else { '\n' }
-	addition := separator + lines.join('\n') + '\n'
-	if previous.len + addition.len > annotation_bytes_limit {
-		return error('annotation log would exceed 256 MiB')
-	}
 	dir := os.join_path(p.path, '.annotations-${os.getpid()}-${time.now().unix_nano()}')
 	os.mkdir(dir.clone(), mode: 0o700)!
-	defer { os.rmdir(dir) or {} }
-	file := os.join_path(dir, 'annotations.jsonl')
-	defer { os.rm(file) or {} }
-	os.write_file(file.clone(), previous + addition)!
-	$if !windows {
-		if stat := os.stat(path) { os.chmod(file.clone(), int(stat.mode & 0o777))! }
+	defer { os.rmdir_all(dir) or {} }
+	mut log := ''
+	mut staged_log := ''
+	if records.len > 0 {
+		log = transfer_file_path(&p.path, 'annotations.jsonl')!
+		previous := read_bounded(log.clone(), annotation_bytes_limit, true)!
+		separator := if previous.len == 0 || previous.ends_with('\n') { '' } else { '\n' }
+		addition := separator + lines.join('\n') + '\n'
+		if previous.len + addition.len > annotation_bytes_limit {
+			return error('annotation log would exceed 256 MiB')
+		}
+		combined := previous + addition
+		staged_log = stage_transfer_file(&dir, 'annotations.jsonl', &combined, &log)!
 	}
-	replace_annotation_log(&file, &path)!
+	if types.len == 0 {
+		replace_project_file(&staged_log, &log)!
+		return
+	}
+	header := transfer_file_path(&p.path, 'types.h')!
+	staged_header := stage_transfer_file(&dir, 'types.h', types, &header)!
+	backup := if records.len > 0 && os.exists(header) {
+		stage_transfer_file(&dir, 'previous-types.h', &old_types, &header)!
+	} else {
+		''
+	}
+	replace_project_file(&staged_header, &header)!
+	if records.len == 0 { return }
+	replace_project_file(&staged_log, &log) or {
+		failure := err.msg()
+		if backup.len > 0 {
+			replace_project_file(&backup, &header) or { return error('${failure}. Restoring types.h failed: ${err.msg()}') }
+		} else {
+			os.rm(header) or { return error('${failure}. Restoring types.h failed: ${err.msg()}') }
+		}
+		return error(failure)
+	}
 }

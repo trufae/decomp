@@ -96,8 +96,9 @@ exact recovered bytes and relocation-masked signatures. `cfg` exports
 function graphs with block instructions, branch directions, and switch
 slots as DOT or JSON. `transfer` previews and applies eligible function and
 instruction annotations using the same matches, and matches global annotations
-by object symbol. Remaining gaps include program-level difference merging,
-interactive match review, type library migration, interactive debugging, and
+by object symbol. It also merges compatible type declarations and field
+assertions between projects. Remaining gaps include program-level difference
+merging, interactive match review, shared type archives, interactive debugging, and
 broader processor and loader coverage. [Program Diff](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/ProgramDiff/src/main/help/help/topics/Diff/Diff.htm), [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html), [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).
 
 ## Reproduce

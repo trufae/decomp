@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     assert rows['uint64_t arm_add(uint64_t a, uint64_t b)']['reason'] == 'property needs identical code'
     assert rows['moved instruction']['to'] == f'line:{hex(int(dest("arm_sum"), 16) + 4)}'
     assert rows['stale']['reason'] == 'source fingerprint or size is stale'
-    assert rows['tag']['reason'] == 'subject has no function-relative mapping'
+    assert rows['tag']['status'] == 'unchanged'
     assert rows['shared_total']['evidence'] == 'object_symbol'
     assert rows['shared_total']['to'] == f'global:{hex(global_address + slide)}'
     assert rows['old global comment']['status'] == 'conflict'
@@ -184,8 +184,8 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     assert sorted(mismatch.iterdir()) == initialized_files
     run('annotate', new, 'types', '--decl', 'typedef unsigned int added_t;', '--dir', mismatch)
     mismatched = transfer(target=mismatch)
-    assert all(row['status'] == 'skipped' for row in mismatched['rows'] if row['property'] in ('sig', 'type'))
-    assert 'type declarations' in next(row['reason'] for row in mismatched['rows'] if row['property'] == 'type' and row['value'] == 'uint64_t')
+    assert next(row for row in mismatched['rows'] if row['value'] == 'uint64_t sum_values(const uint64_t *data, uint64_t count)')['status'] == 'ready'
+    assert all(row['status'] == 'ready' for row in mismatched['rows'] if row['property'] == 'type')
     destination_bytes = log.read_bytes()
     run('transfer', old, new, '--source-project', destination, '--project', source, '--apply', expect=2)
     run('transfer', old, new, '--source-project', source, '--project', source, '--apply', expect=2)
@@ -205,4 +205,82 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     oversized = next(row for row in transfer()['rows'] if row['value'] == 'uint64_t[2]')
     assert oversized['reason'] == 'asserted type exceeds the global size'
 
-print('PASS project transfer of function and global annotations, conflicts, and concurrent apply')
+    types_source = directory / 'types-source.fdproj'
+    types_target = directory / 'types-target.fdproj'
+    run('project', 'init', old, '--dir', types_source)
+    run('project', 'init', new, '--dir', types_target)
+
+    def declare(binary, path, text):
+        return run('annotate', binary, 'types', '--decl', text, '--dir', path)
+
+    def transfer_types(*flags, target=types_target, expect=0):
+        return run('transfer', old, new, '--source-project', types_source, '--project', target,
+                   '--json', *flags, expect=expect)
+
+    declare(old, types_source, 'typedef uint64_t Count; typedef Count SourceOnly; typedef struct Entry { Count original; } Entry;')
+    declare(new, types_target, 'typedef uint64_t /* keep spelling */ Count; typedef int ReceiverOnly; struct Entry;')
+    run('annotate', old, 'field', 'Entry', '0', '--name', 'count', '--type', 'SourceOnly',
+        '--by', 'field_author', '--note', 'field provenance', '--dir', types_source)
+    with (types_source / 'annotations.jsonl').open('a') as output:
+        output.write(json.dumps({'field': {'struct': 'Entry', 'offset': '0x0'},
+                                 'comment': 'migrated field comment', 'by': 'comment_author'}) + '\n')
+    signature = 'Count sum_entries(struct Entry *entries, Count count)'
+    run('annotate', old, 'func', addresses['arm_sum'], '--sig', signature, '--dir', types_source)
+    run('annotate', old, 'global', hex(global_address), '--type', 'SourceOnly', '--dir', types_source)
+    types_file, types_log = types_target / 'types.h', types_target / 'annotations.jsonl'
+    previous_header = types_file.read_bytes()
+    preview = json.loads(transfer_types())
+    assert preview['planned'] == 5 and preview['written'] == 0, preview
+    assert types_file.read_bytes() == previous_header and types_log.read_bytes() == b''
+    assert json.loads(transfer_types('--apply'))['written'] == 5
+    merged = types_file.read_bytes()
+    assert merged.startswith(previous_header) and merged.count(b'typedef uint64_t') == 1
+    assert b'typedef Count SourceOnly;' in merged and b'typedef struct Entry { Count original; } Entry;' in merged
+    stored = [json.loads(line) for line in types_log.read_text().splitlines()]
+    pair, comment = [row for row in stored if 'field' in row]
+    assert pair['name'] == 'count' and pair['type'] == 'SourceOnly' and pair['by'] == 'field_author'
+    assert pair['note'] == 'field provenance' and comment['by'] == 'comment_author'
+    assert next(row for row in stored if 'global' in row)['type'] == 'SourceOnly'
+    description = json.loads(run('decompile', new, '--address', dest('arm_sum'), '--project', types_target, '--json'))
+    assert description['signature']['source'] == 'project' and 'struct Entry' in description['signature']['text']
+    assert json.loads(transfer_types('--apply'))['written'] == 0
+    assert types_file.read_bytes() == merged
+
+    interrupted = directory / 'header-only.fdproj'
+    run('project', 'init', new, '--dir', interrupted)
+    (interrupted / 'types.h').write_bytes(merged)
+    run('project', 'check', new, '--dir', interrupted)
+    assert json.loads(transfer_types('--apply', target=interrupted))['written'] == 4
+
+    conflicting = directory / 'conflicting-types.fdproj'
+    run('project', 'init', new, '--dir', conflicting)
+    declare(new, conflicting, 'typedef uint64_t Count; struct Entry { float receiver; };')
+    old_conflict_header = (conflicting / 'types.h').read_bytes()
+    conflict_rows = {row['property']: row for row in json.loads(transfer_types('--apply', target=conflicting))['rows']}
+    assert conflict_rows['declarations']['status'] == 'conflict'
+    assert conflict_rows['name']['status'] == 'conflict'
+    assert conflict_rows['sig']['status'] == 'skipped'
+    assert (conflicting / 'types.h').read_bytes() == old_conflict_header
+
+    overlap = directory / 'overlap.fdproj'
+    run('project', 'init', new, '--dir', overlap)
+    run('annotate', old, 'field', 'Overlap', '0', '--name', 'overlapping', '--type', 'uint64_t', '--dir', types_source)
+    run('annotate', new, 'field', 'Overlap', '4', '--name', 'destination_only', '--type', 'uint32_t', '--dir', overlap)
+    overlap_report = json.loads(transfer_types('--apply', target=overlap))
+    rejected = next(row for row in overlap_report['rows'] if row['value'] == 'overlapping')
+    assert rejected['status'] == 'conflict' and 'overlaps' in rejected['reason']
+    assert overlap_report['written'] == 5, overlap_report
+
+    if os.name == 'posix':
+        invalid = directory / 'invalid-log.fdproj'
+        run('project', 'init', new, '--dir', invalid)
+        unmodified = (invalid / 'types.h').read_bytes()
+        invalid_log = invalid / 'annotations.jsonl'
+        original_log = invalid / 'separate-log'
+        invalid_log.rename(original_log)
+        invalid_log.symlink_to(original_log)
+        transfer_types('--apply', target=invalid, expect=2)
+        assert (invalid / 'types.h').read_bytes() == unmodified
+        assert invalid_log.is_symlink() and original_log.read_bytes() == b''
+
+print('PASS project transfer of annotations and type libraries, conflicts, retry, and concurrent apply')

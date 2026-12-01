@@ -12,8 +12,9 @@ pub:
 	existing string
 	evidence string
 	code     string
-	status   string
-	reason   string
+pub mut:
+	status string
+	reason string
 }
 
 pub struct TransferReport {
@@ -24,6 +25,14 @@ pub:
 	rows        []TransferRow
 pub mut:
 	written int
+}
+
+pub struct TransferPlan {
+pub:
+	types   string
+	records []project.Annotation
+pub mut:
+	report TransferReport
 }
 
 struct TransferMatch implements IClone {
@@ -143,10 +152,10 @@ fn transfer_target(before &Session, after &Session, subject &project.Subject, ma
 	}
 }
 
-fn transfer_reason(target &TransferTarget, property &TransferProperty, same_types bool, types &project.TypeLibrary, fingerprint &string, size u64) string {
+fn transfer_reason(target &TransferTarget, property &TransferProperty, typing &TransferTyping, fingerprint &string, size u64) string {
 	if target.reason.len > 0 { return target.reason.clone() }
 	if target.subject.kind == .global {
-		return global_transfer_reason(target, property, same_types, types)
+		return global_transfer_reason(target, property, typing)
 	}
 	if target.import_thunk && target.subject.kind == .func && property.key == 'name' {
 		return 'source is an import thunk named by its import'
@@ -157,15 +166,15 @@ fn transfer_reason(target &TransferTarget, property &TransferProperty, same_type
 	if target.pair.code != 'identical_bytes' && (target.subject.kind != .func || property.key == 'sig' || target.pair.evidence != 'symbol') {
 		return 'property needs identical code'
 	}
-	if property.key in ['sig', 'type'] && !same_types {
-		return 'project type declarations or field layouts differ'
+	if !typing.compatible(property) {
+		return 'referenced type declarations or field layouts differ'
 	}
 	return ''
 }
 
 // Plan against unannotated discovery sessions and separately verified projects.
 // Assertions never supply evidence that their own source and target coincide.
-pub fn transfer_annotations(before &Session, after &Session, source &project.Project, destination &project.Project) !(TransferReport, []project.Annotation) {
+pub fn transfer_annotations(before &Session, after &Session, source &project.Project, destination &project.Project) !TransferPlan {
 	if !source.verified || !destination.verified {
 		return error('transfer requires verified projects')
 	}
@@ -175,7 +184,13 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 	destination.validate_for_target(target_abi)!
 	left := source.effective()
 	right := destination.effective()
-	same_types := transfer_types_match(source, destination, &left, &right)
+	mut pending := project.Project{ types: destination.types.clone(), records: destination.records.clone() }
+	mut rows := []TransferRow{}
+	transfer_header(source, mut pending, target_abi, mut rows)!
+	mut records := transfer_fields(source, destination, &left, &right, target_abi, mut pending, mut rows)!
+	target_types := pending.bound_types_for_target(target_abi)!
+	final_facts := pending.effective()
+	typing := TransferTyping{ before: &types, after: &target_types, identical: transfer_types_match(source, &pending, &left, &final_facts) }
 	mut matches := map[u64]TransferMatch{}
 	transfer_matches(&comparison, mut matches)
 	subjects := source.subjects()
@@ -184,9 +199,8 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 	has_lines := subjects.any(it.kind == .line)
 	source_lines := if has_lines { transfer_line_owners(before) } else { map[u64]int{} }
 	destination_lines := if has_lines { transfer_line_owners(after) } else { map[u64]int{} }
-	mut records := []project.Annotation{}
-	mut rows := []TransferRow{}
 	for subject in subjects {
+		if subject.kind == .field { continue }
 		from := subject.key()
 		facts := left[from].clone()
 		if facts.name.len == 0 && facts.sig.len == 0 && facts.typ.len == 0 && facts.comment.len == 0 {
@@ -206,7 +220,7 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 		}
 		for property in transfer_properties(&facts) {
 			if property.value.len == 0 { continue }
-			mut reason := transfer_reason(&target, &property, same_types, &types, &fingerprint, size)
+			mut reason := transfer_reason(&target, &property, &typing, &fingerprint, size)
 			previous := transfer_property_value(&existing, &property.key)
 			mut status := 'skipped'
 			if reason.len == 0 {
@@ -231,5 +245,10 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 			rows << TransferRow{ from: from.clone(), to: to.clone(), property: property.key.clone(), value: property.value.clone(), existing: previous, evidence: target.pair.evidence.clone(), code: target.pair.code.clone(), status: status, reason: reason }
 		}
 	}
-	return TransferReport{ source: source.path.clone(), destination: destination.path.clone(), planned: records.len, rows: rows }, records
+	changed_types := pending.types != destination.types
+	return TransferPlan{
+		types:   if changed_types { pending.types.clone() } else { '' }
+		report:  TransferReport{ source: source.path.clone(), destination: destination.path.clone(), planned: records.len + int(changed_types), rows: rows }
+		records: records
+	}
 }

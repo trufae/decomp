@@ -25,11 +25,12 @@ fn run_transfer(a &Args) ! {
 	mut guard := project.lock_edits(&destination, !a.has('apply'))!
 	defer { guard.release() }
 	mut to := project.load(&destination, &after.img.data, false)!
-	mut report, records := pipeline.transfer_annotations(&before, &after, &from, &to)!
+	mut plan := pipeline.transfer_annotations(&before, &after, &from, &to)!
 	if a.has('apply') {
-		to.append_transferred(&records, pipeline.image_project_abi(&after.img))!
-		report.written = records.len
+		to.append_transferred(&plan.records, &plan.types, pipeline.image_project_abi(&after.img))!
+		plan.report.written = plan.report.planned
 	}
+	report := &plan.report
 	if a.has('json') {
 		println(json2.encode(report))
 		return

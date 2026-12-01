@@ -3,6 +3,6 @@ module project
 
 import os
 
-fn replace_annotation_log(from &string, to &string) ! {
+fn replace_project_file(from &string, to &string) ! {
 	os.rename(*from, *to)!
 }
