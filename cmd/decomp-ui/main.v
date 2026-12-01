@@ -116,6 +116,7 @@ fn (mut app Workbench) open(path string) {
 	app.checksums = ChecksumsView{}
 	app.memory_search = MemorySearchView{
 		show_highlights: app.memory_search.show_highlights
+		auto_selection:  app.memory_search.auto_selection
 		columns:         app.memory_search.columns
 		navigation:      MemorySearchNavigation{ double_click: app.memory_search.navigation.double_click }
 	}
@@ -690,6 +691,7 @@ fn main() {
 	app.load_translation_preferences()
 	app.load_memory_search_columns()
 	app.load_memory_search_navigation()
+	app.load_memory_search_auto_selection()
 	app.refresh_accounts()
 	if os.args.len == 2 {
 		app.open(os.args[1])

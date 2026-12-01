@@ -319,10 +319,12 @@ for a file bound or find origin, or leave both bounds blank to search both
 regions. With only file bytes enabled, plain numbers also denote offsets.
 Memory can switch between mapped and unmapped ranges.
 To search selected bytes, choose the first byte in **Memory**, turn on
-**Select range**, and choose the other endpoint. **Search selection** opens
-Search Memory with **Selection only** enabled. A manually selected range
-includes both endpoints and stays inside its mapping. Turn off **Selection only**
-to reuse your manually entered address bounds.
+**Select range**, and choose the other endpoint. A manually selected range
+includes both endpoints and stays inside its mapping. **Auto-restrict to
+selection** is on by default. Opening **Search Memory** from **Memory** with a
+new selection enables **Selection only**. Turn off **Selection only** to restore
+your manual bounds and region options. Decomp remembers the automatic setting
+across launches. **Search selection** enables **Selection only** directly.
 Toggle **Instructions**, **Defined data**, and **Undefined data** to filter
 matches by their starting byte. Defined data uses the same object symbols,
 pointer and import slots, and saved types as **Defined Data**.

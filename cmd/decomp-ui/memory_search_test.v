@@ -282,6 +282,44 @@ fn test_make_selection_preserves_gaps_and_restores_the_memory_view() {
 	assert request.address == '' && request.end == '' && request.selection_ranges == ranges
 }
 
+fn test_memory_search_automatically_scopes_new_memory_selections() {
+	mut app := Workbench{
+		format: 'ELF'
+		page:   .memory
+		memory: MemoryView{
+			file:             true
+			ranges:           [MemoryRange{ start: 0x20, end: 0x80 }]
+			region:           0
+			selection:        0x26
+			selection_anchor: u64(0x22)
+		}
+	}
+	app.memory_search.start = '0x4000'
+	app.memory_search.end = '0x4100'
+	assert app.handle_memory_search_event('workspace-memory-search')
+	selected := app.memory_search.search_request()
+	assert selected.address == 'file:0x22' && selected.end == 'file:0x27'
+	assert selected.regions == ['file']
+	assert app.memory_search.find_from == 'file:0x26'
+
+	assert app.handle_memory_search_event('memory-search-selection-only')
+	manual := app.memory_search.search_request()
+	assert manual.address == '0x4000' && manual.end == '0x4100'
+	assert manual.regions.len == 0
+	app.page = .memory
+	app.open_memory_search()
+	assert app.memory_search.search_request() == manual
+
+	app.page = .memory
+	app.memory.selection = 0x2a
+	app.open_memory_search()
+	assert app.memory_search.search_request().end == 'file:0x2b'
+	app.page = .memory
+	app.memory.selection_anchor = none
+	app.open_memory_search()
+	assert app.memory_search.search_request() == manual
+}
+
 fn test_repeat_memory_search_uses_applied_settings_and_drops_a_stale_reply() {
 	mut app := Workbench{
 		format: 'ELF'

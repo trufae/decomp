@@ -1,6 +1,67 @@
 module main
 
 import math
+import os
+
+const memory_search_auto_selection_preference = 'memory-search-auto-selection'
+
+struct MemorySearchRegions {
+	loaded_blocks bool
+	file_bytes    bool
+}
+
+fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
+	if selection.len > 0 {
+		if view.selection_scope.len == 0 {
+			view.manual_regions = MemorySearchRegions{
+				loaded_blocks: view.loaded_blocks
+				file_bytes:    view.file_bytes
+			}
+		}
+		view.loaded_blocks = selection.any(!it.file)
+		view.file_bytes = selection.any(it.file)
+	} else if regions := view.manual_regions {
+		view.loaded_blocks = regions.loaded_blocks
+		view.file_bytes = regions.file_bytes
+		view.manual_regions = none
+	}
+	view.selection_scope = selection
+	view.query_edited()
+}
+
+fn (mut app Workbench) sync_memory_search_selection() {
+	mut view := &app.memory_search
+	selection := app.memory.selected_ranges()
+	if selection == view.memory_selection { return }
+	view.memory_selection = selection
+	if view.auto_selection { view.use_selection(selection) }
+}
+
+fn (mut app Workbench) load_memory_search_auto_selection() {
+	path := os.join_path(app.preference_dir, memory_search_auto_selection_preference)
+	setting := os.read_file(path) or { return }
+	app.memory_search.auto_selection = setting.trim_space() != 'off'
+}
+
+fn (app &Workbench) save_memory_search_auto_selection() ! {
+	if app.preference_dir == '' { return }
+	os.mkdir_all(app.preference_dir, mode: 0o700)!
+	path := os.join_path(app.preference_dir, memory_search_auto_selection_preference)
+	write_memory_search_file(path, if app.memory_search.auto_selection { 'on\n' } else { 'off\n' })!
+}
+
+fn (mut app Workbench) toggle_memory_search_auto_selection() {
+	mut view := &app.memory_search
+	view.auto_selection = !view.auto_selection
+	if view.auto_selection {
+		selection := app.memory.selected_ranges()
+		view.memory_selection = selection
+		if selection.len > 0 { view.use_selection(selection) }
+	}
+	app.save_memory_search_auto_selection() or {
+		view.note = 'Could not save the automatic selection preference.'
+	}
+}
 
 fn (mut view MemorySearchView) add_find_match(hit ServiceMemoryBytes) {
 	if hit.address !in view.find_matches {

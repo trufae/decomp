@@ -519,8 +519,10 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 	narrow := width < memory_search_narrow_width
 	selection_only := view.selection_scope.len > 0
 	selection_height := if narrow { 34.0 } else { 0.0 }
-	options_y := y + 35 + selection_height
-	filter_y := y + 40 + selection_height + memory_search_options_height(view.encoding)
+	stack_auto_selection := width < 630
+	auto_selection_y := y + selection_height + if stack_auto_selection { 34.0 } else { 0.0 }
+	options_y := auto_selection_y + 35
+	filter_y := auto_selection_y + 40 + memory_search_options_height(view.encoding)
 	filter_height := if narrow { 69.0 } else { 35.0 }
 	regions_y := filter_y + filter_height
 	stack_highlights := width < 503
@@ -534,6 +536,11 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 		diff_option('memory-search-selection-only', 'Selection only', selection_only,
 			ui2.rect(if narrow { 12 } else { 241 }, y + selection_height, 145, 28),
 			ready && (selection_only || app.memory.selected_ranges().len > 0)),
+		ui2.Element{
+			...diff_option('memory-search-auto-selection', 'Auto-restrict to selection', view.auto_selection,
+				ui2.rect(if stack_auto_selection { 12 } else { 392 }, auto_selection_y, 226, 28), ready)
+			tooltip: 'Use the active range when opening Search Memory from Memory'
+		},
 		diff_option('memory-search-instructions', 'Instructions', view.instructions,
 			ui2.rect(12, filter_y, 111, 28), ready),
 		diff_option('memory-search-defined', 'Defined data', view.defined_data,

@@ -297,6 +297,13 @@ mapped data block. The tools returned the same four hits across the
 queries and skipped patterns with a byte outside the selection.
 [Ghidra selection-only search](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L120)
 
+**Auto-restrict to selection** in the native `-prod` UI and Ghidra 12.2's
+search model returned `0x202184` for the selected ELF range. Clearing
+**Selection only** restored `0x202180` and `0x202184` in both cases. A fresh
+Decomp process respected the disabled preference, and **Search selection**
+still applied the selected range on demand.
+[Ghidra automatic selection restriction](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Search_Controls)
+
 **Remove selected** was verified in Decomp's native `-prod` UI and against
 Ghidra 12.2's memory search results model on a 103-match ELF fixture. Both
 started with 103 matches, left 101 after removing the first two, and restored

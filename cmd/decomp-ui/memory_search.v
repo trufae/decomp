@@ -89,6 +89,7 @@ mut:
 	loaded_blocks    bool   = true
 	file_bytes       bool
 	selection_scope  []MemorySelection
+	manual_regions   ?MemorySearchRegions
 }
 
 struct MemorySearchView {
@@ -114,6 +115,8 @@ mut:
 	show_recent       bool
 	hide_search       bool
 	hide_options      bool
+	auto_selection    bool = true
+	memory_selection  []MemorySelection
 	find_from         string
 	find_matches      map[string]ServiceMemoryBytes
 	find_order        []string
@@ -160,15 +163,6 @@ fn (mut view MemorySearchView) clear_results() {
 	view.highlight_ranges.clear()
 	view.highlights_dirty = false
 	view.listing_highlight = CodeDocument{}
-}
-
-fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
-	view.selection_scope = selection
-	if selection.len > 0 {
-		view.loaded_blocks = selection.any(!it.file)
-		view.file_bytes = selection.any(it.file)
-	}
-	view.query_edited()
 }
 
 fn (mut view MemorySearchView) query_edited() {
@@ -436,6 +430,7 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 
 fn (mut app Workbench) open_memory_search() {
 	if app.page != .memory_search && !app.memory_search.busy {
+		if app.page == .memory { app.sync_memory_search_selection() }
 		origin := app.go_to_origin()
 		address := go_to_start(&origin)
 		if address != '' {
@@ -565,13 +560,15 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		'memory-search-find-next' { app.request_memory_search(.find_next) }
 		'memory-search-make-selection' { app.select_memory_matches() }
 		'memory-search-selection-only' {
+			selection := app.memory.selected_ranges()
+			app.memory_search.memory_selection = selection
 			if app.memory_search.selection_scope.len > 0 {
 				app.memory_search.use_selection([])
-			} else {
-				selection := app.memory.selected_ranges()
-				if selection.len > 0 { app.memory_search.use_selection(selection) }
+			} else if selection.len > 0 {
+				app.memory_search.use_selection(selection)
 			}
 		}
+		'memory-search-auto-selection' { app.toggle_memory_search_auto_selection() }
 		'memory-search-instructions', 'memory-search-defined', 'memory-search-undefined' {
 			match event {
 				'memory-search-instructions' {
