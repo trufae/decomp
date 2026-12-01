@@ -61,3 +61,40 @@ fn test_bookmark_process_arguments_preserve_user_text() {
 	assert remove_args[2] == 'remove'
 	assert remove_args[3..] == set_args[3..9]
 }
+
+fn test_instruction_comment_uses_address_column_and_utf16_offset() {
+	text := '; 🧪\nblock 0x10 .. 0x20:\n  0x10  c3 ret\n    ; note\n  0x11  c3 ret\n  -> 0x10'
+	assert listing_instruction_at(text, 0) == none
+	for address in ['0x10', '0x11'] {
+		_, selection := listing_reference_range(text, address) or { panic('missing instruction') }
+		location, _ := ui2.code_editor_selection_to_native(text, selection)
+		assert listing_instruction_at(text, location) or { '' } == address
+	}
+	// Keep the caret at a row boundary where Unicode widths make a difference.
+	location := '; 🧪\nblock 0x10 .. 0x20:\n'.runes().len + 1
+	assert listing_instruction_at(text, location) or { '' } == '0x10'
+	assert listing_instruction_at('    ; 0x10', 6) == none
+	assert listing_instruction_at('  -> 0x10', 6) == none
+}
+
+fn test_switching_annotation_kind_at_same_address_ignores_previous_reply() {
+	mut app := Workbench{ selected: 0, functions: [Function{ address: '0x401000' }] }
+	assert app.handle_annotation_event('workspace-annotations')
+	mut query := ServiceRequest{}
+	assert app.requests.try_pop(mut query) == .success
+	assert query.op == 'function_annotations'
+	assert app.handle_annotation_event('annotation-instruction')
+	app.receive_annotations(Update{ annotation_target: AnnotationTarget{ address: query.address } })
+	assert !app.annotation_ready()
+	assert app.requests.try_pop(mut query) == .success
+	assert query.op == 'line_annotations'
+	assert query.address == '0x401000'
+	app.receive_annotations(Update{
+		annotation_target: AnnotationTarget{ address: query.address, instruction: true }
+		annotations:       ServiceAnnotationFields{ has_project: true, comment: 'instruction note' }
+	})
+	assert app.annotation_ready()
+	assert app.annotations.comment == 'instruction note'
+	assert app.handle_annotation_event('annotation-open-code')
+	assert app.page == .code && app.listing_site == '0x401000' && app.reveal_listing_site
+}

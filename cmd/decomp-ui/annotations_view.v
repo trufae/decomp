@@ -10,63 +10,93 @@ fn (app &Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
 			28, 14, muted, false)])
 	}
 	function := app.functions[app.selected]
-	mut children := [label('${function.name}  ·  ${function.address}', 14, 9, width, 28,
-		16, text_fg, true)]
+	target := app.annotation_target()
 	state := &app.annotations
-	if state.address != function.address {
-		children << label('Loading function annotations…', 14, 47, width, 24, 13, muted, false)
-	} else if !state.current.has_project {
-		if state.error == '' {
+	mut children := [
+		label('${function.name}  ·  ${function.address}', 14, 9, width, 28, 16, text_fg, true),
+		workspace_button('annotation-function', 'Function', ui2.rect(14, 43, 76, 30),
+			!target.instruction, !state.busy),
+		workspace_button('annotation-instruction', 'Instruction', ui2.rect(96, 43, 87, 30),
+			target.instruction, !state.busy),
+	]
+	mut y := 84.0
+	if target.instruction {
+		children << label('Instruction at ${target.address}', 14, y, width, 24, 13, text_fg, true)
+		y += 27
+	}
+	if state.target != target {
+		children << label('Loading annotations…', 14, y, width, 24, 13, muted, false)
+		return panel(frame, children)
+	}
+	message := if state.error == '' { state.note } else { state.error }
+	if !state.loaded || !state.current.has_project {
+		if state.loaded {
 			children << code_panel_note('annotation-project', 'Create a project to store annotations for this binary.',
-				ui2.rect(14, 49, width, 52), 13)
+				ui2.rect(14, y, width, 46), 13)
+			y += 50
 			children << workspace_button('annotation-init', 'Create Project',
-				ui2.rect(14, 107, 125, 32), true, !state.busy)
+				ui2.rect(14, y, 125, 32), true, !state.busy)
+			y += 39
 		}
-	} else {
-		ready := app.annotation_ready()
+		if message != '' {
+			children << code_panel_note('annotation-project-result', message, ui2.rect(14,
+				y, width, 68), 13)
+		}
+		return panel(frame, children)
+	}
+	ready := app.annotation_ready()
+	if !target.instruction {
 		can_rename := state.current.can_rename
 		name_label := if can_rename {
 			'Function name override'
 		} else {
 			'Function name (from import)'
 		}
-		children << label(name_label, 14, 43, width, 22, 13, text_fg, true)
+		children << label(name_label, 14, y, width, 22, 13, text_fg, true)
 		children << ui2.Element{
 			...ui2.text_field_with_change(annotation_name_id, 'Use recovered name',
-				if can_rename { state.name } else { function.name }, ui2.rect(14, 68, width, 32),
+				if can_rename { state.name } else { function.name }, ui2.rect(14, y + 25, width, 32),
 				ui2.BoxStyle{ bg: header_bg, radius: 5 }, ui2.TextStyle{ color: text_fg, size: 14 },
 				ui2.keyboard_default)
 			accessibility_label: name_label
 			enabled:             ready && can_rename
 			autocorrect:         false
 		}
-		children << label('Function comment', 14, 109, width, 22, 13, text_fg, true)
-		height := math.max(40, math.min(320, frame.height - 228))
-		children << ui2.Element{
-			...ui2.text_area(annotation_comment_id, state.comment, ui2.rect(14, 134, width, height),
-				ui2.BoxStyle{ bg: header_bg, radius: 5 }, ui2.TextStyle{ color: text_fg, size: 14 })
-			accessibility_label: 'Function comment'
-			enabled:             ready
-			autocorrect:         false
-		}
-		y := 146 + height
-		changed := annotation_changes(state.current, state.name, state.comment).len > 0
-		children << workspace_button('annotation-save', 'Save Changes', ui2.rect(14, y, 125,
-			32), true, ready && changed)
-		if width >= 382 {
-			children << label('Empty fields clear saved overrides.', 150, y, width - 136, 32, 12, muted, false)
-		}
-		message := if state.error == '' { state.note } else { state.error }
-		if message != '' {
-			children << code_panel_note('annotation-save-result', message, ui2.rect(14, y + 38,
-				width, math.max(24, frame.height - y - 43)), 13)
-		}
-		return panel(frame, children)
+		y += 66
 	}
-	message := if state.error == '' { state.note } else { state.error }
-	if message != '' && state.address == function.address {
-		children << code_panel_note('annotation-project-result', message, ui2.rect(14,
-			if state.error == '' { 150 } else { 49 }, width, 68), 13)
+	comment_label := if target.instruction { 'Instruction comment' } else { 'Function comment' }
+	children << label(comment_label, 14, y, width, 22, 13, text_fg, true)
+	y += 25
+	stack_actions := target.instruction && width < 238
+	action_height := if stack_actions { 132.0 } else { 94.0 }
+	height := math.max(40, math.min(320, frame.height - y - action_height))
+	children << ui2.Element{
+		...ui2.text_area(annotation_comment_id, state.comment, ui2.rect(14, y, width, height),
+			ui2.BoxStyle{ bg: header_bg, radius: 5 }, ui2.TextStyle{ color: text_fg, size: 14 })
+		accessibility_label: comment_label
+		enabled:             ready
+		autocorrect:         false
+	}
+	y += height + 12
+	changed := annotation_changes(state.current, state.name, state.comment).len > 0
+	children << workspace_button('annotation-save', 'Save Changes', ui2.rect(14, y, 125,
+		32), true, ready && changed)
+	if target.instruction {
+		code_x := if stack_actions { 14.0 } else { 147.0 }
+		if stack_actions {
+			y += 38
+		}
+		children << workspace_button('annotation-open-code', 'Show in Code', ui2.rect(code_x, y, 100,
+			32), false, !state.busy)
+		if width >= 441 {
+			children << label('An empty comment clears it.', 258, y, width - 244, 32, 12, muted, false)
+		}
+	} else if width >= 382 {
+		children << label('Empty fields clear saved overrides.', 150, y, width - 136, 32, 12, muted, false)
+	}
+	if message != '' {
+		children << code_panel_note('annotation-save-result', message, ui2.rect(14, y + 38,
+			width, math.max(24, frame.height - y - 43)), 13)
 	}
 	return panel(frame, children)
 }

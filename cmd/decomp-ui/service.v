@@ -161,26 +161,27 @@ enum UpdateKind {
 	strings_page
 	string_details
 	symbols_page
-	function_annotations
+	annotations
 }
 
 struct Update {
-	kind           UpdateKind
-	format         string
-	architecture   string
-	functions      []Function
-	address        string
-	document       CodeDocument
-	references     ServiceReferences
-	flow           ControlFlowGraph
-	memory_map     ServiceMemoryMap
-	memory_bytes   ServiceMemoryBytes
-	string_results ServiceStrings
-	string_row     RecoveredString
-	symbol_results ServiceSymbols
-	annotations    ServiceFunctionAnnotations
-	cursor         int
-	err            string
+	kind              UpdateKind
+	format            string
+	architecture      string
+	functions         []Function
+	address           string
+	document          CodeDocument
+	references        ServiceReferences
+	flow              ControlFlowGraph
+	memory_map        ServiceMemoryMap
+	memory_bytes      ServiceMemoryBytes
+	string_results    ServiceStrings
+	string_row        RecoveredString
+	symbol_results    ServiceSymbols
+	annotations       ServiceAnnotationFields
+	annotation_target AnnotationTarget
+	cursor            int
+	err               string
 }
 
 fn cancelled(cancel chan bool) bool {
@@ -232,12 +233,13 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
-		if request.op == 'function_annotations' {
-			annotations := service.call[ServiceFunctionAnnotations](request) or {
-				publish(cancel, updates, Update{ kind: .function_annotations, address: request.address, err: err.msg() })
+		if request.op in ['function_annotations', 'line_annotations'] {
+			target := AnnotationTarget{ address: request.address, instruction: request.op == 'line_annotations' }
+			annotations := service.call[ServiceAnnotationFields](request) or {
+				publish(cancel, updates, Update{ kind: .annotations, annotation_target: target, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .function_annotations, address: request.address, annotations: annotations })
+			publish(cancel, updates, Update{ kind: .annotations, annotation_target: target, annotations: annotations })
 			continue
 		}
 		if request.op == 'symbols_page' {

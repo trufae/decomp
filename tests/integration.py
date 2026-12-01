@@ -137,6 +137,8 @@ read_only_requests = [
     {'id': 'export-page', 'op': 'symbols_page', 'category': 'exports', 'name': 'list_sum'},
     {'id': 'unannotated', 'op': 'function_annotations', 'address': sum_address},
     {'id': 'interior-address', 'op': 'function_annotations', 'address': hex(int(sum_address, 16) + 1)},
+    {'id': 'instruction', 'op': 'line_annotations', 'address': sum_address},
+    {'id': 'invalid-instruction', 'op': 'line_annotations', 'address': header_address},
 ]
 read_only = [json.loads(line) for line in run(
     'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
@@ -161,6 +163,8 @@ assert any(row['name'] == 'calloc' and row['slot_mapped'] for row in read_only[1
 assert read_only[13]['result'] == {'symbols': [], 'total': 0}
 assert read_only[14]['result'] == {'name': '', 'comment': '', 'has_project': False, 'can_rename': True}
 assert read_only[15]['ok'] is False
+assert read_only[16]['result'] == {'comment': '', 'has_project': False}
+assert read_only[17]['ok'] is False
 assert not project_dir.exists()
 mcp = run('mcp', fixture, input='\n'.join(map(json.dumps, [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},
@@ -200,6 +204,26 @@ assert annotations['result'] == {'name': '', 'comment': comment, 'has_project': 
 assert 'asserted signature:' in run('decompile', fixture, '--function', 'list_sum', '--project', project_dir)
 run('annotate', fixture, 'func', sum_address, '--project', project_dir,
     '--name', 'sum_keys', '--comment', 'sum linked-list keys')
+line_comment = 'Instruction note — λ\nContinued on another line'
+run('annotate', fixture, 'line', sum_address, '--project', project_dir, '--comment', line_comment)
+line_requests = [
+    {'id': 1, 'op': 'function_annotations', 'address': sum_address},
+    {'id': 2, 'op': 'line_annotations', 'address': sum_address},
+    {'id': 3, 'op': 'disasm', 'address': sum_address},
+    {'id': 4, 'op': 'decompile', 'address': sum_address},
+]
+line_results = [json.loads(line)['result'] for line in run(
+    'serve', fixture, '--project', project_dir, '--read-only',
+    input='\n'.join(map(json.dumps, line_requests)) + '\n',
+).splitlines()]
+assert line_results[0]['comment'] == 'sum linked-list keys'
+assert line_results[1] == {'comment': line_comment, 'has_project': True}
+assert re.search(rf'^{re.escape("  " + sum_address)}  .*\n    ; Instruction note — λ\n    ; Continued',
+                 line_results[2]['text'], re.M)
+assert f' * {sum_address}: Instruction note — λ\n *   Continued on another line' in line_results[3]['text']
+assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--no-project')
+run('annotate', fixture, 'line', sum_address, '--project', project_dir, '--clear-comment')
+assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--project', project_dir)
 before_types = (project_dir / 'types.h').read_bytes()
 run('annotate', fixture, 'types', '--project', project_dir, '--decl', 'struct invalid { struct invalid by_value; };', expect=2)
 assert before_types == (project_dir / 'types.h').read_bytes()

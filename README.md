@@ -374,6 +374,11 @@ Empty fields clear saved overrides. In the CLI, `--clear-name` and
 `--clear-comment` remove individual overrides. For example,
 `--name sum_keys --clear-comment` applies both changes together.
 
+To comment on an instruction, place the caret on its row in **Disassembly**
+and click **Annotate…**, or select the **Annotations** tab. The comment
+appears under that instruction in the listing and at its address in the
+pseudocode header. **Show in Code** returns to the annotated row.
+
 Use bookmarks to mark addresses for review in a verified project.
 
 ```sh

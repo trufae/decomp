@@ -283,6 +283,12 @@ pub fn (s &Session) disassemble(index int) !string {
 			ins := &f.instructions[id]
 			bytes := s.img.bytes_at(ins.address, u64(ins.length))!
 			out.writeln('  0x${ins.address:x}  ${bytes.hex():-30} ${ins.text}')
+			if s.has_project {
+				comment := s.annotations['line:0x${ins.address:x}'].comment.clone()
+				if comment != '' {
+					for line in comment.split('\n') { out.writeln('    ; ${line}') }
+				}
+			}
 		}
 		out.writeln('  end: ${b.end}')
 		for edge in b.edges { out.writeln('  -> 0x${edge.target:x} (${edge.kind})') }
@@ -366,7 +372,8 @@ fn (s &Session) decompile_prepared(index int, prepared &Prepared, headers bool) 
 			if key !in s.annotations { continue }
 			line := s.annotations[key].clone()
 			if line.comment.len > 0 {
-				out.writeln(' * 0x${ins.address:x}: ${line.comment.replace('*/', '* /')}')
+				comment := line.comment.replace('*/', '* /').replace('\n', '\n *   ')
+				out.writeln(' * 0x${ins.address:x}: ${comment}')
 			}
 		}
 		mut shown := map[u64]bool{}

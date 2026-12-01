@@ -131,9 +131,12 @@ fn (mut app Workbench) select_function(index int) {
 		return
 	}
 	app.clear_translation()
+	if app.selected >= 0 {
+		app.annotations.instruction = ''
+		app.listing_site = ''
+	}
 	app.selected = index
-	app.listing_site = ''
-	app.reveal_listing_site = false
+	app.reveal_listing_site = app.listing_site != ''
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
 	app.listing_note = 'Loading disassembly…'
@@ -142,7 +145,7 @@ fn (mut app Workbench) select_function(index int) {
 	if app.page == .control_flow {
 		app.request_control_flow()
 	}
-	app.request_function_annotations()
+	app.request_annotations()
 	app.request_selection()
 }
 
@@ -191,6 +194,8 @@ fn (mut app Workbench) collect_updates() {
 				mut initial := app.function_index(app.restore_function)
 				app.restore_function = ''
 				if initial == -1 {
+					app.annotations.instruction = ''
+					app.listing_site = ''
 					initial = 0
 					for index, function in app.functions {
 						if function.name in ['main', '_main'] {
@@ -250,8 +255,8 @@ fn (mut app Workbench) collect_updates() {
 			.symbols_page {
 				app.receive_symbols_page(update)
 			}
-			.function_annotations {
-				app.receive_function_annotations(update)
+			.annotations {
+				app.receive_annotations(update)
 			}
 		}
 	}

@@ -6,24 +6,31 @@ import ui2
 const annotation_name_id = 'annotation-name'
 const annotation_comment_id = 'annotation-comment'
 
-struct ServiceFunctionAnnotations {
+struct ServiceAnnotationFields {
 	name        string
 	comment     string
 	has_project bool
 	can_rename  bool
 }
 
+struct AnnotationTarget {
+	address     string
+	instruction bool
+}
+
 struct AnnotationView {
 mut:
-	pending string
-	address string
-	current ServiceFunctionAnnotations
-	name    string
-	comment string
-	error   string
-	note    string
-	busy    bool
-	results chan AnnotationWrite = chan AnnotationWrite{cap: 1}
+	instruction string
+	pending     bool
+	target      AnnotationTarget
+	current     ServiceAnnotationFields
+	loaded      bool
+	name        string
+	comment     string
+	error       string
+	note        string
+	busy        bool
+	results     chan AnnotationWrite = chan AnnotationWrite{cap: 1}
 }
 
 struct AnnotationWrite {
@@ -31,24 +38,36 @@ struct AnnotationWrite {
 	error string
 }
 
-fn (mut app Workbench) request_function_annotations() {
-	if app.page != .annotations || app.selected < 0 || app.annotations.pending != '' {
+fn (app &Workbench) annotation_target() AnnotationTarget {
+	if app.selected < 0 {
+		return AnnotationTarget{}
+	}
+	if app.annotations.instruction != '' {
+		return AnnotationTarget{ address: app.annotations.instruction, instruction: true }
+	}
+	return AnnotationTarget{ address: app.functions[app.selected].address }
+}
+
+fn (mut app Workbench) request_annotations() {
+	if app.page != .annotations || app.selected < 0 || app.annotations.pending {
 		return
 	}
-	address := app.functions[app.selected].address
-	if app.annotations.address != address {
-		app.annotations.pending = address
-		app.requests <- ServiceRequest{ op: 'function_annotations', address: address }
+	target := app.annotation_target()
+	if app.annotations.target != target {
+		app.annotations.pending = true
+		op := if target.instruction { 'line_annotations' } else { 'function_annotations' }
+		app.requests <- ServiceRequest{ op: op, address: target.address }
 	}
 }
 
-fn (mut app Workbench) receive_function_annotations(update Update) {
-	app.annotations.pending = ''
-	if app.selected < 0 || app.functions[app.selected].address != update.address {
-		app.request_function_annotations()
+fn (mut app Workbench) receive_annotations(update Update) {
+	app.annotations.pending = false
+	if app.annotation_target() != update.annotation_target {
+		app.request_annotations()
 		return
 	}
-	app.annotations.address = update.address
+	app.annotations.target = update.annotation_target
+	app.annotations.loaded = update.err == ''
 	app.annotations.current = update.annotations
 	app.annotations.name = update.annotations.name
 	app.annotations.comment = update.annotations.comment
@@ -56,11 +75,11 @@ fn (mut app Workbench) receive_function_annotations(update Update) {
 }
 
 fn (app &Workbench) annotation_ready() bool {
-	return app.selected >= 0 && app.annotations.address == app.functions[app.selected].address
+	return app.selected >= 0 && app.annotations.target == app.annotation_target()
 		&& app.annotations.current.has_project && !app.annotations.busy
 }
 
-fn annotation_changes(current ServiceFunctionAnnotations, draft_name string, comment string) []string {
+fn annotation_changes(current ServiceAnnotationFields, draft_name string, comment string) []string {
 	mut args := []string{}
 	name := draft_name.trim_space()
 	if current.can_rename && name != current.name {
@@ -80,31 +99,87 @@ fn annotation_changes(current ServiceFunctionAnnotations, draft_name string, com
 	return args
 }
 
-fn (mut app Workbench) handle_annotation_event(event string) bool {
-	if event in ['workspace-annotations', 'annotate-selection'] {
-		app.page = .annotations
-		if app.annotations.error != '' && !app.annotations.current.has_project {
-			app.annotations.address = ''
+// AppKit reports UTF-16 positions. The comment, block, and edge rows do not
+// start with the instruction address column and cannot acquire a line comment.
+fn listing_instruction_at(text string, location int) ?string {
+	caret := ui2.code_editor_selection_from_native(text, location, 0).caret
+	mut offset := 0
+	for line in text.split('\n') {
+		offset += line.runes().len + 1
+		if caret >= offset {
+			continue
 		}
-		app.request_function_annotations()
+		if !line.starts_with('  0x') {
+			return none
+		}
+		address := line[2..].all_before('  ')
+		if address.len == 2 {
+			return none
+		}
+		for byte in address[2..] {
+			if byte !in `0` .. `9` + 1 && byte !in `a` .. `f` + 1 {
+				return none
+			}
+		}
+		return address
+	}
+	return none
+}
+
+fn (mut app Workbench) show_annotations(instruction string) {
+	app.page = .annotations
+	app.annotations.instruction = instruction
+	if instruction != '' {
+		app.listing_site = instruction
+	}
+	if !app.annotations.loaded {
+		app.annotations.target = AnnotationTarget{}
+	}
+	app.request_annotations()
+}
+
+fn (mut app Workbench) handle_annotation_event(event string) bool {
+	if event == 'annotate-selection' || (event == 'workspace-annotations' && app.page != .annotations) {
+		mut instruction := ''
+		if app.page == .code && app.listing.text != '' {
+			id := ui2.code_editor_text_id('listing-${app.generation}-${app.selected}')
+			instruction = listing_instruction_at(app.listing.text, ui2.text_area_caret(id)) or { '' }
+		}
+		app.show_annotations(instruction)
 		return true
 	}
 	if app.page != .annotations {
 		return false
 	}
 	match event {
+		'workspace-annotations' { app.show_annotations(app.annotations.instruction) }
+		'annotation-function' { app.show_annotations('') }
+		'annotation-instruction' {
+			if app.selected >= 0 {
+				address := if app.listing_site == '' {
+					app.functions[app.selected].address
+				} else {
+					app.listing_site
+				}
+				app.show_annotations(address)
+			}
+		}
+		'annotation-open-code' {
+			app.open_reference_location(app.selected, app.annotations.instruction)
+		}
 		annotation_name_id, annotation_comment_id {
 			if app.annotation_ready() {
-				app.annotations.name = ui2.text(annotation_name_id)
+				if app.annotations.current.can_rename {
+					app.annotations.name = ui2.text(annotation_name_id)
+				}
 				app.annotations.comment = ui2.text(annotation_comment_id)
 				app.annotations.note = ''
 				app.annotations.error = ''
 			}
 		}
 		'annotation-init' {
-			if app.selected >= 0 && app.annotations.address == app.functions[app.selected].address
-				&& !app.annotations.current.has_project && !app.annotations.busy
-				&& app.annotations.error == '' {
+			if app.selected >= 0 && app.annotations.target == app.annotation_target()
+				&& app.annotations.loaded && !app.annotations.current.has_project && !app.annotations.busy {
 				app.write_annotations(['project', 'init', app.path], 'Project created.')
 			}
 		}
@@ -113,9 +188,15 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 				current := app.annotations.current
 				changes := annotation_changes(current, ui2.text(annotation_name_id), ui2.text(annotation_comment_id))
 				if changes.len > 0 {
-					mut args := ['annotate', app.path, 'func', app.annotations.address]
+					target := app.annotations.target
+					kind := if target.instruction { 'line' } else { 'func' }
+					mut args := ['annotate', app.path, kind, target.address]
 					args << changes
-					app.write_annotations(args, 'Function annotations saved.')
+					app.write_annotations(args, if target.instruction {
+						'Instruction comment saved.'
+					} else {
+						'Function annotations saved.'
+					})
 				}
 			}
 		}
@@ -149,13 +230,17 @@ fn (mut app Workbench) collect_annotation_write() {
 	app.annotations.busy = false
 	app.annotations.error = result.error
 	app.annotations.note = result.note
-	if result.error != '' || !os.is_file(app.path) {
+	if result.error != '' || app.selected < 0 || !os.is_file(app.path) {
 		return
 	}
 	address := app.functions[app.selected].address
+	instruction := app.annotations.instruction
+	listing_site := app.listing_site
 	filter := app.filter
 	app.open(app.path)
 	app.restore_function = address
 	app.filter = filter
+	app.annotations.instruction = instruction
+	app.listing_site = listing_site
 	app.annotations.note = result.note
 }

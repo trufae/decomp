@@ -29,6 +29,21 @@ pub fn (s &Session) function_annotations(address u64) !FunctionAnnotations {
 	}
 }
 
+pub struct LineAnnotations {
+pub:
+	comment     string
+	has_project bool
+}
+
+pub fn (s &Session) line_annotations(address u64) !LineAnnotations {
+	subject := project.Subject{ kind: .line, address: address }
+	_ := annotation_owner(&s.img, &s.program, &subject, false)!
+	return LineAnnotations{
+		comment:     s.annotations[subject.key()].comment.clone()
+		has_project: s.has_project
+	}
+}
+
 fn annotation_owner(img &image.Image, program &discover.Program, subject &project.Subject, has_name bool) !int {
 	if subject.kind in [.func, .param, .frame] {
 		index := program.function_at(subject.address) or {
