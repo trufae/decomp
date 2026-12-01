@@ -167,6 +167,7 @@ assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
 assert 'search_memory' in read_only[6]['result']['operations']
+assert 'search_text' in read_only[6]['result']['operations']
 memory_search_requests = [
     {'id': 'exact', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'wildcard', 'pattern': '7? ?? 4c 46', 'end': hex(int(header_address, 16) + 4)},
@@ -305,9 +306,38 @@ assert line_results[1] == {'comment': line_comment, 'has_project': True}
 assert re.search(rf'^{re.escape("  " + sum_address)}  .*\n    ; Instruction note — λ\n    ; Continued',
                  line_results[2]['text'], re.M)
 assert f' * {sum_address}: Instruction note — λ\n *   Continued on another line' in line_results[3]['text']
+
+
+def search_text(*queries):
+    requests = ({'id': i, 'op': 'search_text', **query} for i, query in enumerate(queries))
+    return list(map(json.loads, run('serve', fixture, '--project', project_dir, '--read-only',
+                                    input='\n'.join(map(json.dumps, requests)) + '\n').splitlines()))
+
+
+labels, comments, scoped, sensitive, instructions, invalid = search_text(
+    {'grep': 'LIST_SUM', 'category': 'labels'},
+    {'grep': 'NOTE — Λ', 'category': 'comments'},
+    {'grep': 'note', 'category': 'comments', 'address': named['main']['address']},
+    {'grep': 'NOTE', 'category': 'comments', 'match_case': True},
+    {'grep': 'ret', 'category': 'instructions', 'address': sum_address},
+    {'grep': 'ret', 'category': 'instructions', 'address': interior},
+)
+assert labels['result'] == {'total': 1, 'matches': [
+    {'address': sum_address, 'function_address': sum_address, 'kind': 'label', 'text': 'list_sum'},
+]}
+assert comments['result'] == {'total': 1, 'matches': [
+    {'address': sum_address, 'function_address': sum_address, 'kind': 'instruction-comment',
+     'text': line_comment.replace('\n', ' ')},
+]}
+assert scoped['result']['total'] == sensitive['result']['total'] == 0
+assert instructions['result']['matches']
+assert all(hit['function_address'] == sum_address and 'ret' in hit['text']
+           for hit in instructions['result']['matches'])
+assert invalid['ok'] is False
 assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--no-project')
 run('annotate', fixture, 'line', sum_address, '--project', project_dir, '--clear-comment')
 assert 'Instruction note' not in run('disasm', fixture, '--address', sum_address, '--project', project_dir)
+assert search_text({'grep': 'Instruction note', 'category': 'comments'})[0]['result']['total'] == 0
 before_types = (project_dir / 'types.h').read_bytes()
 baseline_header = type_header()
 draft_path.write_text(baseline_header['text'] + 'typedef struct node ListNode;\n')

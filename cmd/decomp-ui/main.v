@@ -55,6 +55,7 @@ mut:
 	call_tree            CallTreeView
 	memory               MemoryView
 	memory_search        MemorySearchView
+	program_text         ProgramTextView
 	string_browser       StringBrowser
 	symbol_browser       SymbolBrowser
 	annotations          AnnotationView
@@ -98,6 +99,7 @@ fn (mut app Workbench) open(path string) {
 	app.call_tree = CallTreeView{}
 	app.memory = MemoryView{}
 	app.memory_search = MemorySearchView{}
+	app.program_text = ProgramTextView{}
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
@@ -286,6 +288,9 @@ fn (mut app Workbench) collect_updates() {
 			.memory_search {
 				app.receive_memory_search(update)
 			}
+			.program_text {
+				app.receive_program_text(update)
+			}
 			.strings_page {
 				app.receive_strings_page(update)
 			}
@@ -363,6 +368,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 	if app.handle_parity_event(event) || app.handle_reference_event(event) || app.handle_control_flow_event(event)
 		|| app.handle_call_tree_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
+		|| app.handle_program_text_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
 		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
 		return true
@@ -407,6 +413,12 @@ fn on_key(event ui2.KeyEvent) {
 			ui2.consume_key()
 			ui2.refresh()
 		}
+		return
+	}
+	if event.code == .f && (event.cmd || event.ctrl) && event.shift && !event.alt {
+		ui2.consume_key()
+		app.handle_workbench_event('workspace-program-text')
+		ui2.refresh()
 		return
 	}
 	if app.account_picker.open {

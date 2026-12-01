@@ -22,6 +22,7 @@ mut:
 	end             string @[omitempty]
 	resume          string @[omitempty]
 	referenced_only bool   @[omitempty]
+	match_case      bool   @[omitempty]
 	cursor          int
 	limit           int = 5000
 	offset          int
@@ -179,6 +180,7 @@ enum UpdateKind {
 	memory_map
 	memory_bytes
 	memory_search
+	program_text
 	strings_page
 	string_details
 	symbols_page
@@ -202,6 +204,7 @@ struct Update {
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
 	memory_search     ServiceMemorySearch
+	program_text      ServiceProgramText
 	string_results    ServiceStrings
 	string_row        RecoveredString
 	symbol_results    ServiceSymbols
@@ -326,6 +329,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .memory_search, memory_search: result })
+			continue
+		}
+		if request.op == 'search_text' {
+			result := service.call[ServiceProgramText](request) or {
+				publish(cancel, updates, Update{ kind: .program_text, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .program_text, program_text: result, cursor: request.cursor })
 			continue
 		}
 		if request.op == 'cfg' {

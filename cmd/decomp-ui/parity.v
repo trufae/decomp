@@ -16,6 +16,7 @@ enum WorkbenchPage {
 	references
 	memory
 	memory_search
+	program_text
 	strings
 	symbols
 	program_diff

@@ -19,6 +19,7 @@ struct Request {
 	end             string
 	resume          string
 	referenced_only bool
+	match_case      bool
 	limit           int = 100
 	length          int
 	cursor          int
@@ -218,7 +219,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","bytes","search_memory","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","search_memory","search_text","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'strings_page', 'string_details', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -236,7 +237,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","bytes","search_memory","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","search_memory","search_text","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'function_annotations' {
 			address := project.parse_address(&req.address)!
@@ -251,6 +252,21 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			return json2.encode(s.global_annotations(address)!)
 		}
 		'go_to' { return json2.encode(s.resolve_location(&req.name)!) }
+		'search_text' {
+			entry := if req.address == '' {
+				?u64(none)
+			} else {
+				project.parse_address(&req.address)!
+			}
+			return json2.encode(s.search_program_text(&pipeline.ProgramTextSearch{
+				query:            req.grep.clone()
+				category:         req.category.clone()
+				function_address: entry
+				match_case:       req.match_case
+				cursor:           req.cursor
+				limit:            req.limit
+			})!)
+		}
 		'info' {
 			return '{"file":${json2.encode(s.path)},"format":${json2.encode(s.img.format.str())},"architecture":${json2.encode(s.img.arch.str())},"functions":${s.program.functions.len},"text":${json2.encode(s.info())}}'
 		}

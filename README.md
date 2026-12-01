@@ -232,6 +232,14 @@ one mapped range per match. Use **Previous** and **Next** to browse results,
 and select a result to open its exact first byte in **Memory**. **Back** returns
 to the result list.
 
+### Program text
+
+Open **Search Text** or press **Command/Ctrl + Shift + F** to find literal text
+in decoded instructions, mapped labels, and saved function, instruction, and
+data comments. Choose a field filter, enable **Match case**, or limit the search
+to the function selected in Code. Select a result to open its listing row,
+mapped byte, or annotation. **Back** returns to the results.
+
 ### Recovered strings
 
 Open **Strings** to browse recovered UTF-8 and UTF-16LE values. Search by text,
@@ -551,6 +559,12 @@ diagnostics and verification. `callers` and `callees` are directional queries.
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.
 `limit` is the maximum number of matches per response, from 1 to 500.
+
+`search_text` accepts a literal `grep` query, optional `category` of `labels`,
+`instructions`, or `comments`, a `match_case` boolean, and an optional exact
+function entry `address` to limit the search. Results use `cursor` and `limit`
+and include the matching field, address, owning function when known, and a
+preview around the match.
 
 The `references` operation takes `address` and a `scope` of `to`, `from`, or
 `function`. It returns individual recovered reference sites, including their
