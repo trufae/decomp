@@ -376,6 +376,10 @@ panel if needed. Empty fields clear saved overrides. In the CLI,
 For example,
 `--name sum_keys --clear-comment` applies both changes together.
 
+In **Annotations → Parameters**, select a recovered parameter to edit its
+name and C type independently. Empty fields restore the recovered values.
+The **Function** tab controls parameters when a full C signature is saved.
+
 Open **Types** to edit the project's `types.h` declarations. **Save Types**
 checks the header and the signatures and types that depend on it, then
 refreshes Code. If another edit changed the header, the editor keeps your

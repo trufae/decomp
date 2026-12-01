@@ -38,7 +38,8 @@ Commands:
                 [--sig SIGNATURE] [--type TYPE] [--delete]
                 [--clear-name] [--clear-sig on func] [--clear-comment]
                 [--by AUTHOR] [--note PROVENANCE]
-                FILE param FUNCTION N|aN [--name NAME] [--type TYPE]
+                FILE param FUNCTION N|aN [--name NAME | --clear-name]
+                [--type TYPE | --clear-type]
                 FILE frame FUNCTION OFFSET|local_HEX [--name NAME]
                 FILE field STRUCT OFFSET --name NAME --type TYPE [--comment TEXT]
                 FILE types --decl DECLARATION

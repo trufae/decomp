@@ -130,3 +130,27 @@ fn test_signature_edits_preserve_other_annotation_fields() {
 	assert app.annotations.current.sig == current.sig
 	assert app.annotations.name == current.name && app.annotations.comment == current.comment
 }
+
+fn test_parameter_mode_loads_selected_override_and_obeys_signature_precedence() {
+	mut app := Workbench{
+		page:      .annotations
+		selected:  0
+		functions: [Function{ address: '0x401000' }]
+	}
+	app.receive_annotations(Update{
+		annotation_target: app.annotation_target()
+		annotations:       ServiceAnnotationFields{ has_project: true }
+	})
+	app.update_parameter_rows([
+		ServiceParameter{ position: 1, name: 'head', location: 'rdi' },
+		ServiceParameter{ position: 2, name: 'flags', location: 'rsi', name_override: 'flags', type_override: 'uint32_t' },
+	])
+	assert app.handle_annotation_event('annotation-parameters')
+	assert app.handle_annotation_event('annotation-parameter-row:1')
+	param := app.selected_parameter() or { panic('missing parameter') }
+	assert param.position == 2 && app.annotations.parameter.name == 'flags'
+	assert app.parameter_ready(param)
+	assert parameter_changes(param, 'options', '') == ['--name', 'options', '--clear-type']
+	app.annotations.current = ServiceAnnotationFields{ has_project: true, sig: 'int f(int value)' }
+	assert !app.parameter_ready(param)
+}

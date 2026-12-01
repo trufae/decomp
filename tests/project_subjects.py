@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     described = json.loads(run('decompile', binary, '--function', 'list_sum', '--json'))
     assert described['signature']['text'] in described['text'].splitlines()
     assert described['signature']['params'][0]['name'] == 'head'
+    assert described['signature']['params'][0]['position'] == 1
+    assert described['signature']['params'][0]['name_override'] == 'head'
+    assert described['signature']['params'][0]['type_override'] == 'struct Node *'
     machine = int.from_bytes(binary.read_bytes()[18:20], 'little')
     assert described['signature']['params'][0]['location'] == {62: 'rdi', 183: 'x0'}[machine]
     assert described['signature']['params'][0]['status'] == 'asserted'
@@ -54,6 +57,17 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     assert all(isinstance(row, dict) and {'severity', 'code', 'message', 'address'} <= row.keys() for row in described['diagnostics'])
     assert any(row['name'] in ('main', 'player_score') for row in described['callers'])
     assert any(row['subject'].startswith('param:') for row in described['project']['assertions'])
+    before_mixed = records_file.read_bytes()
+    run('annotate', binary, 'param', function, '1', '--type', 'uint64_t', '--clear-type', expect=2)
+    run('annotate', binary, 'param', function, '1', '--name', 'cursor', '--type', 'UnknownType', expect=2)
+    assert records_file.read_bytes() == before_mixed
+    run('annotate', binary, 'param', function, '1', '--name', 'cursor', '--clear-type')
+    cleared = json.loads(run('decompile', binary, '--function', 'list_sum', '--json'))['signature']['params'][0]
+    assert cleared['name_override'] == 'cursor' and 'type_override' not in cleared
+    run('annotate', binary, 'param', function, '1', '--clear-name', '--type', 'struct Node *')
+    typed = json.loads(run('decompile', binary, '--function', 'list_sum', '--json'))['signature']['params'][0]
+    assert 'name_override' not in typed and typed['type_override'] == 'struct Node *'
+    run('annotate', binary, 'param', function, '1', '--name', 'head')
     creator = json.loads(run('decompile', binary, '--function', 'node_new', '--json'))
     assert any(row['name'] == 'g_counter' and 'write' in row['kinds'] for row in creator['globals'])
     main_description = json.loads(run('decompile', binary, '--function', 'main', '--json'))
@@ -116,6 +130,7 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     asserted = json.loads(run('decompile', binary, '--function', 'list_sum', '--json'))
     assert asserted['signature']['source'] == 'project'
     assert asserted['signature']['params_list']['status'] == 'asserted'
+    assert all('type_override' not in row and 'name_override' not in row for row in asserted['signature']['params'])
     assert asserted['signature']['result']['status'] == 'asserted'
     assert asserted['signature']['text'] in asserted['text'].splitlines()
     run('annotate', binary, 'func', function, '--name', 'ListTotal')

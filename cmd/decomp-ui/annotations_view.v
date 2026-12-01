@@ -21,14 +21,18 @@ fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 	function := app.functions[app.selected]
 	target := app.annotation_target()
 	state := &app.annotations
+	compact := width < 270
+	parameters_frame := if compact { ui2.rect(14, 78, 96, 30) } else { ui2.rect(189, 43, 96, 30) }
 	mut children := [
 		label('${function.name}  ·  ${function.address}', 14, 9, width, 28, 16, text_fg, true),
 		workspace_button('annotation-function', 'Function', ui2.rect(14, 43, 76, 30),
-			!target.instruction, !state.busy),
+			!target.instruction && !state.parameter_mode, !state.busy),
 		workspace_button('annotation-instruction', 'Instruction', ui2.rect(96, 43, 87, 30),
 			target.instruction, !state.busy),
+		workspace_button('annotation-parameters', 'Parameters', parameters_frame,
+			state.parameter_mode, !state.busy),
 	]
-	mut y := 84.0
+	mut y := if compact { 119.0 } else { 84.0 }
 	if target.instruction {
 		children << label('Instruction at ${target.address}', 14, y, width, 24, 13, text_fg, true)
 		y += 27
@@ -51,6 +55,10 @@ fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 			children << code_panel_note('annotation-project-result', message, ui2.rect(14,
 				y, width, 68), 13)
 		}
+		return panel(frame, children)
+	}
+	if state.parameter_mode {
+		children << app.parameter_controls(frame, y)
 		return panel(frame, children)
 	}
 	ready := app.annotation_ready()

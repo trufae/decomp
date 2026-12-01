@@ -17,10 +17,13 @@ pub:
 
 pub struct DescribedParameter implements IClone {
 pub:
-	name     string
-	location string
-	status   string
-	typ      string @[json: 'type']
+	position      int
+	name          string
+	location      string
+	status        string
+	typ           string @[json: 'type']
+	name_override string @[omitempty]
+	type_override string @[omitempty]
 }
 
 pub struct DescribedParameterList implements IClone {
@@ -182,7 +185,11 @@ fn (s &Session) describe_signature(f &ir.Function, iface &analysis.FunctionInter
 	asserted := annotation.sig.len > 0
 	mut params := []DescribedParameter{}
 	for index, parameter in shown.params {
-		local := s.annotations['param:0x${f.address:x}:${index + 1}'].clone()
+		local := if asserted {
+			project.Facts{}
+		} else {
+			s.annotations['param:0x${f.address:x}:${index + 1}'].clone()
+		}
 		status := if asserted || local.name.len > 0 || local.typ.len > 0 {
 			'asserted'
 		} else if parameter.likely {
@@ -190,7 +197,7 @@ fn (s &Session) describe_signature(f &ir.Function, iface &analysis.FunctionInter
 		} else {
 			'proven'
 		}
-		params << DescribedParameter{ name: parameter.name.clone(), location: described_location(&parameter), status: status, typ: parameter.typ.declaration() }
+		params << DescribedParameter{ position: index + 1, name: parameter.name.clone(), location: described_location(&parameter), status: status, typ: parameter.typ.declaration(), name_override: local.name.clone(), type_override: local.typ.clone() }
 	}
 	mut extra := []string{}
 	for reg in iface.params_extra.registers() { extra << ir.register_name(reg) }

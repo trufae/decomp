@@ -53,7 +53,18 @@ struct ServiceText {
 }
 
 struct ServiceSignature {
-	text string
+	text   string
+	params []ServiceParameter
+}
+
+struct ServiceParameter {
+	position      int
+	name          string
+	location      string
+	status        string
+	typ           string @[json: 'type']
+	name_override string
+	type_override string
 }
 
 struct Function {
@@ -176,6 +187,7 @@ struct Update {
 	address           string
 	document          CodeDocument
 	signature         string
+	parameters        []ServiceParameter
 	references        ServiceReferences
 	flow              ControlFlowGraph
 	memory_map        ServiceMemoryMap
@@ -205,7 +217,7 @@ fn (mut service Service) view(op string, kind UpdateKind, address string) Update
 	result := service.function_text(op, address) or {
 		return Update{ kind: kind, address: address, err: err.msg() }
 	}
-	return Update{ kind: kind, address: address, document: highlight_code(result.text, kind), signature: result.signature.text }
+	return Update{ kind: kind, address: address, document: highlight_code(result.text, kind), signature: result.signature.text, parameters: result.signature.params }
 }
 
 fn analyze_file(cli string, path string, requests chan ServiceRequest, updates chan Update, cancel chan bool) {

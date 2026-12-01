@@ -22,18 +22,20 @@ struct AnnotationTarget {
 
 struct AnnotationView {
 mut:
-	instruction string
-	pending     bool
-	target      AnnotationTarget
-	current     ServiceAnnotationFields
-	loaded      bool
-	name        string
-	sig         string
-	comment     string
-	error       string
-	note        string
-	busy        bool
-	results     chan AnnotationWrite = chan AnnotationWrite{cap: 1}
+	instruction    string
+	parameter_mode bool
+	parameter      ParameterEditor
+	pending        bool
+	target         AnnotationTarget
+	current        ServiceAnnotationFields
+	loaded         bool
+	name           string
+	sig            string
+	comment        string
+	error          string
+	note           string
+	busy           bool
+	results        chan AnnotationWrite = chan AnnotationWrite{cap: 1}
 }
 
 struct AnnotationWrite {
@@ -83,31 +85,20 @@ fn (app &Workbench) annotation_ready() bool {
 		&& app.annotations.current.has_project && !app.annotations.busy && !app.project_types.refreshing_project()
 }
 
+fn annotation_field_args(key string, saved string, value string) []string {
+	if value == saved {
+		return []
+	}
+	return if value == '' { ['--clear-${key}'] } else { ['--${key}', value] }
+}
+
 fn annotation_changes(current ServiceAnnotationFields, draft_name string, draft_sig string, comment string) []string {
 	mut args := []string{}
-	name := draft_name.trim_space()
-	if current.can_rename && name != current.name {
-		if name == '' {
-			args << '--clear-name'
-		} else {
-			args << ['--name', name]
-		}
+	if current.can_rename {
+		args << annotation_field_args('name', current.name, draft_name.trim_space())
 	}
-	sig := draft_sig.trim_space()
-	if sig != current.sig.trim_space() {
-		if sig == '' {
-			args << '--clear-sig'
-		} else {
-			args << ['--sig', sig]
-		}
-	}
-	if comment != current.comment {
-		if comment == '' {
-			args << '--clear-comment'
-		} else {
-			args << ['--comment', comment]
-		}
-	}
+	args << annotation_field_args('sig', current.sig.trim_space(), draft_sig.trim_space())
+	args << annotation_field_args('comment', current.comment, comment)
 	return args
 }
 
@@ -141,6 +132,7 @@ fn listing_instruction_at(text string, location int) ?string {
 fn (mut app Workbench) show_annotations(instruction string) {
 	app.page = .annotations
 	app.annotations.instruction = instruction
+	app.annotations.parameter_mode = false
 	if instruction != '' {
 		app.listing_site = instruction
 	}
@@ -163,9 +155,16 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 	if app.page != .annotations {
 		return false
 	}
+	if app.annotations.parameter_mode && app.handle_parameter_event(event) {
+		return true
+	}
 	match event {
-		'workspace-annotations' { app.show_annotations(app.annotations.instruction) }
+		'workspace-annotations' { app.request_annotations() }
 		'annotation-function' { app.show_annotations('') }
+		'annotation-parameters' {
+			app.show_annotations('')
+			app.annotations.parameter_mode = true
+		}
 		'annotation-instruction' {
 			if app.selected >= 0 {
 				address := if app.listing_site == '' {
@@ -266,6 +265,8 @@ fn (mut app Workbench) reload_project() {
 	}
 	address := if app.selected >= 0 { app.functions[app.selected].address } else { '' }
 	instruction := app.annotations.instruction
+	parameter_mode := app.annotations.parameter_mode
+	parameter_index := app.annotations.parameter.index
 	listing_site := app.listing_site
 	filter := app.filter
 	types := app.project_types
@@ -273,6 +274,8 @@ fn (mut app Workbench) reload_project() {
 	app.restore_function = address
 	app.filter = filter
 	app.annotations.instruction = instruction
+	app.annotations.parameter_mode = parameter_mode
+	app.annotations.parameter.index = parameter_index
 	app.listing_site = listing_site
 	app.project_types = types
 }

@@ -11,50 +11,51 @@ const row_height = 44.0
 @[heap]
 struct Workbench {
 mut:
-	cli                 string
-	path                string
-	format              string
-	architecture        string
-	functions           []Function
-	filter              string
-	matches             []int
-	selected            int = -1
-	restore_function    string
-	requested           string
-	listing_site        string
-	reveal_listing_site bool
-	listing_result      Update
-	listing             CodeDocument
-	pseudocode          CodeDocument
-	displayed_signature string
-	listing_note        string
-	code_note           string
-	status              string = 'Open or drop an executable to begin.'
-	scroll              f64
-	function_rows       ui2.VirtualListRange
-	function_list_frame ui2.Rect
-	list_refresh_queued bool
-	generation          int
-	requests            chan ServiceRequest = chan ServiceRequest{cap: 7}
-	updates             chan Update         = chan Update{cap: 4}
-	cancel              chan bool           = chan bool{}
-	accounts            []TranslationAccount
-	account_id          string
-	account_picker      ui2.SelectState
-	preference_dir      string
-	model_ids           map[TranslationProvider]string
-	model_picker        ui2.SelectState
-	translation         TranslationView
-	page                WorkbenchPage
-	program_diff        ProgramDiffView
-	bookmarks           BookmarksView
-	references          ReferencesView
-	flow                ControlFlowView
-	memory              MemoryView
-	string_browser      StringBrowser
-	symbol_browser      SymbolBrowser
-	annotations         AnnotationView
-	project_types       ProjectTypesView
+	cli                  string
+	path                 string
+	format               string
+	architecture         string
+	functions            []Function
+	filter               string
+	matches              []int
+	selected             int = -1
+	restore_function     string
+	requested            string
+	listing_site         string
+	reveal_listing_site  bool
+	listing_result       Update
+	listing              CodeDocument
+	pseudocode           CodeDocument
+	displayed_signature  string
+	displayed_parameters []ServiceParameter
+	listing_note         string
+	code_note            string
+	status               string = 'Open or drop an executable to begin.'
+	scroll               f64
+	function_rows        ui2.VirtualListRange
+	function_list_frame  ui2.Rect
+	list_refresh_queued  bool
+	generation           int
+	requests             chan ServiceRequest = chan ServiceRequest{cap: 7}
+	updates              chan Update         = chan Update{cap: 4}
+	cancel               chan bool           = chan bool{}
+	accounts             []TranslationAccount
+	account_id           string
+	account_picker       ui2.SelectState
+	preference_dir       string
+	model_ids            map[TranslationProvider]string
+	model_picker         ui2.SelectState
+	translation          TranslationView
+	page                 WorkbenchPage
+	program_diff         ProgramDiffView
+	bookmarks            BookmarksView
+	references           ReferencesView
+	flow                 ControlFlowView
+	memory               MemoryView
+	string_browser       StringBrowser
+	symbol_browser       SymbolBrowser
+	annotations          AnnotationView
+	project_types        ProjectTypesView
 }
 
 const workbench = &Workbench{}
@@ -109,6 +110,7 @@ fn (mut app Workbench) open(path string) {
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
 	app.displayed_signature = ''
+	app.displayed_parameters = []
 	app.listing_note = 'Discovering functions…'
 	app.code_note = app.listing_note
 	app.scroll = 0
@@ -137,6 +139,7 @@ fn (mut app Workbench) select_function(index int) {
 	app.clear_translation()
 	if app.selected >= 0 {
 		app.annotations.instruction = ''
+		app.annotations.parameter = ParameterEditor{}
 		app.listing_site = ''
 	}
 	app.selected = index
@@ -144,6 +147,7 @@ fn (mut app Workbench) select_function(index int) {
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
 	app.displayed_signature = ''
+	app.displayed_parameters = []
 	app.listing_note = 'Loading disassembly…'
 	app.code_note = 'Decompiling function…'
 	app.status = 'Analyzing ${app.functions[index].name}…'
@@ -240,6 +244,7 @@ fn (mut app Workbench) collect_updates() {
 					app.listing_note = app.listing_result.err
 					app.pseudocode = update.document
 					app.displayed_signature = update.signature
+					app.update_parameter_rows(update.parameters)
 					app.code_note = update.err
 					app.status = '${function.name}  ·  ${function.address}'
 				} else {
