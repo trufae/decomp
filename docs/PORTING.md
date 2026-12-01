@@ -63,7 +63,8 @@ complete recompilable translation unit.
   sparse maps over 64-bit addresses and sequential internal worklists. Import
   and global names are cached per preparation and return owned strings, rather
   than using the source packed-name arena and allocation-free lookup contract.
-  Export parallelism is retained; no relative performance has been measured.
+  Export parallelism is retained. The [Ghidra benchmark](GHIDRA_BENCHMARK.md)
+  measures a separate, small ELF corpus.
 * **Instruction boundary:** unsupported x87/MMX/EVEX-AVX512/XOP and other forms
   remain explicit unknowns; some AES and reciprocal operations are opaque
   intrinsics. Exact forms, FP assumptions and CPU skips are documented in

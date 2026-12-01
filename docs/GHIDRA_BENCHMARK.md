@@ -1,0 +1,81 @@
+# Decomp and Ghidra benchmark
+
+The benchmark cross-compiles [one freestanding C fixture](../tests/ghidra/corpus.c)
+into x86-64 and AArch64 ELF executables. The nine functions cover a linked list,
+signed division, byte counting, integer mixing, a jump-table switch, signed
+comparison, a floating-point loop, and direct and indirect calls. Two stripped
+variants of the optimized x86-64 binary exercise discovery with and without unwind
+metadata.
+
+Both tools receive the same reference entry addresses from the unstripped
+symbol tables after ordinary program discovery. Decomp runs one read-only
+resident session per input. Ghidra runs automatic analysis with one analysis
+worker and uses one decompiler instance per input. Wall time includes process
+startup, analysis, and getting pseudocode for the requested entries. Ghidra also
+creates and discards a temporary project. These timings measure each headless
+workflow.
+
+An exact-entry response counts as pseudocode. The benchmark additionally counts
+responses containing explicit markers for undecoded instructions or unresolved
+transfers. A response at a containing function's entry counts as missing.
+Semantic correctness and readability require separate checks.
+
+## Results
+
+Measured on an Apple M5 Max running macOS 27.2. Both Decomp builds used
+`v -ownership -prod -cc cc` with V 0.5.2 (675daad). The baseline was
+`bab70fc`. The inputs were built with Clang and LLD 23.1.5. Ghidra 12.2 ran
+with OpenJDK 25.0.5.0.3. Each cell shows exact-entry responses and median wall
+time over three fresh-process runs on the same host.
+
+| ELF input | Decomp baseline | Decomp with switch recovery | Ghidra 12.2 |
+| --- | ---: | ---: | ---: |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.300 s | 9/9 · 0.378 s | 9/9 · 33.376 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.276 s | 9/9 · 0.365 s | 9/9 · 39.219 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.306 s | 9/9 · 0.485 s | 8/9 · 38.225 s |
+| x86-64 `-O2`, stripped and no unwind | 8/9 · 0.398 s | 8/9 · 0.346 s | 8/9 · 31.621 s |
+| AArch64 `-O2`, symbols and DWARF | 0/9 · unsupported | 0/9 · unsupported | 9/9 · 42.169 s |
+
+Decomp returned an unresolved-transfer marker for `bench_switch` in all four
+x86-64 inputs before the change. Afterward both tools returned zero marked
+responses across the corpus. The stripped inputs exposed different discovery
+gaps. Ghidra missed the address-taken `bench_increment` in both. Decomp missed
+the separate `bench_mix` entry once unwind metadata was removed.
+
+Decomp was faster on all four x86-64 headless workflows. Ghidra had broader
+architecture coverage and recovered higher-level types in the inspected output.
+For example, Ghidra emitted `double bench_dot(double *x, double *y, uint n)`.
+Decomp's signature used a raw integer return value and `void *` parameters.
+
+## Switch recovery
+
+Ghidra recovered the selector and case values of `bench_switch`. The baseline
+Decomp output dispatched on loaded machine addresses and kept an indirect
+transfer as its default. The updated pipeline uses the selector for a proven
+single-level table whose load is in the dispatch block and whose entries agree
+with the immutable image. Uncertain tables and the raw `ir --stage lifted` view
+retain the runtime transfer. Discovery also keeps the proof marked uncertain
+when an unbounded scan reaches its 1,024-entry limit.
+
+The production CLI emitted all seven selector cases for the unoptimized,
+optimized, and RIP-relative versions of `bench_switch`. All 12 sampled
+executions matched for each version. The whole optimized fixture's self-check
+reported zero failures, 68 matched samples, and 52 skips.
+
+## Reproduce
+
+Build Decomp with `make -B all`, which uses `-ownership -prod` by default.
+Install Ghidra and its required JDK, and make Clang, LLD, `llvm-nm`, and
+`llvm-strip` available on `PATH`. For example, with the Homebrew packages used
+in this run:
+
+```sh
+export PATH="$(brew --prefix openjdk@25)/bin:$(brew --prefix llvm)/bin:$PATH"
+python3 tests/ghidra/compare.py \
+  --ghidra "$(brew --prefix ghidra)/libexec/support/analyzeHeadless" \
+  --repeats 3
+```
+
+Pass `--decomp PATH` for each production build to compare. The script prints a
+Markdown table and saves all pseudocode, per-function statuses, logs, and
+individual run times under `build/ghidra/`.

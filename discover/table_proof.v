@@ -79,6 +79,24 @@ fn (entry EntryEncoding) decode(value u64) u64 {
 	return entry.base + (raw << entry.shift)
 }
 
+// Only loader-final data can replace a runtime table read with a selector.
+pub fn (table &JumpTable) immutable_targets(img &image.Image) bool {
+	if !table.bound_proven || table.extents.len != 1 || table.targets.len == 0 {
+		return false
+	}
+	size := table.encoding.size
+	if size !in [1, 2, 4, 8] || u64(table.targets.len) > (~u64(0) - table.address) / u64(size) {
+		return false
+	}
+	for i, target in table.targets {
+		raw := img.read_constant(table.address + u64(i) * u64(size), size * 8) or {
+			return false
+		}
+		if table.encoding.decode(raw) != target { return false }
+	}
+	return true
+}
+
 fn (m &TableMachine) constant_entry(img &image.Image, value int) ?u64 {
 	n := m.node(value)
 	inner := if n.kind in [.sext, .zext] { n.a } else { value }
@@ -248,7 +266,8 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 	}
 	selector := if two_level { first.index } else { load.index }
 	mut bound := m.bound(selector) or { ValueBound{ max: ~u64(0) } }
-	if bound.max >= 65536 {
+	heuristic := bound.max >= 65536
+	if heuristic {
 		if bound.guarded || two_level || !unproven { return unresolved }
 		bound = ValueBound{ max: 1023 }
 	}
@@ -309,7 +328,7 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 		extents << CodeRange{ start: first.table, end: first.table + u64(targets.len * first.size) }
 	}
 	mut needs := u32(0)
-	if truncated {
+	if truncated || heuristic {
 		mut guarded_needs := u32(0)
 		for fact in m.facts { if fact.bound.guarded { guarded_needs |= m.needs(fact.value, 0) } }
 		selector_needs := m.needs(selector, 0)
@@ -327,7 +346,7 @@ fn classify_table(m &TableMachine, img &image.Image, ctx &DiscoveryContext, f &F
 			address:      load.table
 			encoding:     encoding
 			targets:      targets
-			bound_proven: !truncated
+			bound_proven: !truncated && !heuristic
 			extents:      extents
 			needs:        needs
 		}

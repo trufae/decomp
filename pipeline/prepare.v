@@ -321,7 +321,7 @@ fn (s &Session) function_context(index int, prepared &Prepared, f &ir.Function, 
 }
 
 fn (s &Session) analyze_function(index int, prepared &Prepared, presentation bool, verify bool) !Analyzed {
-	mut f := lift.function(&s.img, &s.program, &s.program.functions[index])!
+	mut f := lift.static_function(&s.img, &s.program, &s.program.functions[index])!
 	apply_import_c_names(mut f, &prepared.names)
 	s.annotate_fp_environment(mut f)
 	ir.verify(&f)!

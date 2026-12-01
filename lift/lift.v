@@ -8,6 +8,15 @@ import ir
 import x86
 
 pub fn function(img &image.Image, program &discover.Program, graph &discover.Function) !ir.Function {
+	return lift_function(img, program, graph, false)
+}
+
+// The static pipeline can use the same immutable-image premise as load folding.
+pub fn static_function(img &image.Image, program &discover.Program, graph &discover.Function) !ir.Function {
+	return lift_function(img, program, graph, true)
+}
+
+fn lift_function(img &image.Image, program &discover.Program, graph &discover.Function, static_tables bool) !ir.Function {
 	mut f := ir.new_function(if graph.c_name.len > 0 {
 		graph.c_name.clone()
 	} else {
@@ -31,8 +40,17 @@ pub fn function(img &image.Image, program &discover.Program, graph &discover.Fun
 	for bi in 0 .. graph.blocks.len {
 		block := &graph.blocks[bi]
 		mut current := bi
+		plan := if static_tables {
+			plan_switch(img, graph, block, &blocks)
+		} else {
+			SwitchLoad{}
+		}
+		mut selector := -1
 		for id in block.instructions {
 			ins := &graph.instructions[id]
+			if id == plan.instruction {
+				selector = lift_switch_selector(mut f, current, &ins.operands[plan.operand], &graph.tables[block.table], ins.address)
+			}
 			if ins.is_terminator() { continue }
 			if next := lift_string(mut f, current, ins) {
 				current = next
@@ -92,6 +110,10 @@ pub fn function(img &image.Image, program &discover.Program, graph &discover.Fun
 				}
 			}
 			.indirect_jump {
+				if selector >= 0 {
+					lift_proven_switch(mut f, current, selector, &graph.tables[block.table], &blocks, last.address)
+					continue
+				}
 				value := if last.visible_count > 0 {
 					read_operand(mut f, current, &last.operands[0], 64, last.address)
 				} else {

@@ -21,7 +21,7 @@ fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 		data[0x100 + i] = u8(u64(0x1010) >> (8 * i))
 		data[0x108 + i] = u8(u64(0x1018) >> (8 * i))
 	}
-	img := image.Image{
+	mut img := image.Image{
 		data:     data
 		arch:     .x86_64
 		format:   .elf
@@ -39,6 +39,15 @@ fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 	mut f := function(&img, &p, &p.functions[0])!
 	ir.verify(&f)!
 	ir.optimize(mut f)!
+	mut static_ir := static_function(&img, &p, &p.functions[0])!
+	ir.verify(&static_ir)!
+	ir.optimize_with(mut static_ir, &img)!
+	assert static_ir.blocks.all(it.term.kind != .indirect_jump)
+	assert static_ir.insts.all(it.op != .load)
+	mut unproven := p.functions[0].clone()
+	unproven.tables[0].bound_proven = false
+	fallback := static_function(&img, &p, &unproven)!
+	assert fallback.blocks.any(it.term.kind == .indirect_jump)
 	mut regs := []u64{len: ir.register_count}
 	mut memory := map[u64]u8{}
 	for i in 0 .. 0x18 { memory[u64(0x1100 + i)] = img.data[0x100 + i] }
@@ -46,6 +55,8 @@ fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 		regs[7] = u64(index)
 		result := ir.evaluate(&f, &regs, &memory, 1000)!
 		assert result.return_value == expected
+		static_result := ir.evaluate(&static_ir, &regs, &memory, 1000)!
+		assert static_result.return_value == expected
 	}
 	// Change the evaluator's table-memory snapshot: retain the dynamic fallback.
 	for i in 0 .. 8 { memory[u64(0x1100 + i)] = u8(u64(0x12345678) >> (8 * i)) }
@@ -57,4 +68,7 @@ fn test_recovered_switch_uses_runtime_pointer_and_retains_fallback() {
 	}
 	text := ir.emit(&f)
 	assert text.contains('__indirect_jump(')
+	img.mappings[1] = image.Mapping{ va: 0x1100, size: 0x18, file_offset: 0x100, file_size: 0x18, readable: true, writable: true }
+	writable := static_function(&img, &p, &p.functions[0])!
+	assert writable.blocks.any(it.term.kind == .indirect_jump)
 }
