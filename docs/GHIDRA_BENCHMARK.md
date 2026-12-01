@@ -200,6 +200,11 @@ initialized ELF data mapping. The queries covered short binary groups,
 single-bit masks, and alignments of 1, 3, and 8 bytes. All 520 returned
 addresses agreed, including results reached through Decomp's continuation.
 
+**Search Memory** also matched Ghidra 12.2 on seven numeric fixture queries.
+The encoded bytes and match addresses agreed for both byte orders, signed
+integer limits, the unsigned 64-bit maximum, negative zero, and rounding
+directly to 32-bit float precision.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

@@ -27,6 +27,8 @@ struct Request {
 	maximum          string
 	signed           bool
 	width            int
+	unsigned         bool
+	byte_order       string
 	alignment        int = 1
 	limit            int = 100
 	length           int
@@ -372,13 +374,16 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 		}
 		'search_memory' {
 			return json2.encode(s.search_memory(&pipeline.MemorySearch{
-				pattern:   req.pattern.clone()
-				encoding:  req.encoding.clone()
-				start:     req.address.clone()
-				end:       req.end.clone()
-				resume:    req.resume.clone()
-				limit:     req.limit
-				alignment: req.alignment
+				pattern:    req.pattern.clone()
+				encoding:   req.encoding.clone()
+				start:      req.address.clone()
+				end:        req.end.clone()
+				resume:     req.resume.clone()
+				limit:      req.limit
+				alignment:  req.alignment
+				width:      req.width
+				unsigned:   req.unsigned
+				byte_order: req.byte_order.clone()
 			})!)
 		}
 		'cfg' {

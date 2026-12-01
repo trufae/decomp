@@ -8,13 +8,16 @@ const memory_pattern_limit = 256
 
 pub struct MemorySearch {
 pub:
-	pattern   string
-	encoding  string
-	start     string
-	end       string
-	resume    string
-	limit     int
-	alignment int = 1
+	pattern    string
+	encoding   string
+	start      string
+	end        string
+	resume     string
+	limit      int
+	alignment  int = 1
+	width      int
+	unsigned   bool
+	byte_order string
 }
 
 pub struct MemorySearchResults {
@@ -89,13 +92,16 @@ fn binary_pattern(input &string) ![]MaskedByte {
 	return result
 }
 
-fn parse_memory_pattern(input &string, encoding &string) ![]MaskedByte {
-	pattern := match *encoding {
-		'', 'hex' { hex_pattern(input)! }
-		'binary' { binary_pattern(input)! }
-		'utf8' { input.bytes().map(MaskedByte{ value: it, mask: 0xff }) }
-		'utf16le' { utf16.encode_le(input).map(MaskedByte{ value: it, mask: 0xff }) }
-		else { return error('Choose hex, binary, UTF-8 or UTF-16LE.') }
+fn parse_memory_pattern(query &MemorySearch) ![]MaskedByte {
+	pattern := match query.encoding {
+		'', 'hex' { hex_pattern(&query.pattern)! }
+		'binary' { binary_pattern(&query.pattern)! }
+		'decimal', 'float', 'double' { numeric_memory_pattern(query)! }
+		'utf8' { query.pattern.bytes().map(MaskedByte{ value: it, mask: 0xff }) }
+		'utf16le' {
+			utf16.encode_le(query.pattern.clone()).map(MaskedByte{ value: it, mask: 0xff })
+		}
+		else { return error('Unknown memory search format.') }
 	}
 	if pattern.len == 0 || pattern.len > memory_pattern_limit {
 		return error('The search pattern must encode 1 to ${memory_pattern_limit} bytes.')
@@ -121,7 +127,7 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
 	alignment := u64(query.alignment)
 	if query.pattern.len > 4096 { return error('The search pattern is too long.') }
-	pattern := parse_memory_pattern(&query.pattern, &query.encoding)!
+	pattern := parse_memory_pattern(query)!
 	lower := memory_bound_address(&query.start, 0)!
 	upper := memory_bound_address(&query.end, ~u64(0))!
 	if lower >= upper { return error('The start address must be less than the end address.') }

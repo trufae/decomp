@@ -60,3 +60,19 @@ fn test_binary_search_aligns_by_virtual_address_and_resumes_at_the_next_hit() {
 	assert next.matches[0].hex == '8103'
 	assert next.next == ''
 }
+
+fn test_numeric_patterns_preserve_width_sign_endianness_and_float_rounding() {
+	queries := [
+		MemorySearch{ pattern: '-32768 4660', encoding: 'decimal', width: 16 },
+		MemorySearch{ pattern: '-32768 4660', encoding: 'decimal', width: 16, byte_order: 'big' },
+		MemorySearch{ pattern: '18446744073709551615', encoding: 'decimal', width: 64, unsigned: true },
+		MemorySearch{ pattern: '1.0000000596046447753906250000000000000001 -0.0', encoding: 'float' },
+		MemorySearch{ pattern: '-1.25', encoding: 'double', byte_order: 'big' },
+	]
+	expected := ['00803412', '80001234', 'ffffffffffffffff', '0100803f00000080', 'bff4000000000000']
+	for i, query in queries {
+		pattern := parse_memory_pattern(&query) or { panic(err) }
+		assert pattern.map(it.value).hex() == expected[i]
+		assert pattern.all(it.mask == 0xff)
+	}
+}

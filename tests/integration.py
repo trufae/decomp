@@ -187,6 +187,11 @@ memory_search_requests = [
      'alignment': 4, 'end': hex(int(header_address, 16) + 4)},
     {'id': 'bad-binary', 'pattern': '000000000', 'encoding': 'binary'},
     {'id': 'bad-alignment', 'pattern': '7f', 'alignment': 0},
+    {'id': 'decimal', 'pattern': str(int('7f454c46', 16)), 'encoding': 'decimal',
+     'width': 32, 'byte_order': 'big', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'decimal-overflow', 'pattern': '128', 'encoding': 'decimal', 'width': 8},
+    {'id': 'negative-unsigned', 'pattern': '-1', 'encoding': 'decimal', 'unsigned': True},
+    {'id': 'bad-float', 'pattern': '1.25xyz', 'encoding': 'float'},
     {'id': 'literal', 'pattern': 'ELF', 'encoding': 'utf8', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'too-short', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 3)},
     {'id': 'zero', 'pattern': '00', 'address': zero_address, 'end': zero_fill['end']},
@@ -201,6 +206,7 @@ search_replies = {reply['id']: reply for reply in map(json.loads, run(
 assert search_replies['exact']['result']['matches'] == [elf_bytes]
 assert search_replies['wildcard']['result'] == search_replies['exact']['result']
 assert search_replies['binary']['result'] == search_replies['exact']['result']
+assert search_replies['decimal']['result'] == search_replies['exact']['result']
 assert search_replies['literal']['result']['matches'] == [
     {'address': hex(int(header_address, 16) + 1), 'length': 3, 'hex': '454c46'}
 ]
@@ -208,6 +214,7 @@ assert search_replies['too-short']['result']['matches'] == []
 assert search_replies['zero']['result']['matches'] == [{'address': zero_address, 'hex': '00', 'length': 1}]
 assert all(not search_replies[key]['ok'] for key in (
     'bad-hex', 'bad-encoding', 'bad-bound', 'bad-binary', 'bad-alignment',
+    'decimal-overflow', 'negative-unsigned', 'bad-float',
 ))
 checksum_queries = [
     {'address': header_address, 'end': hex(int(header_address, 16) + 4)},

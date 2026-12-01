@@ -15,6 +15,13 @@ enum MemorySearchEncoding {
 	binary
 	utf8
 	utf16le
+	decimal
+	float
+	double
+}
+
+fn (encoding MemorySearchEncoding) numeric() bool {
+	return encoding in [.decimal, .float, .double]
 }
 
 enum MemorySearchMove {
@@ -30,17 +37,20 @@ struct ServiceMemorySearch {
 
 struct MemorySearchView {
 mut:
-	pattern   string
-	encoding  MemorySearchEncoding
-	start     string
-	end       string
-	alignment string
-	resume    string
-	previous  []string
-	result    ServiceMemorySearch
-	move      MemorySearchMove
-	busy      bool
-	note      string
+	pattern    string
+	encoding   MemorySearchEncoding
+	start      string
+	end        string
+	alignment  string
+	width      int = 32
+	unsigned   bool
+	byte_order string = 'little'
+	resume     string
+	previous   []string
+	result     ServiceMemorySearch
+	move       MemorySearchMove
+	busy       bool
+	note       string
 }
 
 fn (mut view MemorySearchView) clear_results() {
@@ -80,14 +90,17 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	app.memory_search.busy = true
 	app.memory_search.move = move
 	app.requests <- ServiceRequest{
-		op:        'search_memory'
-		pattern:   app.memory_search.pattern
-		encoding:  app.memory_search.encoding.str()
-		address:   app.memory_search.start
-		end:       app.memory_search.end
-		resume:    resume
-		limit:     memory_search_page_size
-		alignment: alignment
+		op:         'search_memory'
+		pattern:    app.memory_search.pattern
+		encoding:   app.memory_search.encoding.str()
+		address:    app.memory_search.start
+		end:        app.memory_search.end
+		resume:     resume
+		limit:      memory_search_page_size
+		alignment:  alignment
+		width:      app.memory_search.width
+		unsigned:   app.memory_search.unsigned
+		byte_order: app.memory_search.byte_order
 	}
 }
 
@@ -121,7 +134,9 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 	match event {
 		memory_search_pattern_id, memory_search_start_id, memory_search_end_id,
 		memory_search_alignment_id,
-		'memory-search-hex', 'memory-search-binary', 'memory-search-utf8', 'memory-search-utf16le' {
+		'memory-search-hex', 'memory-search-binary', 'memory-search-utf8', 'memory-search-utf16le',
+		'memory-search-decimal', 'memory-search-float', 'memory-search-double',
+		'memory-search-little', 'memory-search-big', 'memory-search-unsigned' {
 			match event {
 				memory_search_pattern_id { app.memory_search.pattern = ui2.text(event) }
 				memory_search_start_id { app.memory_search.start = ui2.text(event) }
@@ -130,6 +145,14 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 				'memory-search-hex' { app.memory_search.encoding = .hex }
 				'memory-search-binary' { app.memory_search.encoding = .binary }
 				'memory-search-utf8' { app.memory_search.encoding = .utf8 }
+				'memory-search-decimal' { app.memory_search.encoding = .decimal }
+				'memory-search-float' { app.memory_search.encoding = .float }
+				'memory-search-double' { app.memory_search.encoding = .double }
+				'memory-search-little' { app.memory_search.byte_order = 'little' }
+				'memory-search-big' { app.memory_search.byte_order = 'big' }
+				'memory-search-unsigned' {
+					app.memory_search.unsigned = !app.memory_search.unsigned
+				}
 				else { app.memory_search.encoding = .utf16le }
 			}
 			app.memory_search.clear_results()
@@ -138,6 +161,11 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		'memory-search-prev' { app.request_memory_search(.previous) }
 		'memory-search-next' { app.request_memory_search(.next) }
 		else {
+			if event.starts_with('memory-search-width:') {
+				app.memory_search.width = event.all_after(':').int()
+				app.memory_search.clear_results()
+				return true
+			}
 			if !event.starts_with('memory-search-hit:') { return false }
 			index := event.all_after(':').int()
 			if index >= 0 && index < app.memory_search.result.matches.len {

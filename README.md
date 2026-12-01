@@ -288,6 +288,10 @@ Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
 `48 8? ??`, where each `?` matches one nibble. **Binary** accepts up to eight
 bits per byte, with `?` or `.` for any single bit. Short groups have leading
 zeroes. **UTF-8** and **UTF-16LE** search for case-sensitive literal text.
+**Decimal** searches for signed or unsigned integers at 8, 16, 32, or 64 bits.
+**Float** and **Double** search for exact IEEE 754 encodings at 32 and 64 bits.
+For these numeric formats, select the byte order and separate consecutive
+values with spaces.
 Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
 Results include mapped zero-fill and stay within one mapped range per match.
@@ -692,7 +696,10 @@ slice ends are exclusive.
 and the values in hexadecimal, decimal where applicable, and Ghidra byte order.
 
 `search_memory` accepts a `pattern`, an optional `encoding` of `hex` (default),
-`binary`, `utf8`, or `utf16le`, and optional `address` and `end` bounds.
+`binary`, `utf8`, `utf16le`, `decimal`, `float`, or `double`, and optional
+`address` and `end` bounds. Decimal accepts a `width` in bits (default 32)
+and an `unsigned` flag. Numeric formats accept `byte_order` of `little`
+(default) or `big`.
 Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.

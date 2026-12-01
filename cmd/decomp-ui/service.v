@@ -31,6 +31,8 @@ mut:
 	maximum          string @[omitempty]
 	signed           bool   @[omitempty]
 	width            int    @[omitempty]
+	unsigned         bool   @[omitempty]
+	byte_order       string @[omitempty]
 	alignment        int    @[omitempty]
 	cursor           int
 	index            int
