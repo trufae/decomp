@@ -12,6 +12,7 @@ const memory_search_actions_width = 884.0
 const memory_search_output_width = 620.0
 const memory_search_pager_width = 424.0
 const memory_search_filter_height = 34.0
+const memory_search_filter_settings_width = 440.0
 const memory_search_column_option_height = 32.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
@@ -384,7 +385,8 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	pager_height := if width < memory_search_pager_width { 31.0 } else { 0.0 }
 	results_height := if view.show_match_table() {
 		columns := memory_search_column_frames(view.columns.visible(), width - 24 - memory_search_select_width)
-		memory_search_filter_height + view.match_column_options_height(width) + 2 * columns.last().frame.y +
+		memory_result_filter_controls_height(width) + view.match_filter_settings_height(width) +
+			view.match_column_options_height(width) + 2 * columns.last().frame.y +
 			if width < memory_search_output_width { 31.0 } else { 0.0 }
 	} else {
 		0.0
@@ -624,6 +626,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'Searching mapped bytes…'
 	} else if view.show_recent {
 		'Recent searches'
+	} else if view.table.filter_error != '' {
+		view.table.filter_error
 	} else if view.selected_matches.len > 0 {
 		'${view.selected_matches.len} selected'
 	} else if view.note != '' {
@@ -652,7 +656,12 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'Leave addresses blank to search all mapped ranges.'
 	}
 	mut children := []ui2.Element{}
-	columns_y := filter_y + if show_results { memory_search_filter_height } else { 0.0 }
+	settings_y := filter_y + if show_results {
+		memory_result_filter_controls_height(width)
+	} else {
+		0.0
+	}
+	columns_y := settings_y + view.match_filter_settings_height(width)
 	list_y := columns_y + view.match_column_options_height(width)
 	list_frame := ui2.rect(12, list_y, width - 24, math.max(height - list_y - 12, 1))
 	if view.show_recent {
@@ -689,6 +698,9 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 			},
 		]
 		children << view.match_filter_controls(width, filter_y, ready || view.table.loading)
+		if view.show_filter_menu {
+			children << view.match_filter_settings(width, settings_y, ready)
+		}
 		if view.show_columns {
 			children << view.match_column_options(width, columns_y, ready)
 		}
@@ -699,8 +711,19 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	} else {
 		24
 	}
-	children << label(note, 12, status_y, width - reserved, 26, 12, muted, false)
+	children << ui2.Element{
+		...label(note, 12, status_y, width - reserved, 26, 12, muted, false)
+		tooltip: view.table.filter_error
+	}
 	return children
+}
+
+fn memory_result_filter_controls_height(width f64) f64 {
+	return memory_search_filter_height + if width < memory_search_filter_settings_width {
+		34.0
+	} else {
+		0.0
+	}
 }
 
 fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool) []ui2.Element {
@@ -712,10 +735,21 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 	}
 	title := if view.table.loading { 'Cancel Loading' } else { 'Clear Filter' }
 	button_x := width - button_width - 102
+	stack := width < memory_search_filter_settings_width
+	settings_x := if stack { 12.0 } else { button_x - 116 }
+	settings_y := if stack { y + 34 } else { y }
+	text_end := if stack { button_x } else { settings_x }
+	hint := if view.filter_options.mode == .regex {
+		'Filter results with regex'
+	} else if view.filter_options.terms != .single {
+		'Comma-separated filter terms'
+	} else {
+		'Filter results'
+	}
 	return [
 		ui2.Element{
-			...ui2.text_field_with_change(memory_search_filter_id, 'Filter results', view.table.text,
-				ui2.rect(12, y, button_x - 18, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
+			...ui2.text_field_with_change(memory_search_filter_id, hint, view.table.text,
+				ui2.rect(12, y, text_end - 18, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
 			enabled:             enabled && view.table.export_path == ''
 			autocorrect:         false
@@ -730,7 +764,54 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 			}),
 		workspace_button('memory-search-columns', 'Columns…', ui2.rect(width - 96, y, 84, 28),
 			view.show_columns, enabled && !view.busy),
+		workspace_button('memory-search-filter-options', 'Filter Options', ui2.rect(settings_x, settings_y,
+			110, 28), view.show_filter_menu, enabled && !view.busy),
 	]
+}
+
+fn (view &MemorySearchView) match_filter_settings_height(width f64) f64 {
+	if !view.show_filter_menu || !view.show_match_table() { return 0 }
+	return if width < 370 { 138.0 } else { 106.0 }
+}
+
+fn (view &MemorySearchView) match_filter_settings(width f64, y f64, enabled bool) ui2.Element {
+	narrow := width < 370
+	options := view.filter_options
+	mode_bottom := if narrow { 68.0 } else { 36.0 }
+	mut children := []ui2.Element{}
+	button_x := if narrow { [10.0, 92, 10, 92] } else { [10.0, 92, 193, 257] }
+	button_width := [76.0, 95, 58, 64]
+	for i, mode in [MemoryResultFilterMode.contains, .starts_with, .exact, .regex] {
+		children << ui2.Element{
+			...workspace_button('memory-search-filter-mode:${mode}', mode.title(),
+				ui2.rect(button_x[i], if narrow && i >= 2 { 36.0 } else { 4.0 }, button_width[i], 26),
+				options.mode == mode, enabled)
+			accessibility_label: 'Filter mode ${mode.title()}'
+		}
+	}
+	children << [
+		diff_option('memory-search-filter-case', 'Case sensitive', options.case_sensitive,
+			ui2.rect(10, mode_bottom, 120, 26), enabled),
+		diff_option('memory-search-filter-invert', 'Invert filter', options.inverted,
+			ui2.rect(136, mode_bottom, 102, 26), enabled),
+	]
+	terms_y := mode_bottom + 32
+	terms_enabled := enabled && options.mode != .regex
+	for i, terms in [MemoryResultFilterTerms.single, .all, .any] {
+		title := ['Single term', 'All terms', 'Any term'][i]
+		children << ui2.Element{
+			...workspace_button('memory-search-filter-terms:${terms}', title,
+				ui2.rect(10 + f64(i) * 80, terms_y, 76, 26), options.mode != .regex && options.terms == terms,
+				terms_enabled)
+			tooltip: if terms == .single {
+				'Use the whole filter as one term'
+			} else {
+				'Separate terms with commas'
+			}
+		}
+	}
+	return ui2.view('', ui2.rect(12, y, width - 24, view.match_filter_settings_height(width) - 6),
+		ui2.BoxStyle{ bg: workspace_bg, radius: 5 }, children)
 }
 
 fn memory_search_column_option_count(width f64) int {

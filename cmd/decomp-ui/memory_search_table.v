@@ -1,20 +1,20 @@
 module main
 
-import encoding.utf8
 import ui2
 
 const memory_search_filter_id = 'memory-search-filter'
 
 struct MemorySearchTable {
 mut:
-	text        string
-	column      MemorySearchColumn
-	descending  bool
-	loading     bool
-	complete    bool
-	export_path string
-	bulk        []ServiceMemoryBytes
-	rows        []ServiceMemoryBytes
+	text         string
+	filter_error string
+	column       MemorySearchColumn
+	descending   bool
+	loading      bool
+	complete     bool
+	export_path  string
+	bulk         []ServiceMemoryBytes
+	rows         []ServiceMemoryBytes
 }
 
 fn (table &MemorySearchTable) active() bool {
@@ -38,18 +38,34 @@ fn (view &MemorySearchView) show_match_table() bool {
 		|| view.find_order.any(it !in view.removed_matches))
 }
 
-fn (hit &ServiceMemoryBytes) matches_result_filter(needle string, hex_needle string) bool {
-	return needle == '' || hit.address.contains(needle) || hit.hex.contains(hex_needle)
-		|| utf8.to_lower(hit.value).contains(needle) || utf8.to_lower(hit.context.label).contains(needle)
-		|| utf8.to_lower(hit.context.unit).contains(needle)
-}
-
 fn (mut view MemorySearchView) refresh_match_table() {
 	if !view.table.active() { return }
-	needle := utf8.to_lower(view.table.text.trim_space())
-	rows := view.matches_with_directions(view.all_bulk_matches(), needle)
+	filter := view.filter_options.compile(view.table.text) or {
+		view.fail_match_filter(err.msg())
+		return
+	}
+	defer { filter.release() }
+	view.project_match_table(&filter)
+}
+
+fn (mut view MemorySearchView) project_match_table(filter &MemoryResultFilter) {
+	mut rows := []ServiceMemoryBytes{}
+	for row in view.matches_with_directions(view.all_bulk_matches()) {
+		matched := filter.row_is_match(row) or {
+			view.fail_match_filter(err.msg())
+			return
+		}
+		if matched { rows << row }
+	}
+	view.table.filter_error = ''
 	view.table.rows = ordered_memory_matches(rows, view.table.column, view.table.descending)
 	view.keep_visible_match_selection()
+}
+
+fn (mut view MemorySearchView) fail_match_filter(message string) {
+	view.table.filter_error = message
+	view.table.rows = []
+	view.selected_matches.clear()
 }
 
 fn (view &MemorySearchView) all_bulk_matches() []ServiceMemoryBytes {
@@ -86,11 +102,17 @@ fn (mut app Workbench) update_memory_match_table() {
 	ui2.scroll_to_offset(memory_search_list_id, 0)
 	if view.table.loading { return }
 	if !view.table.active() {
+		view.table.filter_error = ''
 		view.table.rows = []
 		view.keep_visible_match_selection()
 		return
 	}
-	if !app.start_memory_table_load() { view.refresh_match_table() }
+	filter := view.filter_options.compile(view.table.text) or {
+		view.fail_match_filter(err.msg())
+		return
+	}
+	defer { filter.release() }
+	if !app.start_memory_table_load() { view.project_match_table(&filter) }
 }
 
 fn (mut app Workbench) start_memory_table_load() bool {

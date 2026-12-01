@@ -392,6 +392,13 @@ on the clipboard. The check opened the system Save dialog separately and
 supplied destination paths for the automated file writes.
 [Ghidra table CSV export](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/GTableToCSV.java)
 
+**Filter Options** in Decomp's native `-prod` UI matched Ghidra 12.2's table
+filter on seven cases drawn from 602 ELF matches. The cases covered prefix
+and exact matching, both case settings, inversion, all and any terms,
+and a regular expression with a lookbehind. Decomp also reported an invalid
+expression and restored the original result page after clearing the filter.
+[Ghidra table filter options](https://ghidra.re/ghidra_docs/GhidraClass/Beginner/Introduction_to_Ghidra_Student_Guide.html)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

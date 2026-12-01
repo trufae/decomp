@@ -23,26 +23,22 @@ fn (view &MemorySearchView) match_is_visible(address string) bool {
 
 fn (view &MemorySearchView) visible_matches() []ServiceMemoryBytes {
 	if view.table.active() { return view.table.rows }
-	return view.matches_with_directions(view.result.matches, '')
+	return view.matches_with_directions(view.result.matches)
 }
 
-fn (view &MemorySearchView) matches_with_directions(bulk []ServiceMemoryBytes, needle string) []ServiceMemoryBytes {
-	hex_needle := needle.replace(' ', '')
+fn (view &MemorySearchView) matches_with_directions(bulk []ServiceMemoryBytes) []ServiceMemoryBytes {
 	mut matches := []ServiceMemoryBytes{}
 	if view.find_highlight != '' {
-		hit := view.find_matches[view.find_highlight]
-		if hit.matches_result_filter(needle, hex_needle) { matches << hit }
+		matches << view.find_matches[view.find_highlight]
 	}
 	for i := view.find_order.len - 1; i >= 0; i-- {
 		address := view.find_order[i]
 		if address != view.find_highlight && address !in view.removed_matches {
-			hit := view.find_matches[address]
-			if hit.matches_result_filter(needle, hex_needle) { matches << hit }
+			matches << view.find_matches[address]
 		}
 	}
 	for hit in bulk {
-		if hit.address !in view.find_matches && hit.address !in view.removed_matches
-			&& hit.matches_result_filter(needle, hex_needle) {
+		if hit.address !in view.find_matches && hit.address !in view.removed_matches {
 			matches << hit
 		}
 	}

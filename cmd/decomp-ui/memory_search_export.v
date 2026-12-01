@@ -87,7 +87,7 @@ fn (mut app Workbench) finish_memory_result_csv(path string) {
 	} else if view.table.active() {
 		view.table.rows
 	} else {
-		view.matches_with_directions(view.all_bulk_matches(), '')
+		view.matches_with_directions(view.all_bulk_matches())
 	}
 	if rows.len == 0 {
 		app.status = 'No memory search rows to export.'

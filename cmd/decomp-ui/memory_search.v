@@ -122,6 +122,8 @@ mut:
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
 	table             MemorySearchTable
+	filter_options    MemoryResultFilterOptions
+	show_filter_menu  bool
 	columns           MemorySearchColumnPreferences
 	show_columns      bool
 	show_highlights   bool = true
@@ -477,6 +479,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		return true
 	}
 	if app.memory_search.busy { return true }
+	if app.handle_memory_result_filter_options(event) { return true }
 	if app.handle_memory_result_export(event) { return true }
 	if event.starts_with(memory_search_sort_prefix) {
 		if app.memory_search.show_match_table() {

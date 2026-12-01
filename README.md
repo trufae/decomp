@@ -335,7 +335,11 @@ the selected encoding, width, signedness, and byte order. Text values show
 control characters and backslashes as escapes.
 Use **Filter results** to find rows by address, bytes, decoded value, label,
 or code unit. It searches across all result pages and includes directional
-and combined hits. Click a column header to sort results across all pages.
+and combined hits. **Filter Options** offers **Contains**, **Starts with**,
+**Exact**, and **Regex**, plus case sensitivity and inversion. Regex uses
+PCRE2 on the text of individual result cells. For text modes, **All terms**
+and **Any term** accept comma-separated terms. Quote a term that contains a
+comma. Click a column header to sort results across all pages.
 Click it again for descending order and a third time to restore search order.
 **Match value** sorts the displayed text. **Clear Filter** keeps the current
 sort. Clearing both the filter and the sort returns to the original page.
