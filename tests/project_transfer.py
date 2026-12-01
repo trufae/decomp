@@ -232,7 +232,9 @@ with tempfile.TemporaryDirectory(prefix='project-transfer-', dir=root / 'build')
     preview = json.loads(transfer_types())
     assert preview['planned'] == 5 and preview['written'] == 0, preview
     assert types_file.read_bytes() == previous_header and types_log.read_bytes() == b''
-    assert json.loads(transfer_types('--apply'))['written'] == 5
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        requests = [executor.submit(transfer_types, '--apply') for _ in range(2)]
+        assert sorted(json.loads(f.result())['written'] for f in requests) == [0, 5]
     merged = types_file.read_bytes()
     assert merged.startswith(previous_header) and merged.count(b'typedef uint64_t') == 1
     assert b'typedef Count SourceOnly;' in merged and b'typedef struct Entry { Count original; } Entry;' in merged
