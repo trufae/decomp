@@ -272,6 +272,15 @@ assert [reply['result']['matches'] for reply in find_replies[:4]] == [
 ]
 assert all(reply['result']['next'] == '' for reply in find_replies[:4])
 assert not find_replies[4]['ok']
+code_type_replies = list(map(json.loads, run(
+    'serve', fixture, '--read-only', input=''.join(json.dumps({
+        'op': 'search_memory', 'pattern': 'ELF', 'encoding': 'ascii',
+        'address': header_address, 'end': hex(header + 4), 'code_types': types,
+    }) + '\n' for types in (['undefined'], ['defined', 'instruction'], ['unknown']))
+).splitlines()))
+assert code_type_replies[0]['result']['matches'] == search_replies['literal']['result']['matches']
+assert code_type_replies[1]['result']['matches'] == []
+assert not code_type_replies[2]['ok']
 checksum_queries = [
     {'address': header_address, 'end': hex(int(header_address, 16) + 4)},
     {'address': header_address, 'end': hex(int(header_address, 16) + 4), 'scope': 'xor', 'complement': 'ones'},

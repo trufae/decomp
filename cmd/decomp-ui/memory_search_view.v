@@ -124,6 +124,11 @@ fn (query &MemorySearchQuery) history_description() string {
 		if query.ignore_case { settings << 'Ignore case' }
 		if query.escape_sequences { settings << 'Escapes' }
 	}
+	if !(query.instructions && query.defined_data && query.undefined_data) {
+		if query.instructions { settings << 'Instructions' }
+		if query.defined_data { settings << 'Defined data' }
+		if query.undefined_data { settings << 'Undefined data' }
+	}
 	start := query.start.trim_space()
 	end := query.end.trim_space()
 	if start != '' || end != '' {
@@ -156,8 +161,8 @@ fn (view &MemorySearchView) recent_searches(frame ui2.Rect) ui2.Element {
 }
 
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
-	narrow_height := if frame.width < memory_search_narrow_width { 68.0 } else { 0.0 }
-	minimum := 365.0 + memory_search_preview_height + narrow_height +
+	narrow_height := if frame.width < memory_search_narrow_width { 102.0 } else { 0.0 }
+	minimum := 400.0 + memory_search_preview_height + narrow_height +
 		memory_search_options_height(app.memory_search.encoding)
 	if frame.height < minimum {
 		return ui2.scroll_with_mode('memory-search-panel-scroll', frame, workspace_bg, .vertical_only, [
@@ -191,12 +196,15 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	range_y := 112 + offset + memory_search_preview_height
 	alignment_y := range_y + 59
 	options_y := alignment_y + 35
-	find_y := range_y + 99 + memory_search_options_height(view.encoding)
+	filter_y := range_y + 99 + memory_search_options_height(view.encoding)
+	filter_height := if narrow { 69.0 } else { 35.0 }
+	find_y := filter_y + filter_height
 	find_buttons_y := find_y + if narrow { 34.0 } else { 0.0 }
 	status_y := find_buttons_y + 35
 	find_buttons_x := if narrow { 12.0 } else { frame.width - 223 }
 	find_width := if narrow { frame.width - 112 } else { frame.width - 329 }
-	can_find := ready && view.pattern != '' && view.find_from.trim_space() != ''
+	can_search := ready && view.pattern != '' && view.has_code_types()
+	can_find := can_search && view.find_from.trim_space() != ''
 	count := view.result.matches.len
 	note := if view.busy {
 		'Searching mapped bytes…'
@@ -206,6 +214,8 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		view.note
 	} else if app.format == '' {
 		app.status
+	} else if !view.has_code_types() {
+		'Select at least one code type to search.'
 	} else if count > 0 {
 		'${view.previous.len * memory_search_page_size + 1}–${view.previous.len * memory_search_page_size + count} matches'
 	} else {
@@ -221,7 +231,7 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		memory_search_field(memory_search_pattern_id, pattern_hint, 'Byte pattern', view.pattern,
 			ui2.rect(12, 76 + offset, frame.width - 97, 32), ready),
 		workspace_button('memory-search-run', 'Search', ui2.rect(frame.width - 78, 76 + offset, 66, 32), true,
-			ready && view.pattern != ''),
+			can_search),
 		view.pattern_preview(ui2.rect(12, 112 + offset, frame.width - 24, memory_search_preview_height - 4)),
 		label('Start address', 12, range_y, range_width, 19, 12, muted, false),
 		label('End address (exclusive)', 19 + range_width, range_y, range_width, 19, 12, muted, false),
@@ -232,6 +242,12 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		label('Alignment (bytes)', 12, alignment_y, 115, 28, 12, muted, false),
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
 			ui2.rect(128, alignment_y, 100, 28), ready),
+		diff_option('memory-search-instructions', 'Instructions', view.instructions,
+			ui2.rect(12, filter_y, 111, 28), ready),
+		diff_option('memory-search-defined', 'Defined data', view.defined_data,
+			ui2.rect(128, filter_y, 119, 28), ready),
+		diff_option('memory-search-undefined', 'Undefined data', view.undefined_data,
+			ui2.rect(if narrow { 12 } else { 252 }, if narrow { filter_y + 34 } else { filter_y }, 133, 28), ready),
 		label('Find from', 12, find_y, 84, 28, 12, muted, false),
 		memory_search_field(memory_search_find_from_id, 'Address', 'Find from address', view.find_from,
 			ui2.rect(100, find_y, find_width, 28), ready),

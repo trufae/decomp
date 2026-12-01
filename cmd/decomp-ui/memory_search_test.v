@@ -111,6 +111,8 @@ fn test_repeat_memory_search_uses_applied_settings_and_drops_a_stale_reply() {
 		start:          '0x402000'
 		end:            '0x402080'
 		alignment:      '16'
+		instructions:   false
+		undefined_data: false
 	}]
 	app.memory_search.pattern = 'an unsent draft'
 	assert app.request_memory_repeat(true)
@@ -122,6 +124,7 @@ fn test_repeat_memory_search_uses_applied_settings_and_drops_a_stale_reply() {
 	assert request.pattern == '1234'
 	assert request.byte_order == 'little'
 	assert request.address == '0x402000' && request.end == '0x402080' && request.alignment == 16
+	assert request.code_types == ['defined']
 	assert !request.find_in_listing
 
 	app.memory.selection = 0x402020

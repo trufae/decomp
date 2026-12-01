@@ -259,6 +259,14 @@ the range boundary. Decomp exposes repeats from Code and Memory through
 **F3** and **Shift+F3**.
 [Ghidra repeat-search shortcuts](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L425)
 
+Decomp and Ghidra 12.2 returned identical addresses and bytes for all seven
+code-type queries on an x86-64 ELF fixture with decoded instructions, a
+four-byte data definition, and undefined bytes. The 20 hits across the queries
+included a match starting inside an instruction and a match starting on the
+last byte of defined data. The fixture explicitly defined the four-byte object
+in Ghidra so both tools searched the same code and data layout.
+[Ghidra code-type filters](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L261)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

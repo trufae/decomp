@@ -1,6 +1,41 @@
 module pipeline
 
+import discover
 import image
+import x86
+
+fn test_memory_code_types_filter_match_starts_before_pagination() {
+	s := Session{
+		img:     image.Image{
+			data:     []u8{len: 8}
+			mappings: [image.Mapping{ va: 0x1000, size: 0x200000000, file_size: 8 }]
+			symbols:  [image.Symbol{ address: 0x1002, size: 4, kind: .object }]
+		}
+		program: discover.Program{
+			functions: [discover.Function{
+				address:      0x1001
+				instructions: [x86.Instruction{ address: 0x1001, length: 2 }]
+			}]
+		}
+	}
+	query := MemorySearch{ pattern: '00 00', limit: 1 }
+	instructions := s.search_memory(&MemorySearch{
+		...query
+		start:      '0x1002'
+		code_types: ['instruction']
+	}) or { panic(err) }
+	assert instructions.matches.map(it.address) == ['0x1002']
+	assert instructions.next == ''
+	defined := MemorySearch{ ...query, code_types: ['defined'] }
+	first := s.search_memory(&defined) or { panic(err) }
+	assert first.matches.map(it.address) == ['0x1003']
+	assert first.next == '0x1004'
+	last := s.find_memory(&defined, 0x200001000, true) or { panic(err) }
+	assert last.matches.map(it.address) == ['0x1005']
+	undefined := s.find_memory(&MemorySearch{ pattern: '00 00', code_types: ['undefined'] },
+		0x1000, false) or { panic(err) }
+	assert undefined.matches.map(it.address) == ['0x1006']
+}
 
 fn test_find_memory_respects_origin_direction_and_full_match_bounds() {
 	s := Session{

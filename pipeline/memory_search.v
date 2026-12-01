@@ -19,6 +19,7 @@ pub:
 	byte_order       string
 	ignore_case      bool
 	escape_sequences bool
+	code_types       []string
 }
 
 pub struct MemorySearchResults {
@@ -176,6 +177,7 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 		}
 	}
 	if first_address >= stop_address { return MemorySearchResults{} }
+	spans := s.memory_search_spans(&query.code_types, first_address, stop_address)!
 	allows_zero := pattern.all(it.value == 0)
 	width := u64(pattern.len)
 	limit := if origin != none { 1 } else { query.limit }
@@ -192,28 +194,36 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 		stop := math.min(end - width + 1, stop_address)
 		scan_end := if allows_zero || stop < file_end { stop } else { file_end }
 		if start >= scan_end { continue }
-		padding := (alignment - start % alignment) % alignment
-		if padding >= scan_end - start { continue }
 		// Empty mappings may have an arbitrary file offset.
 		file_offset := if mapping.file_size == 0 { u64(0) } else { mapping.file_offset }
 		if file_offset > u64(s.img.data.len) || mapping.file_size > u64(s.img.data.len) - file_offset {
 			return error('Mapped file bytes are truncated.')
 		}
 		file := s.img.data[int(file_offset)..int(file_offset + mapping.file_size)]
-		first := start + padding
-		count := (scan_end - 1 - first) / alignment + 1
-		for step := u64(0); step < count; step++ {
-			position := if backward { count - 1 - step } else { step }
-			address := first + position * alignment
-			if address < file_end && !memory_pattern_matches(&file, address - mapping.va, &pattern) {
-				continue
+		begin := memory_span_index(&spans, start)
+		after := math.min(spans.len, memory_span_index(&spans, scan_end - 1) + 1)
+		for j in 0 .. after - begin {
+			span := spans[if backward { after - j - 1 } else { begin + j }]
+			lo := math.max(span.start, start)
+			hi := math.min(span.end, scan_end)
+			if lo >= hi { continue }
+			padding := (alignment - lo % alignment) % alignment
+			if padding >= hi - lo { continue }
+			first := lo + padding
+			count := (hi - 1 - first) / alignment + 1
+			for step := u64(0); step < count; step++ {
+				position := if backward { count - 1 - step } else { step }
+				address := first + position * alignment
+				if address < file_end && !memory_pattern_matches(&file, address - mapping.va, &pattern) {
+					continue
+				}
+				if matches.len == limit {
+					return MemorySearchResults{ matches: matches, next: '0x${address:x}' }
+				}
+				bytes := s.img.bytes_at(address, width)!
+				matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex() }
+				if origin != none { return MemorySearchResults{ matches: matches } }
 			}
-			if matches.len == limit {
-				return MemorySearchResults{ matches: matches, next: '0x${address:x}' }
-			}
-			bytes := s.img.bytes_at(address, width)!
-			matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex() }
-			if origin != none { return MemorySearchResults{ matches: matches } }
 		}
 	}
 	return MemorySearchResults{ matches: matches }

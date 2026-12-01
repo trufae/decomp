@@ -24,6 +24,7 @@ struct Request {
 	match_case       bool
 	ignore_case      bool
 	escape_sequences bool
+	code_types       []string
 	dynamic_labels   bool
 	minimum          string
 	maximum          string
@@ -388,6 +389,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				byte_order:       req.byte_order.clone()
 				ignore_case:      req.ignore_case
 				escape_sequences: req.escape_sequences
+				code_types:       req.code_types.clone()
 			}
 			if req.op == 'preview_memory_pattern' {
 				return json2.encode(pipeline.preview_memory_pattern(&query)!)

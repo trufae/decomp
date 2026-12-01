@@ -82,6 +82,9 @@ mut:
 	unsigned         bool
 	byte_order       string = 'little'
 	hex_byte_order   string = 'big'
+	instructions     bool   = true
+	defined_data     bool   = true
+	undefined_data   bool   = true
 }
 
 struct MemorySearchView {
@@ -145,13 +148,27 @@ fn (query &MemorySearchQuery) selected_byte_order() string {
 	return ''
 }
 
+fn (query &MemorySearchQuery) has_code_types() bool {
+	return query.instructions || query.defined_data || query.undefined_data
+}
+
+fn (query &MemorySearchQuery) selected_code_types() []string {
+	if query.instructions && query.defined_data && query.undefined_data { return []string{} }
+	mut types := []string{}
+	if query.instructions { types << 'instruction' }
+	if query.defined_data { types << 'defined' }
+	if query.undefined_data { types << 'undefined' }
+	return types
+}
+
 fn (query &MemorySearchQuery) search_request() ServiceRequest {
 	alignment := query.alignment.trim_space()
 	return ServiceRequest{
 		...query.pattern_request()
-		address:   query.start.trim_space()
-		end:       query.end.trim_space()
-		alignment: if alignment == '' { 1 } else { alignment.int() }
+		address:    query.start.trim_space()
+		end:        query.end.trim_space()
+		alignment:  if alignment == '' { 1 } else { alignment.int() }
+		code_types: query.selected_code_types()
 	}
 }
 
@@ -201,6 +218,7 @@ fn (mut view MemorySearchView) receive_pattern_preview(update Update) {
 
 fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	if app.format == '' || app.memory_search.busy || app.memory_search.pattern == '' { return }
+	if !app.memory_search.has_code_types() { return }
 	origin := app.memory_search.find_from.trim_space()
 	if move.directional() && origin == '' { return }
 	app.memory_search.show_recent = false
@@ -233,14 +251,15 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	app.memory_search.move = move
 	app.requests <- ServiceRequest{
 		...app.memory_search.pattern_request()
-		op:        if move.directional() { 'find_memory' } else { 'search_memory' }
-		address:   app.memory_search.start
-		end:       app.memory_search.end
-		resume:    resume
-		origin:    if move.directional() { origin } else { '' }
-		scope:     move.scope()
-		limit:     memory_search_page_size
-		alignment: alignment
+		op:         if move.directional() { 'find_memory' } else { 'search_memory' }
+		address:    app.memory_search.start
+		end:        app.memory_search.end
+		resume:     resume
+		origin:     if move.directional() { origin } else { '' }
+		scope:      move.scope()
+		limit:      memory_search_page_size
+		alignment:  alignment
+		code_types: app.memory_search.selected_code_types()
 	}
 }
 
@@ -356,6 +375,18 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		memory_search_find_from_id { app.memory_search.set_find_origin(ui2.text(event)) }
 		'memory-search-find-previous' { app.request_memory_search(.find_previous) }
 		'memory-search-find-next' { app.request_memory_search(.find_next) }
+		'memory-search-instructions', 'memory-search-defined', 'memory-search-undefined' {
+			match event {
+				'memory-search-instructions' {
+					app.memory_search.instructions = !app.memory_search.instructions
+				}
+				'memory-search-defined' {
+					app.memory_search.defined_data = !app.memory_search.defined_data
+				}
+				else { app.memory_search.undefined_data = !app.memory_search.undefined_data }
+			}
+			app.memory_search.clear_results()
+		}
 		'memory-search-found' {
 			if app.memory_search.find_match.address != '' {
 				app.open_memory_at(app.memory_search.find_match.address)
