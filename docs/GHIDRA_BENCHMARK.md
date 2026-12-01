@@ -94,8 +94,10 @@ unknown-instruction markers. The underlying instruction forms include
 The native `compare` command pairs functions across builds using symbols,
 exact recovered bytes and relocation-masked signatures. `cfg` exports
 function graphs with block instructions, branch directions, and switch
-slots as DOT or JSON. Remaining gaps include program-level difference
-merging, annotation transfer across versions, interactive debugging, and
+slots as DOT or JSON. `transfer` previews and applies eligible function and
+instruction annotations using the same matches. Remaining gaps include
+program-level difference merging, interactive match review, data and type
+migration, interactive debugging, and
 broader processor and loader coverage. [Program Diff](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/ProgramDiff/src/main/help/help/topics/Diff/Diff.htm), [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html), [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).
 
 ## Reproduce

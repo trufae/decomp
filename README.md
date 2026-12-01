@@ -273,6 +273,30 @@ retracts all properties of that subject. Records retain per-property `by` and
 `note` provenance through compaction. Projects use a versioned native format;
 an upstream Rust project's metadata file is not assumed compatible.
 
+### Transfer annotations between builds
+
+Initialize a project for the new image, then preview the transfer from the old
+image. Both project hashes must match their respective binaries.
+
+```sh
+./bin/decomp project init build/new
+./bin/decomp transfer build/old build/new --json
+./bin/decomp transfer build/old build/new --apply
+```
+
+`--source-project DIR` and `--project DIR` select the old and new project
+directories. The comparison uses discoveries from both images before project
+renaming. It can carry function names and comments across a unique symbol
+match even when the bytes changed. Signatures, parameter and frame annotations,
+and instruction comments require identical recovered code. A typed property
+also requires matching project declarations and field layouts. The preview
+lists conflicts, unchanged values, and skipped properties with their reasons.
+Globals, field assertions, and type headers require separate migration.
+
+`--apply` keeps existing destination values and transfers the eligible batch
+with the original author and note and a fresh destination fingerprint.
+Repeating a transfer reports already copied values as unchanged.
+
 ## Library recognition and debug input
 
 Bundled signatures load by default. `--libsig FILE` adds a database,

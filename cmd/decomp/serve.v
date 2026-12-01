@@ -362,11 +362,14 @@ fn mutate_request(mut state ServerState, req &Request, raw &string) !string {
 	has_record := req.record !is json2.Null
 	count := int(has_record) + int(req.records.len > 0) + int(req.types.len > 0)
 	if count != 1 { return error('give exactly one of record, records, or types') }
+	mut guard := project.lock_edits(&path, req.dry_run)!
+	defer { guard.release() }
 	if req.types.len > 0 {
 		if req.types.len > 65536 { return error('declaration exceeds 64 KiB') }
 		project.check_types_for_target(&path, &req.types, target_abi)!
 		if !req.dry_run {
 			project.append_types_for_target(&path, &req.types, target_abi)!
+			guard.release()
 			state.refresh()!
 		}
 		return '{"dry_run":${req.dry_run},"written":${!req.dry_run}}'
@@ -391,6 +394,7 @@ fn mutate_request(mut state ServerState, req &Request, raw &string) !string {
 	if !req.dry_run {
 		// The complete batch is validated before any record is appended.
 		project.append_records(&path, &records)!
+		guard.release()
 		state.refresh()!
 	}
 	return '{"dry_run":${req.dry_run},"records":${records.len},"written":${if req.dry_run {

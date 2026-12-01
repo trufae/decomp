@@ -1,0 +1,42 @@
+module main
+
+import json2
+import os
+import pipeline
+import project
+
+fn run_transfer(a &Args) ! {
+	options := comparison_options(a)
+	before := pipeline.open(&a.positionals[0], &options)!
+	after := pipeline.open(&a.positionals[1], &options)!
+	source := if a.has('source-project') {
+		a.option('source-project')
+	} else {
+		'${before.path}.fdproj'
+	}
+	destination := if a.has('project') { a.option('project') } else { '${after.path}.fdproj' }
+	if source.len == 0 || destination.len == 0 {
+		return error('project directories cannot be empty')
+	}
+	if os.real_path(source) == os.real_path(destination) {
+		return error('transfer requires distinct project directories')
+	}
+	from := project.load(&source, &before.img.data, false)!
+	mut guard := project.lock_edits(&destination, !a.has('apply'))!
+	defer { guard.release() }
+	mut to := project.load(&destination, &after.img.data, false)!
+	mut report, records := pipeline.transfer_annotations(&before, &after, &from, &to)!
+	if a.has('apply') {
+		to.append_transferred(&records, pipeline.image_project_abi(&after.img))!
+		report.written = records.len
+	}
+	if a.has('json') {
+		println(json2.encode(report))
+		return
+	}
+	println('status\tsource\tdestination\tproperty\tvalue\texisting\tevidence\tcode\treason')
+	for row in report.rows {
+		println('${row.status}\t${row.from}\t${row.to}\t${row.property}\t${json2.encode(row.value)}\t${json2.encode(row.existing)}\t${row.evidence}\t${row.code}\t${json2.encode(row.reason)}')
+	}
+	println('planned ${report.planned}, written ${report.written}')
+}

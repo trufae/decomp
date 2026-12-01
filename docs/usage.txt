@@ -7,6 +7,7 @@ Commands:
   memory-map    List mapped ranges, permissions and file backing (--json)
   bytes         Read mapped bytes (--address VA, --length N, --json)
   compare       Compare functions across two binaries (OLD NEW, --json)
+  transfer      Preview project annotation transfer (OLD NEW, --apply, --json)
   functions     List functions (--name SUBSTRING, --json)
   imports       Imported symbols and library interfaces (--name, --json)
   disasm        Disassemble (--function NAME or --address VA)
@@ -49,6 +50,9 @@ zero-fill and accept lengths from 1 through 65,536 bytes.
 Compare takes two binaries with the same architecture and calling convention.
 It matches unique symbols, exact recovered bytes, and masked code signatures,
 and reports ambiguous candidates. It accepts --no-debug and --no-gap-scan.
+Transfer uses verified projects at OLD.fdproj and NEW.fdproj by default.
+Use --source-project DIR and --project DIR to select their directories.
+Review the preview before adding --apply to write eligible properties.
 Unknown instructions and unresolved transfers remain explicit. Output is
 pseudocode; C type recovery is incomplete. Execution samples that need external
 models, unavailable memory or unknown semantics are reported as skipped.

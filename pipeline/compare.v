@@ -8,6 +8,7 @@ import image
 import libid
 
 pub struct ComparedFunction implements IClone {
+	va u64 @[skip]
 pub:
 	address      string
 	name         string
@@ -184,6 +185,7 @@ fn comparison_ambiguities(keys &[]ComparisonKey, used &[]bool, other &[]Comparis
 
 fn comparison_function(function &discover.Function) ComparedFunction {
 	return ComparedFunction{
+		va:           function.address
 		address:      '0x${function.address:x}'
 		name:         function.name.clone()
 		source:       function.source.clone()

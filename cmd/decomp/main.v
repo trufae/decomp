@@ -28,9 +28,10 @@ fn parse(argv &[]string) !Args {
 	if argv.len == 0 { return Args{ command: 'help' } }
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
-		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length']
+		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
+		'source-project']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
-		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only']
+		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -84,12 +85,15 @@ fn validate_options(a &Args) ! {
 	if a.has('no-debug') && a.has('pdb') { return error('--no-debug cannot be used with --pdb') }
 	common := if a.command == 'compare' {
 		['no-project', 'no-gap-scan', 'no-debug', 'help']
+	} else if a.command == 'transfer' {
+		['project', 'source-project', 'no-gap-scan', 'no-debug', 'help']
 	} else {
 		['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help', 'libsig', 'no-libsig',
 			'libsig-only', 'pdb', 'no-debug', 'no-strnames']
 	}
 	extra := match a.command {
 		'info', 'memory-map', 'compare' { ['json'] }
+		'transfer' { ['apply', 'json'] }
 		'bytes' { ['address', 'length', 'json'] }
 		'functions', 'imports', 'classes', 'class', 'globals' { ['json', 'name'] }
 		'disasm' { ['function', 'address'] }
@@ -117,10 +121,10 @@ fn validate_options(a &Args) ! {
 	if a.command == 'project' && a.positionals.len != 2 {
 		return error('project requires exactly ACTION FILE')
 	}
-	if a.command == 'compare' && a.positionals.len != 2 {
-		return error('compare requires exactly OLD NEW')
+	if a.command in ['compare', 'transfer'] && a.positionals.len != 2 {
+		return error('${a.command} requires exactly OLD NEW')
 	}
-	if a.command !in ['project', 'annotate', 'compare'] && a.positionals.len != 1 {
+	if a.command !in ['project', 'annotate', 'compare', 'transfer'] && a.positionals.len != 1 {
 		return error('${a.command} requires exactly one FILE')
 	}
 }
@@ -161,6 +165,10 @@ fn run(a &Args) ! {
 	validate_options(a)!
 	if a.command == 'compare' {
 		run_compare(a)!
+		return
+	}
+	if a.command == 'transfer' {
+		run_transfer(a)!
 		return
 	}
 	if a.command == 'project' {
@@ -432,6 +440,8 @@ fn run_project(a &Args) ! {
 		println('created ${path}')
 		return
 	}
+	mut guard := project.lock_edits(&path, action != 'compact')!
+	defer { guard.release() }
 	p := project.load(&path, &bytes, a.has('force'))!
 	img := image.parse(bytes.clone())!
 	match action {
@@ -455,6 +465,8 @@ fn run_annotate(a &Args) ! {
 	if a.positionals.len < 2 { return error('annotate requires a subject') }
 	path := project_path(a)
 	bytes := os.read_bytes(a.file)!
+	mut guard := project.lock_edits(&path, false)!
+	defer { guard.release() }
 	_ := project.load(&path, &bytes, a.has('force'))!
 	img := image.parse(bytes.clone())!
 	kind := a.positionals[1].clone()

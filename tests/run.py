@@ -83,7 +83,8 @@ for test in tests:
             output.unlink(missing_ok=True)
 if failed:
     sys.exit('FAILED: ' + ', '.join(failed))
-scripts = ['integration.py', 'arm64_integration.py', 'libsig_integration.py', 'project_subjects.py']
+scripts = ['integration.py', 'arm64_integration.py', 'libsig_integration.py', 'project_subjects.py',
+           'project_transfer.py']
 for script in scripts:
     arguments = [str(binary)] if script == 'libsig_integration.py' else []
     if not run_checked([sys.executable, str(root / 'tests' / script), *arguments], script):
