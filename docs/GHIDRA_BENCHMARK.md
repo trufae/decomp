@@ -384,6 +384,14 @@ while retaining both ELF fixture matches. A second Decomp process restored
 the saved order and visibility, and **Reset Columns** restored the defaults.
 [Ghidra table controls](https://ghidra.re/ghidra_docs/GhidraClass/Beginner/Introduction_to_Ghidra_Student_Guide.html)
 
+The native `-prod` **Export CSV…** action and Ghidra 12.2 exported the same
+two selected ELF match addresses and byte pairs in the same column order
+after normalizing address formatting. Decomp's unselected export wrote all
+602 matches from the fixture, and **Copy rows** placed the two checked rows
+on the clipboard. The check opened the system Save dialog separately and
+supplied destination paths for the automated file writes.
+[Ghidra table CSV export](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/GTableToCSV.java)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

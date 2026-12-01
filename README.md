@@ -343,6 +343,11 @@ Open **Columns…** beside the filter to show, hide, or reorder the result
 columns. Decomp saves the layout across launches. **Reset Columns** restores
 the five default columns and their order. Hiding the sorted column restores
 search order.
+Check rows and choose **Copy rows** for tab-separated text or **Export CSV…**
+for a file with column headers. With no rows checked, CSV export includes all
+results across pages, subject to the active filter. Both actions use the
+visible columns in table order. An ellipsis marks byte previews that end
+before the match does.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. Check rows and choose **Select in Memory** to highlight their
 full byte ranges. Overlapping and adjacent matches merge. **Search selection**

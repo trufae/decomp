@@ -7,13 +7,14 @@ const memory_search_filter_id = 'memory-search-filter'
 
 struct MemorySearchTable {
 mut:
-	text       string
-	column     MemorySearchColumn
-	descending bool
-	loading    bool
-	complete   bool
-	bulk       []ServiceMemoryBytes
-	rows       []ServiceMemoryBytes
+	text        string
+	column      MemorySearchColumn
+	descending  bool
+	loading     bool
+	complete    bool
+	export_path string
+	bulk        []ServiceMemoryBytes
+	rows        []ServiceMemoryBytes
 }
 
 fn (table &MemorySearchTable) active() bool {
@@ -22,6 +23,10 @@ fn (table &MemorySearchTable) active() bool {
 
 fn (table &MemorySearchTable) customized() bool {
 	return table.column != .search_order || table.text.trim_space() != ''
+}
+
+fn (table &MemorySearchTable) load_requested() bool {
+	return table.customized() || table.export_path != ''
 }
 
 fn (view &MemorySearchView) has_bulk_results() bool {
@@ -42,16 +47,19 @@ fn (hit &ServiceMemoryBytes) matches_result_filter(needle string, hex_needle str
 fn (mut view MemorySearchView) refresh_match_table() {
 	if !view.table.active() { return }
 	needle := utf8.to_lower(view.table.text.trim_space())
-	bulk := if view.combined {
+	rows := view.matches_with_directions(view.all_bulk_matches(), needle)
+	view.table.rows = ordered_memory_matches(rows, view.table.column, view.table.descending)
+	view.keep_visible_match_selection()
+}
+
+fn (view &MemorySearchView) all_bulk_matches() []ServiceMemoryBytes {
+	return if view.combined {
 		view.combined_rows
 	} else if view.table.complete {
 		view.table.bulk
 	} else {
 		view.result.matches
 	}
-	rows := view.matches_with_directions(bulk, needle)
-	view.table.rows = ordered_memory_matches(rows, view.table.column, view.table.descending)
-	view.keep_visible_match_selection()
 }
 
 fn (mut view MemorySearchView) keep_visible_match_selection() {
@@ -82,20 +90,24 @@ fn (mut app Workbench) update_memory_match_table() {
 		view.keep_visible_match_selection()
 		return
 	}
-	if !view.combined && !view.table.complete && (view.result.next != '' || view.previous.len > 0) {
-		if saved := view.bulk_request {
-			view.table.loading = true
-			view.busy = true
-			app.request_memory_replay_page(saved, '')
-			return
-		}
+	if !app.start_memory_table_load() { view.refresh_match_table() }
+}
+
+fn (mut app Workbench) start_memory_table_load() bool {
+	mut view := &app.memory_search
+	if view.combined || view.table.complete || (view.result.next == '' && view.previous.len == 0) {
+		return false
 	}
-	view.refresh_match_table()
+	saved := view.bulk_request or { return false }
+	view.table.loading = true
+	view.busy = true
+	app.request_memory_replay_page(saved, '')
+	return true
 }
 
 fn (mut app Workbench) receive_memory_table_page(update Update) {
 	mut view := &app.memory_search
-	if update.err != '' || !view.table.customized() {
+	if update.err != '' || !view.table.load_requested() {
 		view.table = MemorySearchTable{}
 		view.busy = false
 		view.note = update.err
@@ -114,4 +126,9 @@ fn (mut app Workbench) receive_memory_table_page(update Update) {
 	view.highlighted_bulk.clear()
 	view.highlights_dirty = true
 	view.refresh_match_table()
+	if view.table.export_path != '' {
+		path := view.table.export_path
+		view.table.export_path = ''
+		app.finish_memory_result_csv(path)
+	}
 }

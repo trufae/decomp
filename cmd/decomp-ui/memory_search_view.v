@@ -8,7 +8,8 @@ const memory_search_narrow_width = 420.0
 const memory_search_preview_height = 54.0
 const memory_search_recent_row_height = 46.0
 const memory_search_select_width = 30.0
-const memory_search_actions_width = 680.0
+const memory_search_actions_width = 884.0
+const memory_search_output_width = 620.0
 const memory_search_pager_width = 424.0
 const memory_search_filter_height = 34.0
 const memory_search_column_option_height = 32.0
@@ -383,7 +384,8 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	pager_height := if width < memory_search_pager_width { 31.0 } else { 0.0 }
 	results_height := if view.show_match_table() {
 		columns := memory_search_column_frames(view.columns.visible(), width - 24 - memory_search_select_width)
-		memory_search_filter_height + view.match_column_options_height(width) + 2 * columns.last().frame.y
+		memory_search_filter_height + view.match_column_options_height(width) + 2 * columns.last().frame.y +
+			if width < memory_search_output_width { 31.0 } else { 0.0 }
 	} else {
 		0.0
 	}
@@ -602,6 +604,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	action_y := status_y + if stack_actions { 31.0 } else { 0.0 }
 	stack_pager := show_results && has_pager && width < memory_search_pager_width
 	pager_y := action_y + if stack_pager { 31.0 } else { 0.0 }
+	stack_output := show_results && width < memory_search_output_width
+	filter_y := pager_y + 32 + if stack_output { 31.0 } else { 0.0 }
 	note := if view.merge.operation != .replace {
 		if view.merge.cancelled {
 			'Cancelling search combination…'
@@ -609,8 +613,10 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 			'Combining searches…'
 		}
 	} else if view.table.loading {
-		if !view.table.customized() {
+		if !view.table.load_requested() {
 			'Cancelling result loading…'
+		} else if view.table.export_path != '' {
+			'Loading all results for export…'
 		} else {
 			'Loading all search results…'
 		}
@@ -646,7 +652,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'Leave addresses blank to search all mapped ranges.'
 	}
 	mut children := []ui2.Element{}
-	columns_y := pager_y + 32 + if show_results { memory_search_filter_height } else { 0.0 }
+	columns_y := filter_y + if show_results { memory_search_filter_height } else { 0.0 }
 	list_y := columns_y + view.match_column_options_height(width)
 	list_frame := ui2.rect(12, list_y, width - 24, math.max(height - list_y - 12, 1))
 	if view.show_recent {
@@ -668,14 +674,28 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 			children << workspace_button('memory-search-next', 'Next', ui2.rect(width - 60, pager_y, 48, 26),
 				false, ready && view.result.next != '')
 		}
-		children << view.match_filter_controls(width, pager_y + 32, ready || view.table.loading)
+		export_x := if stack_output { width - 116 } else { remove_x - 242 }
+		button_y := if stack_output { pager_y + 31 } else { action_y }
+		children << [
+			ui2.Element{
+				...workspace_button('memory-search-copy-rows', 'Copy rows', ui2.rect(export_x - 97,
+					button_y, 91, 26), false, ready && view.selected_matches.len > 0 && ui2.clipboard_supported())
+				tooltip: 'Copy checked rows as tab-separated text'
+			},
+			ui2.Element{
+				...workspace_button('memory-search-export-csv', 'Export CSV…', ui2.rect(export_x, button_y, 104, 26),
+					false, ready && view.can_export_matches() && ui2.file_dialog_supported())
+				tooltip: 'Export checked rows, or all results when none are checked'
+			},
+		]
+		children << view.match_filter_controls(width, filter_y, ready || view.table.loading)
 		if view.show_columns {
 			children << view.match_column_options(width, columns_y, ready)
 		}
 		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
-		if has_pager { 422 } else { 298 }
+		if has_pager { 632 } else { 508 }
 	} else {
 		24
 	}
@@ -697,14 +717,14 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 			...ui2.text_field_with_change(memory_search_filter_id, 'Filter results', view.table.text,
 				ui2.rect(12, y, button_x - 18, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
-			enabled:             enabled
+			enabled:             enabled && view.table.export_path == ''
 			autocorrect:         false
 			accessibility_label: 'Filter results'
 			tooltip:             'Filter all results by address, bytes, value, label, or code unit'
 		},
 		workspace_button(action, title, ui2.rect(button_x, y, button_width, 28),
 			false, enabled && if view.table.loading {
-				view.table.customized()
+				view.table.load_requested()
 			} else {
 				view.table.text != ''
 			}),

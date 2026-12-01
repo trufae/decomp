@@ -2,7 +2,6 @@ module main
 
 import json2
 import os
-import rand
 import ui2
 
 const memory_search_column_order = [MemorySearchColumn.address, .bytes, .value, .label, .unit]
@@ -50,13 +49,10 @@ fn (app &Workbench) save_memory_search_columns() ! {
 	if app.preference_dir == '' { return }
 	os.mkdir_all(app.preference_dir, mode: 0o700)!
 	path := os.join_path(app.preference_dir, memory_search_column_preference)
-	temp := '${path}.${rand.uuid_v4()}.tmp'
-	defer { os.rm(temp) or {} }
-	os.write_file(temp, json2.encode(app.memory_search.columns,
+	write_memory_search_file(path, json2.encode(app.memory_search.columns,
 		escape_unicode: true
 		time_as_unix:   true
 	))!
-	os.mv(temp, path)!
 }
 
 fn (mut app Workbench) handle_memory_columns(event string) bool {
