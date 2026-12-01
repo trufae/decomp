@@ -154,6 +154,12 @@ fn listing_instruction_at(text string, location int) ?string {
 	return none
 }
 
+fn (app &Workbench) caret_instruction() ?string {
+	if app.page != .code || app.listing.text == '' { return none }
+	id := ui2.code_editor_text_id('listing-${app.generation}-${app.selected}')
+	return listing_instruction_at(app.listing.text, ui2.text_area_caret(id))
+}
+
 fn (mut app Workbench) show_annotations(instruction string) {
 	app.page = .annotations
 	app.annotations.instruction = instruction
@@ -182,11 +188,7 @@ fn (mut app Workbench) show_data_annotations(address string) {
 
 fn (mut app Workbench) handle_annotation_event(event string) bool {
 	if event == 'annotate-selection' || (event == 'workspace-annotations' && app.page != .annotations) {
-		mut instruction := ''
-		if app.page == .code && app.listing.text != '' {
-			id := ui2.code_editor_text_id('listing-${app.generation}-${app.selected}')
-			instruction = listing_instruction_at(app.listing.text, ui2.text_area_caret(id)) or { '' }
-		}
+		instruction := app.caret_instruction() or { '' }
 		app.show_annotations(instruction)
 		return true
 	}

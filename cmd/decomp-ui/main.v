@@ -53,6 +53,7 @@ mut:
 	bookmarks            BookmarksView
 	references           ReferencesView
 	flow                 ControlFlowView
+	instruction_info     InstructionInfoView
 	call_tree            CallTreeView
 	memory               MemoryView
 	memory_search        MemorySearchView
@@ -98,6 +99,7 @@ fn (mut app Workbench) open(path string) {
 	app.reset_parity_views()
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
+	app.instruction_info = InstructionInfoView{}
 	app.call_tree = CallTreeView{}
 	app.memory = MemoryView{}
 	app.memory_search = MemorySearchView{}
@@ -282,6 +284,9 @@ fn (mut app Workbench) collect_updates() {
 			.control_flow {
 				app.receive_control_flow(update)
 			}
+			.instruction_info {
+				app.receive_instruction_info(update)
+			}
 			.call_tree {
 				app.receive_call_tree(update)
 			}
@@ -378,6 +383,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_function_tag_event(event)
 		|| app.handle_reference_event(event) || app.handle_control_flow_event(event)
 		|| app.handle_call_tree_event(event)
+		|| app.handle_instruction_info_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
 		|| app.handle_program_text_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
@@ -432,6 +438,13 @@ fn on_key(event ui2.KeyEvent) {
 			ui2.consume_key()
 			ui2.refresh()
 		}
+		return
+	}
+	if app.page == .code && app.selected >= 0 && event.code == .i && (event.cmd || event.ctrl)
+		&& !event.shift && !event.alt {
+		ui2.consume_key()
+		app.handle_workbench_event('instruction-info-open')
+		ui2.refresh()
 		return
 	}
 	if event.code == .f && (event.cmd || event.ctrl) && event.shift && !event.alt {

@@ -35,6 +35,9 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 			address := if app.listing_site != '' { app.listing_site } else { function }
 			NavigationPoint{ page: app.page, function: function, address: address }
 		}
+		.instruction_info {
+			NavigationPoint{ page: app.page, function: function, address: app.instruction_info.address, selection: app.instruction_info.function_address }
+		}
 		.memory {
 			memory := &app.memory
 			address := if wanted := memory.wanted {
@@ -194,6 +197,7 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 			app.listing_site = point.address
 			app.reveal_listing_site = point.address != ''
 		}
+		.instruction_info { app.show_instruction_info(point.address, point.selection) }
 		.memory {
 			if address := parse_memory_address(point.address) {
 				app.inspect_memory(address)

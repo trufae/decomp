@@ -8,25 +8,26 @@ import ui2
 
 struct ServiceRequest {
 mut:
-	id              int
-	op              string
-	address         string
-	scope           string
-	calls           bool   @[omitempty]
-	length          int    @[omitempty]
-	grep            string @[omitempty]
-	name            string @[omitempty]
-	category        string @[omitempty]
-	encoding        string @[omitempty]
-	pattern         string @[omitempty]
-	end             string @[omitempty]
-	resume          string @[omitempty]
-	referenced_only bool   @[omitempty]
-	match_case      bool   @[omitempty]
-	cursor          int
-	limit           int = 5000
-	offset          int
-	max_bytes       int = 512 * 1024
+	id               int
+	op               string
+	address          string
+	function_address string @[omitempty]
+	scope            string
+	calls            bool   @[omitempty]
+	length           int    @[omitempty]
+	grep             string @[omitempty]
+	name             string @[omitempty]
+	category         string @[omitempty]
+	encoding         string @[omitempty]
+	pattern          string @[omitempty]
+	end              string @[omitempty]
+	resume           string @[omitempty]
+	referenced_only  bool   @[omitempty]
+	match_case       bool   @[omitempty]
+	cursor           int
+	limit            int = 5000
+	offset           int
+	max_bytes        int = 512 * 1024
 }
 
 struct ServiceReply[T] {
@@ -176,6 +177,7 @@ enum UpdateKind {
 	pseudocode
 	reference_sites
 	control_flow
+	instruction_info
 	call_tree
 	memory_map
 	memory_bytes
@@ -200,6 +202,7 @@ struct Update {
 	frame_slots       []ServiceFrameSlot
 	references        ServiceReferences
 	flow              ControlFlowGraph
+	instruction_info  InstructionDetails
 	call_tree         ServiceCallTreePage
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
@@ -272,6 +275,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .go_to, query: request.name, jump_results: result })
+			continue
+		}
+		if request.op == 'instruction_info' {
+			update := Update{ kind: .instruction_info, address: request.address, scope: request.function_address }
+			details := service.call[InstructionDetails](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, instruction_info: details })
 			continue
 		}
 		if request.op in ['function_annotations', 'line_annotations', 'global_annotations'] {

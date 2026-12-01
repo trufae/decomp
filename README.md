@@ -186,6 +186,14 @@ an executable onto the window. The app defaults to `main` when discovered.
 Keep `decomp-ui` and `decomp` in the same directory. The **Code** tab gets
 disassembly and pseudocode from the CLI over a read-only stdio session.
 
+### Instruction info
+
+Place the caret on a disassembly instruction and click **Info…** or press
+**Command/Ctrl + I**. The inspector shows the instruction bytes, operands,
+register and memory effects, control flow, and encoding fields. **Previous**
+and **Next** move in listing order. Open the instruction in Code or Memory,
+or follow its mapped direct target or the first mapped memory operand.
+
 ### Function tags
 
 Open **Tags…** in Disassembly or **Function Tags** in Annotations. Create a
@@ -598,6 +606,10 @@ The `references` operation takes `address` and a `scope` of `to`, `from`, or
 `function`. It returns individual recovered reference sites, including their
 source instruction and owning function when available. Results support
 `cursor` and `limit`.
+
+`instruction_info` accepts an exact decoded instruction `address` and an
+optional `function_address` to identify its listing when code is shared. It
+returns bytes, operand metadata, effects, flow, and listing neighbors.
 
 `call_tree` takes an exact function entry `address` and a `scope` of
 `incoming` or `outgoing`. It returns call links in instruction address

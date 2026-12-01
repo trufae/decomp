@@ -214,6 +214,13 @@ fn build() ui2.Element {
 		.code {
 			children << app.function_panel(ui2.rect(13, body_y, side, body_height))
 			mut actions := []ui2.Element{}
+			if first_width >= 446 && app.selected >= 0 {
+				actions << ui2.Element{
+					...workspace_button('instruction-info-open', 'Info…',
+						ui2.rect(first_width - 344, 3, 56, 27), false, true)
+					tooltip: 'Instruction Info (Command or Control + I)'
+				}
+			}
 			if first_width >= 415 && app.selected >= 0 {
 				actions << workspace_button('workspace-function-tags', 'Tags…',
 					ui2.rect(first_width - 282, 3, 64, 27), false, true)
@@ -238,6 +245,7 @@ fn build() ui2.Element {
 			app.schedule_listing_reveal('listing-${selection}')
 			children << app.decompiler_panel(selection, second)
 		}
+		.instruction_info { children << app.instruction_info_panel(tool_frame) }
 		.annotations {
 			if app.annotations.data_address != '' {
 				children << app.annotation_panel(tool_frame)

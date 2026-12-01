@@ -208,6 +208,27 @@ assert jump_replies[3]['result']['total'] == 1  # The file symbol and recovered 
 assert jump_replies[3]['result']['matches'][0]['address'] == sum_address
 assert jump_replies[4]['result']['matches'][0]['function_address'] == ''
 assert all(not reply['ok'] for reply in jump_replies[5:])
+assert 'instruction_info' in read_only[6]['result']['operations']
+inspection_requests = [
+    {'address': instruction, 'function_address': sum_address},
+    {'address': instruction},
+    {'address': interior},
+    {'address': instruction, 'function_address': named['main']['address']},
+]
+inspections = list(map(json.loads, run(
+    'serve', fixture, '--read-only', input='\n'.join(
+        json.dumps({'id': i, 'op': 'instruction_info', **query})
+        for i, query in enumerate(inspection_requests)) + '\n',
+).splitlines()))
+info = inspections[0]['result']
+expected_bytes = dict(instruction_rows)[instruction]
+assert info == inspections[1]['result']
+assert info['address'] == instruction and info['function_address'] == sum_address
+assert info['hex'] == expected_bytes and info['length'] == len(expected_bytes) // 2
+assert any(row.startswith(f'  {instruction}  {expected_bytes}') and row.endswith(info['text'])
+           for row in disasm.splitlines())
+assert info['encoding'] and info['flow'] and isinstance(info['operands'], list)
+assert not inspections[2]['ok'] and not inspections[3]['ok']
 assert not project_dir.exists()
 assert json.loads(run('project', 'types', fixture, '--dir', project_dir, '--json')) == {
     'has_project': False, 'text': '', 'revision': '',

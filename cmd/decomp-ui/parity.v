@@ -9,6 +9,7 @@ import ui2
 
 enum WorkbenchPage {
 	code
+	instruction_info
 	annotations
 	function_tags
 	types

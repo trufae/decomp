@@ -19,14 +19,25 @@ pub:
 	total   int
 }
 
-fn disassembly_has_address(f &discover.Function, address u64) bool {
-	for block in f.blocks {
+struct InstructionSlot {
+	block    int
+	position int
+}
+
+fn disassembly_instruction(f &discover.Function, address u64) ?InstructionSlot {
+	for index, block in f.blocks {
 		if address < block.address || address >= block.end_address { continue }
-		for id in block.instructions {
-			if f.instructions[id].address == address { return true }
+		for position, id in block.instructions {
+			if f.instructions[id].address == address {
+				return InstructionSlot{ block: index, position: position }
+			}
 		}
 	}
-	return false
+	return none
+}
+
+fn disassembly_has_address(f &discover.Function, address u64) bool {
+	return disassembly_instruction(f, address) != none
 }
 
 fn (s &Session) instruction_owner(address u64) ?int {
