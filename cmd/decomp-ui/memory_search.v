@@ -116,7 +116,9 @@ mut:
 	hide_search       bool
 	hide_options      bool
 	auto_selection    bool = true
+	seed_from_range   bool = true
 	memory_selection  []MemorySelection
+	selection_seed    ?MemorySearchSeed
 	find_from         string
 	find_matches      map[string]ServiceMemoryBytes
 	find_order        []string
@@ -430,7 +432,11 @@ fn (mut app Workbench) receive_memory_search(update Update) {
 
 fn (mut app Workbench) open_memory_search() {
 	if app.page != .memory_search && !app.memory_search.busy {
-		if app.page == .memory { app.sync_memory_search_selection() }
+		app.memory_search.selection_seed = none
+		if app.page == .memory {
+			app.sync_memory_search_selection()
+			app.memory_search.prepare_selection_seed(app.memory.selected_ranges())
+		}
 		origin := app.go_to_origin()
 		address := go_to_start(&origin)
 		if address != '' {
@@ -569,6 +575,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 			}
 		}
 		'memory-search-auto-selection' { app.toggle_memory_search_auto_selection() }
+		'memory-search-fill-from-selection' { app.toggle_memory_search_selection_seed() }
 		'memory-search-instructions', 'memory-search-defined', 'memory-search-undefined' {
 			match event {
 				'memory-search-instructions' {

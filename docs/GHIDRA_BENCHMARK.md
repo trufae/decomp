@@ -304,6 +304,14 @@ Decomp process respected the disabled preference, and **Search selection**
 still applied the selected range on demand.
 [Ghidra automatic selection restriction](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Search_Controls)
 
+**Fill pattern from selection** prefilled `ab 7a bc` from three selected
+ELF bytes in Decomp's native `-prod` UI. Ghidra 12.2 documents a
+prepopulation preference. The Ghidra check used its program memory reader
+and Hex matcher and agreed on the bytes, mask `ffffff`, and only hit at
+`0x202184`. The native check also preserved an edited pattern and respected
+the saved opt-out after relaunch.
+[Ghidra memory search options](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemorySearchOptions.java)
+
 **Remove selected** was verified in Decomp's native `-prod` UI and against
 Ghidra 12.2's memory search results model on a 103-match ELF fixture. Both
 started with 103 matches, left 101 after removing the first two, and restored

@@ -325,6 +325,9 @@ selection** is on by default. Opening **Search Memory** from **Memory** with a
 new selection enables **Selection only**. Turn off **Selection only** to restore
 your manual bounds and region options. Decomp remembers the automatic setting
 across launches. **Search selection** enables **Selection only** directly.
+**Fill pattern from selection** fills an empty pattern with one to nine
+contiguous selected bytes in Hex format when you open **Search Memory** from
+**Memory**. It is on by default and remembers your preference across launches.
 Toggle **Instructions**, **Defined data**, and **Undefined data** to filter
 matches by their starting byte. Defined data uses the same object symbols,
 pointer and import slots, and saved types as **Defined Data**.

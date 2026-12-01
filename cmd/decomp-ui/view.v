@@ -288,6 +288,7 @@ fn build() ui2.Element {
 		.checksums { children << app.checksums_panel(tool_frame) }
 		.sections { children << app.sections_panel(tool_frame) }
 		.memory_search {
+			app.request_memory_search_seed()
 			app.request_memory_pattern_preview()
 			children << app.memory_search_panel(tool_frame)
 		}

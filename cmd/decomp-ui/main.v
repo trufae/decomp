@@ -117,6 +117,7 @@ fn (mut app Workbench) open(path string) {
 	app.memory_search = MemorySearchView{
 		show_highlights: app.memory_search.show_highlights
 		auto_selection:  app.memory_search.auto_selection
+		seed_from_range: app.memory_search.seed_from_range
 		columns:         app.memory_search.columns
 		navigation:      MemorySearchNavigation{ double_click: app.memory_search.navigation.double_click }
 	}
@@ -339,6 +340,9 @@ fn (mut app Workbench) collect_updates() {
 			}
 			.memory_bytes {
 				app.receive_memory_bytes(update)
+			}
+			.memory_seed_bytes {
+				app.receive_memory_search_seed(update)
 			}
 			.sections_page {
 				app.receive_sections(update)
@@ -692,6 +696,7 @@ fn main() {
 	app.load_memory_search_columns()
 	app.load_memory_search_navigation()
 	app.load_memory_search_auto_selection()
+	app.load_memory_search_selection_seed()
 	app.refresh_accounts()
 	if os.args.len == 2 {
 		app.open(os.args[1])

@@ -25,6 +25,7 @@ mut:
 	resume           string   @[omitempty]
 	origin           string   @[omitempty]
 	find_in_listing  bool     @[skip]
+	seed_pattern     bool     @[skip]
 	referenced_only  bool     @[omitempty]
 	match_case       bool     @[omitempty]
 	ignore_case      bool     @[omitempty]
@@ -209,6 +210,7 @@ enum UpdateKind {
 	sections_page
 	section_details
 	memory_bytes
+	memory_seed_bytes
 	checksums
 	memory_search
 	memory_pattern
@@ -428,11 +430,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 			continue
 		}
 		if request.op == 'bytes' {
+			update := Update{
+				kind:   if request.seed_pattern { .memory_seed_bytes } else { .memory_bytes }
+				cursor: request.cursor
+			}
 			result := service.call[ServiceMemoryBytes](request) or {
-				publish(cancel, updates, Update{ kind: .memory_bytes, err: err.msg() })
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .memory_bytes, memory_bytes: result })
+			publish(cancel, updates, Update{ ...update, memory_bytes: result })
 			continue
 		}
 		if request.op == 'checksums' {

@@ -47,6 +47,11 @@ fn memory_search_preview(hex string) string {
 
 fn (view &MemorySearchView) pattern_preview(frame ui2.Rect) ui2.Element {
 	box := ui2.BoxStyle{ bg: workspace_bg, radius: 5 }
+	if view.selection_seed != none {
+		return ui2.view('', frame, box, [
+			label('Reading selected bytes…', 8, 2, frame.width - 16, frame.height - 4, 12, muted, false),
+		])
+	}
 	if view.preview_error != '' {
 		message := ui2.label('', view.preview_error, ui2.rect(8, 2, frame.width - 16, frame.height - 4),
 			ui2.TextStyle{ color: text_fg, size: 12, lines: 3 })
@@ -521,8 +526,11 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 	selection_height := if narrow { 34.0 } else { 0.0 }
 	stack_auto_selection := width < 630
 	auto_selection_y := y + selection_height + if stack_auto_selection { 34.0 } else { 0.0 }
-	options_y := auto_selection_y + 35
-	filter_y := auto_selection_y + 40 + memory_search_options_height(view.encoding)
+	auto_selection_x := if stack_auto_selection { 12.0 } else { 392.0 }
+	stack_selection_seed := width < auto_selection_x + 492
+	selection_seed_y := auto_selection_y + if stack_selection_seed { 34.0 } else { 0.0 }
+	options_y := selection_seed_y + 35
+	filter_y := selection_seed_y + 40 + memory_search_options_height(view.encoding)
 	filter_height := if narrow { 69.0 } else { 35.0 }
 	regions_y := filter_y + filter_height
 	stack_highlights := width < 503
@@ -538,8 +546,14 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 			ready && (selection_only || app.memory.selected_ranges().len > 0)),
 		ui2.Element{
 			...diff_option('memory-search-auto-selection', 'Auto-restrict to selection', view.auto_selection,
-				ui2.rect(if stack_auto_selection { 12 } else { 392 }, auto_selection_y, 226, 28), ready)
+				ui2.rect(auto_selection_x, auto_selection_y, 226, 28), ready)
 			tooltip: 'Use the active range when opening Search Memory from Memory'
+		},
+		ui2.Element{
+			...diff_option('memory-search-fill-from-selection', 'Fill pattern from selection', view.seed_from_range,
+				ui2.rect(if stack_selection_seed { 12 } else { auto_selection_x + 232 }, selection_seed_y,
+					248, 28), ready)
+			tooltip: 'Fill an empty pattern with up to nine contiguous selected bytes when opening Search Memory'
 		},
 		diff_option('memory-search-instructions', 'Instructions', view.instructions,
 			ui2.rect(12, filter_y, 111, 28), ready),
