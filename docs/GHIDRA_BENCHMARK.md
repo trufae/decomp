@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.047 s | 9/9 · 4.159 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.048 s | 9/9 · 4.242 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.048 s | 8/9 · 3.785 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.046 s | 8/9 · 3.643 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.079 s · 2 marked | 9/9 · 4.095 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.153 s | 9/9 · 7.056 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.076 s | 9/9 · 6.066 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.076 s | 8/9 · 5.388 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.066 s | 8/9 · 5.102 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.124 s · 2 marked | 9/9 · 6.506 s |
 
 ## Initial results
 
@@ -125,6 +125,11 @@ The desktop Memory tab shows file-backed bytes and zero-fill from the mapped
 image. On the extended ELF fixture, Decomp and Ghidra agreed at the sampled
 file-backed addresses, the start and end of zero-fill, and the first unmapped
 address at `0x402130`.
+
+The **Defined Data** browser in Memory shows sized symbols, loader slots, and
+project-defined global types. With equivalent explicit definitions on a
+synthetic x86-64 ELF, both tools showed the same eight struct bytes and field
+offsets, a 48-byte array of 24 elements, and the same code pointer destination.
 
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at

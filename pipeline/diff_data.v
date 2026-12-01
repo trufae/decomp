@@ -98,8 +98,13 @@ fn resolve_data_type(text &string, types &project.TypeLibrary) !DataTypeLayout {
 
 fn collect_project_data(img &image.Image, p &project.Project, types &project.TypeLibrary, origin u64, end u64, mut units map[u64]DataUnitFact) ! {
 	facts := p.effective()
+	subjects := p.subjects()
+	collect_typed_data(img, &subjects, &facts, types, origin, end, mut units)!
+}
+
+fn collect_typed_data(img &image.Image, subjects &[]project.Subject, facts &map[string]project.Facts, types &project.TypeLibrary, origin u64, end u64, mut units map[u64]DataUnitFact) ! {
 	mut layouts := map[string]DataTypeLayout{}
-	for subject in p.subjects() {
+	for subject in *subjects {
 		if subject.kind != .global || subject.address < origin || subject.address - origin >= end {
 			continue
 		}

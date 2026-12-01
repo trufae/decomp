@@ -250,6 +250,12 @@ hexadecimal and ASCII. **Previous** and **Next** move between pages of mapped
 bytes. Select a byte to see its virtual address and file offset or zero-fill
 status. **Find References** looks up incoming references to the selected byte.
 
+Choose **Defined Data** in Memory to browse sized symbols, loader slots, and
+saved global types. Filter by name, address, or type, and select an entry to
+see its byte preview and the fields or elements of its saved type. Open the
+exact bytes, incoming references, data annotation, or a resolved pointer
+target from the detail pane.
+
 Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
 `48 8? ??`, where each `?` matches one nibble, or select **UTF-8** or
 **UTF-16LE** for case-sensitive literal text. Optional start and exclusive end
@@ -624,6 +630,11 @@ with the row's address and encoding to get its full value.
 optional `category` of `functions`, `data`, `imports`, or `exports`.
 Rows retain same-address aliases and distinguish mapped locations from
 forwarded exports.
+
+`data_page` accepts `cursor`, `limit`, a case-insensitive `grep`, and an optional
+`category` of `typed`, `objects`, or `slots`. Pass an exact row `address` to
+`data_details` for its backing, byte preview, typed components, and resolved
+pointer or resolver destination.
 
 `serve BINARY --read-only` exposes the inspection operations and prepares
 whole-program facts on the first request that needs them.

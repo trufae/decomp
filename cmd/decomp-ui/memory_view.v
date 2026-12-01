@@ -191,14 +191,16 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	wide := frame.width >= 390
 	references_width := if wide { 112.0 } else { 89.0 }
 	address := '0x${memory.selection:x}'
-	title := if has_bytes {
+	title := if has_bytes && frame.width >= 475 {
 		end := memory.page.start + u64(memory.page.length) - 1
 		'Memory Bytes  ·  0x${memory.page.start:x} – 0x${end:x}'
 	} else {
 		'Memory Bytes'
 	}
 	mut children := [
-		label(title, 12, 5, frame.width - 24, 27, 14, text_fg, true),
+		label(title, 12, 5, frame.width - 132, 27, 14, text_fg, true),
+		workspace_button('workspace-defined-data', 'Defined Data…', ui2.rect(frame.width - 114, 5, 102, 27),
+			false, app.format != ''),
 		ui2.Element{
 			...ui2.text_field_with_change_and_submit(memory_address_id, 'memory-go',
 				'Image address, e.g. 0x401000', memory.query,

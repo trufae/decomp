@@ -49,6 +49,18 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 			}
 			NavigationPoint{ page: app.page, function: function, address: address }
 		}
+		.defined_data {
+			view := &app.defined_data
+			row := app.selected_defined_data() or { DefinedDataRow{} }
+			NavigationPoint{
+				page:      app.page
+				function:  function
+				query:     view.applied_query
+				category:  view.applied_category
+				cursor:    view.cursor
+				selection: row.address
+			}
+		}
 		.references {
 			view := &app.references
 			selection := if site := app.selected_reference() {
@@ -165,6 +177,7 @@ fn (app &Workbench) can_navigate(forward bool) bool {
 	// on its stack until its browser can accept the restored query.
 	return match stack.last().page {
 		.references { !app.references.busy }
+		.defined_data { !app.defined_data.busy }
 		.symbols { !app.symbol_browser.busy }
 		.strings { app.string_browser.pending == .idle }
 		.bookmarks { !app.bookmarks.busy }
@@ -256,6 +269,20 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 				}
 			}
 		}
+		.defined_data {
+			view := &app.defined_data
+			reload := !view.loaded || view.applied_query != point.query
+				|| view.applied_category != point.category || view.cursor != point.cursor
+			app.defined_data.query = point.query
+			app.defined_data.category = point.category
+			app.history.pending = point
+			if reload {
+				app.request_defined_data(point.cursor)
+			} else {
+				app.restore_result_selection(.defined_data)
+				app.request_defined_data_details()
+			}
+		}
 		.symbols {
 			view := &app.symbol_browser
 			reload := !view.loaded || view.applied_query != point.query || view.category != point.category || view.cursor != point.cursor
@@ -312,6 +339,17 @@ fn (mut app Workbench) restore_result_selection(page WorkbenchPage) {
 			index := app.flow.layout.nodes.map(it.address).index(point.selection)
 			app.flow.selected = if index >= 0 { index } else { app.flow.layout.entry }
 			app.flow.reveal = true
+		}
+		.defined_data {
+			index := app.defined_data.result.rows.map(it.address).index(point.selection)
+			if index >= 0 {
+				app.select_defined_data(index)
+				y := f64(index) * defined_data_row_height
+				if y < app.defined_data.scroll || y + defined_data_row_height > app.defined_data.scroll + app.defined_data.viewport {
+					app.defined_data.scroll = y
+					ui2.scroll_to_offset(defined_data_list_id, y)
+				}
+			}
 		}
 		.symbols {
 			index := app.symbol_browser.rows.map(symbol_navigation_key(it)).index(point.selection)

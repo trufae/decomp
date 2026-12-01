@@ -74,6 +74,10 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     data_requests = [
         {'id': 'data', 'op': 'global_annotations', 'address': counter},
         {'id': 'symbols', 'op': 'symbols_page', 'category': 'data', 'name': 'allocation_count'},
+        {'id': 'objects', 'op': 'data_page', 'category': 'objects', 'grep': counter, 'limit': 1},
+        {'id': 'typed', 'op': 'data_page', 'category': 'typed', 'grep': 'ALLOCATION_COUNT'},
+        {'id': 'details', 'op': 'data_details', 'address': counter},
+        {'id': 'interior', 'op': 'data_details', 'address': hex(int(counter, 16) + 1)},
         {'id': 'code', 'op': 'global_annotations', 'address': function},
         {'id': 'unmapped', 'op': 'global_annotations', 'address': '0xffffffffffffffff'},
     ]
@@ -87,6 +91,11 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
         'name': '', 'type': '', 'comment': '', 'display_name': 'g_counter', 'has_project': True, 'can_rename': True,
     }
     assert not before_data['code']['ok'] and not before_data['unmapped']['ok']
+    object_row = before_data['details']['result']['row']
+    assert object_row == {'address': counter, 'size': 4, 'kind': 'object', 'name': 'g_counter',
+                          'type': '', 'alignment': 0}
+    assert before_data['objects']['result'] == {'rows': [object_row], 'total': 1}
+    assert before_data['typed']['result']['total'] == 0 and not before_data['interior']['ok']
     data_note = 'Number of allocations\nUpdated by node_new'
     run('annotate', binary, 'global', counter, '--name', 'allocation_count', '--type', 'int32_t', '--comment', data_note)
     with_data = data_query()
@@ -96,6 +105,15 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     }
     alias = with_data['symbols']['result']['symbols'][0]
     assert alias['address'] == counter and alias['mapped'] and alias['source'] == 'project'
+    details = with_data['details']['result']
+    assert details['row'] == {**object_row, 'kind': 'project', 'name': 'allocation_count',
+                              'type': 'int32_t', 'alignment': 4}
+    assert with_data['typed']['result'] == {'rows': [details['row']], 'total': 1}
+    assert with_data['objects']['result']['total'] == 0
+    assert details['comment'] == data_note and details['file_bytes'] == 0
+    assert details['preview_length'] == 4 and '00 00 00 00' in details['bytes']
+    assert details['components'] == [{'name': 'Value', 'offset': 0, 'size': 4,
+                                       'type': 'int32_t', 'value': '0'}]
     jump = {'id': 1, 'op': 'go_to', 'name': 'allocation_count'}
     lookup = lambda: json.loads(run('serve', binary, '--read-only', input=json.dumps(jump) + '\n'))['result']
     assert lookup()['matches'] == [{'address': counter, 'function_address': '', 'name': 'allocation_count'}]

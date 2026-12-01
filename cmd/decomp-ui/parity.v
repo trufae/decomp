@@ -17,6 +17,7 @@ enum WorkbenchPage {
 	call_tree
 	references
 	memory
+	defined_data
 	memory_search
 	program_text
 	strings

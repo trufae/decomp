@@ -54,6 +54,7 @@ mut:
 	references           ReferencesView
 	flow                 ControlFlowView
 	instruction_info     InstructionInfoView
+	defined_data         DefinedDataView
 	call_tree            CallTreeView
 	memory               MemoryView
 	memory_search        MemorySearchView
@@ -100,6 +101,7 @@ fn (mut app Workbench) open(path string) {
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
 	app.instruction_info = InstructionInfoView{}
+	app.defined_data = DefinedDataView{}
 	app.call_tree = CallTreeView{}
 	app.memory = MemoryView{}
 	app.memory_search = MemorySearchView{}
@@ -207,6 +209,9 @@ fn (mut app Workbench) collect_updates() {
 				if app.page == .types {
 					app.ensure_project_types()
 				}
+				if app.page == .defined_data {
+					app.show_defined_data()
+				}
 				if app.page == .memory {
 					app.request_memory_map()
 				}
@@ -286,6 +291,12 @@ fn (mut app Workbench) collect_updates() {
 			}
 			.instruction_info {
 				app.receive_instruction_info(update)
+			}
+			.defined_data {
+				app.receive_defined_data(update)
+			}
+			.data_details {
+				app.receive_defined_data_details(update)
 			}
 			.call_tree {
 				app.receive_call_tree(update)
@@ -385,6 +396,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_call_tree_event(event)
 		|| app.handle_instruction_info_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
+		|| app.handle_defined_data_event(event)
 		|| app.handle_program_text_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
 		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
@@ -514,6 +526,10 @@ fn on_scroll(id string) {
 	}
 	if id == frame_list_id {
 		app.scroll_frame_slots()
+		return
+	}
+	if id == defined_data_list_id {
+		app.scroll_defined_data()
 		return
 	}
 	if id == symbol_list_id {

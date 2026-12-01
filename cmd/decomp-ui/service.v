@@ -178,6 +178,8 @@ enum UpdateKind {
 	reference_sites
 	control_flow
 	instruction_info
+	defined_data
+	data_details
 	call_tree
 	memory_map
 	memory_bytes
@@ -203,6 +205,8 @@ struct Update {
 	references        ServiceReferences
 	flow              ControlFlowGraph
 	instruction_info  InstructionDetails
+	defined_data      DefinedDataPage
+	data_details      DefinedDataDetails
 	call_tree         ServiceCallTreePage
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
@@ -275,6 +279,24 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .go_to, query: request.name, jump_results: result })
+			continue
+		}
+		if request.op == 'data_page' {
+			update := Update{ kind: .defined_data, cursor: request.cursor }
+			result := service.call[DefinedDataPage](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, defined_data: result })
+			continue
+		}
+		if request.op == 'data_details' {
+			update := Update{ kind: .data_details, address: request.address }
+			details := service.call[DefinedDataDetails](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, data_details: details })
 			continue
 		}
 		if request.op == 'instruction_info' {
