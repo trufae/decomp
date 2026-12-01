@@ -198,20 +198,34 @@ fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id str
 
 fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBytes) ui2.Element {
 	width := frame.width - memory_search_select_width
-	columns := memory_search_columns(width, matches.any(it.value != ''))
-	header_height := 25.0
+	columns := memory_search_columns(width, view.table.column == .value || matches.any(it.value != ''))
+	header_height := if columns.compact { 50.0 } else { 25.0 }
 	mut header := [
-		label('Address', 10, 0, columns.bytes_x - 20, header_height, 12, muted, true),
-		label('Bytes', columns.bytes_x, 0, columns.value_x - columns.bytes_x, header_height, 12, muted, true),
+		view.match_sort_header(.address, 'Address', ui2.rect(0, 0, columns.bytes_x - 10, 25), matches.len),
+		view.match_sort_header(.bytes, 'Bytes', ui2.rect(columns.bytes_x - 10, 0,
+			columns.value_x - columns.bytes_x, 25), matches.len),
 	]
-	if !columns.compact {
+	if columns.compact {
+		field_width := width / if columns.has_value { 3.0 } else { 2.0 }
+		mut field_x := 0.0
 		if columns.has_value {
-			header << label('Match value', columns.value_x, 0, columns.label_x - columns.value_x,
-				header_height, 12, muted, true)
+			header << view.match_sort_header(.value, 'Value', ui2.rect(0, 25, field_width, 25), matches.len)
+			field_x = field_width
 		}
 		header << [
-			label('Label', columns.label_x, 0, columns.unit_x - columns.label_x, header_height, 12, muted, true),
-			label('Code unit', columns.unit_x, 0, width - columns.unit_x, header_height, 12, muted, true),
+			view.match_sort_header(.label, 'Label', ui2.rect(field_x, 25, field_width, 25), matches.len),
+			view.match_sort_header(.unit, 'Code unit', ui2.rect(field_x + field_width, 25, field_width, 25), matches.len),
+		]
+	} else {
+		if columns.has_value {
+			header << view.match_sort_header(.value, 'Match value', ui2.rect(columns.value_x - 10,
+				0, columns.label_x - columns.value_x, 25), matches.len)
+		}
+		header << [
+			view.match_sort_header(.label, 'Label', ui2.rect(columns.label_x - 10, 0,
+				columns.unit_x - columns.label_x, 25), matches.len),
+			view.match_sort_header(.unit, 'Code unit', ui2.rect(columns.unit_x - 10, 0,
+				width - columns.unit_x + 10, 25), matches.len),
 		]
 	}
 	layout := ui2.virtual_list_fixed(matches.len, columns.row_height, 0) or { panic(err) }
@@ -235,7 +249,7 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBy
 		ui2.view('', ui2.rect(0, 0, frame.width, header_height), ui2.BoxStyle{ bg: header_bg }, [
 			ui2.Element{
 				...diff_option('memory-search-select-all', '', matches.len > 0 && view.selected_matches.len == matches.len,
-					ui2.rect(7, 0, 23, header_height), !view.busy && matches.len > 0)
+					ui2.rect(7, 0, 23, 25), !view.busy && matches.len > 0)
 				accessibility_label: 'Select all visible matches'
 				tooltip:             'Select or clear the matches in the results list'
 			},
@@ -243,6 +257,38 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBy
 		]),
 		ui2.Element{ ...list, persistent_scrollbars: true },
 	])
+}
+
+fn (view &MemorySearchView) match_sort_header(column MemorySearchColumn, title string, frame ui2.Rect, count int) ui2.Element {
+	active := view.table.column == column
+	indicator := if !active {
+		''
+	} else if view.table.descending {
+		' ↓'
+	} else {
+		' ↑'
+	}
+	name := if column == .value { 'Match value' } else { title }
+	direction := if !active {
+		'Search order'
+	} else if view.table.descending {
+		'Descending'
+	} else {
+		'Ascending'
+	}
+	return ui2.Element{
+		...ui2.button_view('${memory_search_sort_prefix}${column}', frame, ui2.BoxStyle{
+			bg:     if active { selected_bg } else { header_bg }
+			radius: 3
+		}, [
+			label(title + indicator, 10, 0, frame.width - 13, frame.height,
+				12, if active { accent } else { muted }, true),
+		])
+		enabled:             !view.busy && (count > 0 || view.table.active())
+		accessibility_label: 'Sort by ${name}'
+		accessibility_value: direction
+		tooltip:             '${name} · ${direction}'
+	}
 }
 
 fn (query &MemorySearchQuery) history_description() string {
@@ -574,7 +620,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	matches := view.visible_matches()
 	visible_count := matches.len
 	has_bulk := view.has_bulk_results()
-	has_pager := has_bulk && !view.filter.active()
+	has_pager := has_bulk && !view.table.active()
 	show_results := view.show_match_table()
 	stack_actions := show_results && width < memory_search_actions_width
 	action_y := status_y + if stack_actions { 31.0 } else { 0.0 }
@@ -586,9 +632,9 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		} else {
 			'Combining searches…'
 		}
-	} else if view.filter.loading {
-		if view.filter.text.trim_space() == '' {
-			'Cancelling result filter…'
+	} else if view.table.loading {
+		if !view.table.customized() {
+			'Cancelling result loading…'
 		} else {
 			'Loading all search results…'
 		}
@@ -600,8 +646,10 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'${view.selected_matches.len} selected'
 	} else if view.note != '' {
 		view.note
-	} else if view.filter.active() {
+	} else if view.table.active() && view.table.text.trim_space() != '' {
 		'${visible_count} filtered ${if visible_count == 1 { 'match' } else { 'matches' }}'
+	} else if view.table.active() {
+		'${visible_count} sorted ${if visible_count == 1 { 'match' } else { 'matches' }}'
 	} else if app.format == '' {
 		app.status
 	} else if !view.has_code_types() {
@@ -643,7 +691,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 			children << workspace_button('memory-search-next', 'Next', ui2.rect(width - 60, pager_y, 48, 26),
 				false, ready && view.result.next != '')
 		}
-		children << view.match_filter_controls(width, pager_y + 32, ready || view.filter.loading)
+		children << view.match_filter_controls(width, pager_y + 32, ready || view.table.loading)
 		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
@@ -656,17 +704,28 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 }
 
 fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool) []ui2.Element {
+	button_width := if view.table.loading { 106.0 } else { 71.0 }
+	action := if view.table.loading {
+		'memory-search-cancel-table-load'
+	} else {
+		'memory-search-clear-filter'
+	}
+	title := if view.table.loading { 'Cancel Loading' } else { 'Clear Filter' }
 	return [
 		ui2.Element{
-			...ui2.text_field_with_change(memory_search_filter_id, 'Filter results', view.filter.text,
-				ui2.rect(12, y, width - 101, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
+			...ui2.text_field_with_change(memory_search_filter_id, 'Filter results', view.table.text,
+				ui2.rect(12, y, width - button_width - 30, 28), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
 			enabled:             enabled
 			autocorrect:         false
 			accessibility_label: 'Filter results'
 			tooltip:             'Filter all results by address, bytes, value, label, or code unit'
 		},
-		workspace_button('memory-search-clear-filter', 'Clear Filter', ui2.rect(width - 83, y, 71, 28),
-			false, enabled && view.filter.text != ''),
+		workspace_button(action, title, ui2.rect(width - button_width - 12, y, button_width, 28),
+			false, enabled && if view.table.loading {
+				view.table.customized()
+			} else {
+				view.table.text != ''
+			}),
 	]
 }

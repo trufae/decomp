@@ -19,7 +19,7 @@ fn test_memory_result_filter_reads_all_pages_of_the_applied_search() {
 	app.memory_search.query_edited()
 
 	app.edit_memory_match_filter('résum')
-	assert app.memory_search.busy && app.memory_search.filter.loading
+	assert app.memory_search.busy && app.memory_search.table.loading
 	assert app.requests.try_pop(mut request) == .success
 	assert request.pattern == '61 ??' && request.resume == ''
 	app.receive_memory_search(Update{ memory_search: page })
@@ -92,6 +92,6 @@ fn test_cancelling_result_filter_preserves_bulk_page() {
 	app.receive_memory_search(Update{ memory_search: page })
 	assert app.memory_search.result == page
 	assert app.memory_search.visible_matches() == [first]
-	assert !app.memory_search.busy && !app.memory_search.filter.loading
+	assert !app.memory_search.busy && !app.memory_search.table.loading
 	assert app.requests.try_pop(mut request) == .not_ready
 }

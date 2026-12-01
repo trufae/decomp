@@ -12,17 +12,17 @@ fn (mut view MemorySearchView) add_find_match(hit ServiceMemoryBytes) {
 	view.find_highlight = hit.address
 	view.find_from = hit.address
 	view.note = 'Found a match at ${hit.address}.'
-	view.refresh_match_filter()
+	view.refresh_match_table()
 }
 
 fn (view &MemorySearchView) match_is_visible(address string) bool {
-	if view.filter.active() { return view.filter.rows.any(it.address == address) }
+	if view.table.active() { return view.table.rows.any(it.address == address) }
 	return address !in view.removed_matches
 		&& (address in view.find_matches || view.result.matches.any(it.address == address))
 }
 
 fn (view &MemorySearchView) visible_matches() []ServiceMemoryBytes {
-	if view.filter.active() { return view.filter.rows }
+	if view.table.active() { return view.table.rows }
 	return view.matches_with_directions(view.result.matches, '')
 }
 
@@ -73,7 +73,7 @@ fn (mut view MemorySearchView) handle_match_selection(event string) bool {
 			view.selected_matches.clear()
 			view.note = ''
 			view.highlights_dirty = true
-			view.refresh_match_filter()
+			view.refresh_match_table()
 		}
 		else {
 			if !event.starts_with('memory-search-select:') { return false }

@@ -121,7 +121,7 @@ mut:
 	repeat_origin     ?NavigationPoint
 	selected_matches  map[string]bool
 	removed_matches   map[string]bool
-	filter            MemorySearchFilter
+	table             MemorySearchTable
 	show_highlights   bool = true
 	highlighted_bulk  map[string]MemorySelection
 	highlight_ranges  []MemorySelection
@@ -144,7 +144,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.find_highlight = ''
 	view.selected_matches.clear()
 	view.removed_matches.clear()
-	view.filter = MemorySearchFilter{}
+	view.table = MemorySearchTable{}
 	view.highlighted_bulk.clear()
 	view.highlight_ranges.clear()
 	view.highlights_dirty = false
@@ -176,7 +176,7 @@ fn (mut view MemorySearchView) set_find_origin(address string) {
 fn (mut view MemorySearchView) clear_find_highlight() {
 	if view.find_highlight == '' { return }
 	view.find_highlight = ''
-	view.refresh_match_filter()
+	view.refresh_match_table()
 }
 
 fn (mut view MemorySearchView) clear_preview() {
@@ -325,7 +325,7 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	view := &app.memory_search
 	origin := view.find_from.trim_space()
 	paging := move in [.previous, .next]
-	if paging && view.filter.active() { return }
+	if paging && view.table.active() { return }
 	if !paging && (view.pattern == '' || !view.has_search_scope()) { return }
 	if move.directional() && origin == '' { return }
 	resume := match move {
@@ -367,8 +367,8 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 
 fn (mut app Workbench) receive_memory_search(update Update) {
 	if !app.memory_search.busy { return }
-	if app.memory_search.filter.loading {
-		app.receive_memory_filter_page(update)
+	if app.memory_search.table.loading {
+		app.receive_memory_table_page(update)
 		return
 	}
 	if app.memory_search.merge.operation != .replace {
@@ -455,7 +455,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		return true
 	}
 	if event == memory_search_filter_id || event == 'memory-search-clear-filter' {
-		if !app.memory_search.show_recent && (!app.memory_search.busy || app.memory_search.filter.loading) {
+		if !app.memory_search.show_recent && (!app.memory_search.busy || app.memory_search.table.loading) {
 			app.edit_memory_match_filter(if event == memory_search_filter_id {
 				ui2.text(event)
 			} else {
@@ -464,7 +464,22 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		}
 		return true
 	}
+	if event == 'memory-search-cancel-table-load' {
+		if app.memory_search.table.loading {
+			app.memory_search.table.text = ''
+			app.memory_search.table.column = .search_order
+			app.memory_search.table.descending = false
+		}
+		return true
+	}
 	if app.memory_search.busy { return true }
+	if event.starts_with(memory_search_sort_prefix) {
+		if app.memory_search.show_match_table() {
+			column := MemorySearchColumn.from(event.all_after(memory_search_sort_prefix)) or { return true }
+			app.sort_memory_matches(column)
+		}
+		return true
+	}
 	if app.handle_memory_combine(event) { return true }
 	if app.memory_search.handle_match_selection(event) { return true }
 	match event {

@@ -5,17 +5,23 @@ import ui2
 
 const memory_search_filter_id = 'memory-search-filter'
 
-struct MemorySearchFilter {
+struct MemorySearchTable {
 mut:
-	text     string
-	loading  bool
-	complete bool
-	bulk     []ServiceMemoryBytes
-	rows     []ServiceMemoryBytes
+	text       string
+	column     MemorySearchColumn
+	descending bool
+	loading    bool
+	complete   bool
+	bulk       []ServiceMemoryBytes
+	rows       []ServiceMemoryBytes
 }
 
-fn (filter &MemorySearchFilter) active() bool {
-	return !filter.loading && filter.text.trim_space() != ''
+fn (table &MemorySearchTable) active() bool {
+	return !table.loading && table.customized()
+}
+
+fn (table &MemorySearchTable) customized() bool {
+	return table.column != .search_order || table.text.trim_space() != ''
 }
 
 fn (view &MemorySearchView) has_bulk_results() bool {
@@ -23,7 +29,7 @@ fn (view &MemorySearchView) has_bulk_results() bool {
 }
 
 fn (view &MemorySearchView) show_match_table() bool {
-	return !view.show_recent && (view.has_bulk_results() || view.filter.text != ''
+	return !view.show_recent && (view.has_bulk_results() || view.table.customized()
 		|| view.find_order.any(it !in view.removed_matches))
 }
 
@@ -33,17 +39,18 @@ fn (hit &ServiceMemoryBytes) matches_result_filter(needle string, hex_needle str
 		|| utf8.to_lower(hit.context.unit).contains(needle)
 }
 
-fn (mut view MemorySearchView) refresh_match_filter() {
-	if !view.filter.active() { return }
-	needle := utf8.to_lower(view.filter.text.trim_space())
+fn (mut view MemorySearchView) refresh_match_table() {
+	if !view.table.active() { return }
+	needle := utf8.to_lower(view.table.text.trim_space())
 	bulk := if view.combined {
 		view.combined_rows
-	} else if view.filter.complete {
-		view.filter.bulk
+	} else if view.table.complete {
+		view.table.bulk
 	} else {
 		view.result.matches
 	}
-	view.filter.rows = view.matches_with_directions(bulk, needle)
+	rows := view.matches_with_directions(bulk, needle)
+	view.table.rows = ordered_memory_matches(rows, view.table.column, view.table.descending)
 	view.keep_visible_match_selection()
 }
 
@@ -60,46 +67,51 @@ fn (mut view MemorySearchView) keep_visible_match_selection() {
 
 fn (mut app Workbench) edit_memory_match_filter(text string) {
 	mut view := &app.memory_search
-	if view.filter.text == text { return }
-	view.filter.text = text
+	if view.table.text == text { return }
+	view.table.text = text
+	app.update_memory_match_table()
+}
+
+fn (mut app Workbench) update_memory_match_table() {
+	mut view := &app.memory_search
 	view.note = ''
 	ui2.scroll_to_offset(memory_search_list_id, 0)
-	if view.filter.loading { return }
-	if !view.filter.active() {
-		view.filter.rows = []
+	if view.table.loading { return }
+	if !view.table.active() {
+		view.table.rows = []
 		view.keep_visible_match_selection()
 		return
 	}
-	if !view.combined && !view.filter.complete && (view.result.next != '' || view.previous.len > 0) {
+	if !view.combined && !view.table.complete && (view.result.next != '' || view.previous.len > 0) {
 		if saved := view.bulk_request {
-			view.filter.loading = true
+			view.table.loading = true
 			view.busy = true
 			app.request_memory_replay_page(saved, '')
 			return
 		}
 	}
-	view.refresh_match_filter()
+	view.refresh_match_table()
 }
 
-fn (mut app Workbench) receive_memory_filter_page(update Update) {
+fn (mut app Workbench) receive_memory_table_page(update Update) {
 	mut view := &app.memory_search
-	if update.err != '' || view.filter.text.trim_space() == '' {
-		view.filter = MemorySearchFilter{}
+	if update.err != '' || !view.table.customized() {
+		view.table = MemorySearchTable{}
 		view.busy = false
 		view.note = update.err
 		return
 	}
-	view.filter.bulk << update.memory_search.matches
+	view.table.bulk << update.memory_search.matches
 	if update.memory_search.next != '' {
 		if saved := view.bulk_request {
 			app.request_memory_replay_page(saved, update.memory_search.next)
 			return
 		}
 	}
-	view.filter.loading = false
-	view.filter.complete = true
+	view.table.loading = false
+	view.table.complete = true
 	view.busy = false
 	view.highlighted_bulk.clear()
 	view.highlights_dirty = true
-	view.refresh_match_filter()
+	view.refresh_match_table()
 }

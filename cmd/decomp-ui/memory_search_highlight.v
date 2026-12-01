@@ -3,7 +3,7 @@ module main
 import math
 
 fn (mut view MemorySearchView) record_highlight_page(matches []ServiceMemoryBytes) {
-	if view.filter.complete { return }
+	if view.table.complete { return }
 	for hit in matches {
 		if range := hit.memory_range() {
 			view.highlighted_bulk[hit.address] = range
@@ -14,7 +14,7 @@ fn (mut view MemorySearchView) record_highlight_page(matches []ServiceMemoryByte
 
 fn (view &MemorySearchView) has_highlight_results() bool {
 	return view.highlighted_bulk.len > 0 || view.combined_rows.len > 0 || view.find_matches.len > 0
-		|| (view.filter.complete && view.filter.bulk.len > 0)
+		|| (view.table.complete && view.table.bulk.len > 0)
 }
 
 fn (mut view MemorySearchView) rebuild_highlight_ranges() {
@@ -25,7 +25,7 @@ fn (mut view MemorySearchView) rebuild_highlight_ranges() {
 			ranges << range
 		}
 	}
-	for hit in if view.filter.complete { view.filter.bulk } else { view.combined_rows } {
+	for hit in if view.table.complete { view.table.bulk } else { view.combined_rows } {
 		if hit.address in view.removed_matches || hit.address in view.find_matches { continue }
 		if range := hit.memory_range() { ranges << range }
 	}

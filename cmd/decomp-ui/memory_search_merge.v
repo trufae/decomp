@@ -64,8 +64,8 @@ fn (mut app Workbench) start_memory_merge(operation MemorySearchCombine) {
 
 	if view.combined {
 		app.memory_search.add_current_matches(view.combined_rows)
-	} else if view.filter.complete {
-		app.memory_search.add_current_matches(view.filter.bulk)
+	} else if view.table.complete {
+		app.memory_search.add_current_matches(view.table.bulk)
 	} else {
 		if saved := view.bulk_request {
 			if view.result.next != '' || view.previous.len > 0 {
@@ -163,13 +163,8 @@ fn (merge &MemorySearchMerge) results() []ServiceMemoryBytes {
 			}
 		}
 	}
-	// The service emits canonical lowercase hexadecimal addresses.
 	hits.sort_with_compare(fn (a &ServiceMemoryBytes, b &ServiceMemoryBytes) int {
-		file_a := a.address.starts_with('file:')
-		file_b := b.address.starts_with('file:')
-		if file_a != file_b { return if file_a { 1 } else { -1 } }
-		if a.address.len != b.address.len { return a.address.len - b.address.len }
-		return compare_strings(a.address, b.address)
+		return compare_memory_match_addresses(a.address, b.address)
 	})
 	return hits
 }

@@ -371,6 +371,13 @@ check also opened and removed the filtered hit, then cleared the filter
 and verified that the previous page and its navigation controls returned.
 [Ghidra memory search results table](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Results_Table)
 
+The native `-prod` UI and Ghidra 12.2's memory search table model produced
+the same order for all 602 ELF matches when sorting by **Bytes** in both
+directions. The native check also verified address sorting and confirmed
+that filtering kept the sort and restoring search order returned to the
+original page.
+[Ghidra memory search table model](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemoryMatchTableModel.java)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at
