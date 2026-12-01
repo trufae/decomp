@@ -22,19 +22,19 @@ Semantic correctness and readability require separate checks.
 
 ## Current results
 
-One fresh process per tool and input on the same shared Apple M5 Max. Decomp used
+Three fresh processes per tool and input on the same shared Apple M5 Max. Decomp used
 `-ownership -no-parallel -prod -cc cc -cflags -fno-lto` with an ownership
 compiler built with `-no-prealloc`. Each cell reports exact-entry responses
-and startup-to-output wall time. Marked responses count toward exact-entry
+and median startup-to-output wall time. Marked responses count toward exact-entry
 coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.131 s | 9/9 · 4.317 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.043 s | 9/9 · 4.060 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.044 s | 8/9 · 3.497 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.044 s | 8/9 · 3.538 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.079 s · 2 marked | 9/9 · 4.023 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.049 s | 9/9 · 4.909 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.049 s | 9/9 · 4.869 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.053 s | 8/9 · 4.303 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.056 s | 8/9 · 4.552 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.093 s · 2 marked | 9/9 · 5.668 s |
 
 ## Initial results
 
@@ -159,6 +159,12 @@ The **Comments** browser in Annotations lists saved function, instruction, and
 data comments. On an x86-64 fixture, the two tools returned the same text and
 addresses for equivalent explicit comments, including separate function and
 instruction comments at one address and multiline Unicode text.
+
+**Scalar Search** in Search Text found the same 108 instruction operands as
+Ghidra 12.2 on a synthetic x86-64 ELF. The addresses, operand indices, widths,
+and signed and unsigned values agreed for immediates and register-relative
+displacements. Decomp's scalar search covers decoded instructions. Ghidra
+also searches defined data and structure fields.
 
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at

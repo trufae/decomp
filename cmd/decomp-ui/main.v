@@ -63,6 +63,7 @@ mut:
 	checksums            ChecksumsView
 	memory_search        MemorySearchView
 	program_text         ProgramTextView
+	scalars              ScalarSearchView
 	string_browser       StringBrowser
 	symbol_browser       SymbolBrowser
 	annotations          AnnotationView
@@ -114,6 +115,7 @@ fn (mut app Workbench) open(path string) {
 	app.checksums = ChecksumsView{}
 	app.memory_search = MemorySearchView{}
 	app.program_text = ProgramTextView{}
+	app.scalars = ScalarSearchView{}
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
@@ -352,6 +354,9 @@ fn (mut app Workbench) collect_updates() {
 			.program_text {
 				app.receive_program_text(update)
 			}
+			.scalar_search {
+				app.receive_scalars(update)
+			}
 			.strings_page {
 				app.receive_strings_page(update)
 			}
@@ -438,7 +443,8 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
 		|| app.handle_checksum_event(event) || app.handle_section_event(event)
 		|| app.handle_defined_data_event(event) || app.handle_relocations_event(event)
-		|| app.handle_program_text_event(event) || app.handle_comments_event(event)
+		|| app.handle_program_text_event(event) || app.handle_scalar_event(event)
+		|| app.handle_comments_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
 		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
 		return true

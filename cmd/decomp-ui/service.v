@@ -25,6 +25,10 @@ mut:
 	resume           string @[omitempty]
 	referenced_only  bool   @[omitempty]
 	match_case       bool   @[omitempty]
+	minimum          string @[omitempty]
+	maximum          string @[omitempty]
+	signed           bool   @[omitempty]
+	width            int    @[omitempty]
 	cursor           int
 	index            int
 	limit            int = 5000
@@ -195,6 +199,7 @@ enum UpdateKind {
 	checksums
 	memory_search
 	program_text
+	scalar_search
 	comments_page
 	comment_details
 	strings_page
@@ -228,6 +233,7 @@ struct Update {
 	checksums         ChecksumReport
 	memory_search     ServiceMemorySearch
 	program_text      ServiceProgramText
+	scalars           ServiceScalars
 	string_results    ServiceStrings
 	string_row        RecoveredString
 	symbol_results    ServiceSymbols
@@ -426,6 +432,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .memory_search, memory_search: result })
+			continue
+		}
+		if request.op == 'search_scalars' {
+			update := Update{ kind: .scalar_search, cursor: request.cursor }
+			result := service.call[ServiceScalars](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, scalars: result })
 			continue
 		}
 		if request.op in ['search_text', 'comments_page'] {

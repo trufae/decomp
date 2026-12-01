@@ -288,6 +288,7 @@ fn build() ui2.Element {
 		.sections { children << app.sections_panel(tool_frame) }
 		.memory_search { children << app.memory_search_panel(tool_frame) }
 		.program_text { children << app.program_text_panel(tool_frame) }
+		.scalars { children << app.scalar_search_panel(tool_frame) }
 		.strings { children << app.string_browser_panel(tool_frame) }
 		.symbols { children << app.symbol_browser_panel(tool_frame) }
 		.function_comparison { children << app.function_comparison_panel(tool_frame) }

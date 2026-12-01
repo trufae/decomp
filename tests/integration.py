@@ -429,6 +429,30 @@ assert all(hit['function_address'] == sum_address and 'ret' in hit['text']
 assert invalid['ok'] is False
 
 
+def search_scalars(*queries):
+    requests = ({'id': i, 'op': 'search_scalars', **query} for i, query in enumerate(queries))
+    return list(map(json.loads, run('serve', fixture, '--read-only',
+                                    input='\n'.join(map(json.dumps, requests)) + '\n').splitlines()))
+
+
+offset_query = {'minimum': '0x8', 'maximum': '08', 'width': 64, 'function_address': sum_address}
+offsets, all_offsets, next_offset, absent, invalid_range, overflow = search_scalars(
+    dict(offset_query, limit=1),
+    offset_query,
+    dict(offset_query, cursor=1),
+    dict(offset_query, width=16),
+    {'minimum': '1', 'maximum': '-0x1', 'signed': True},
+    {'minimum': '9223372036854775808', 'signed': True},
+)
+assert offsets['result']['matches'] and offsets['result']['total'] == all_offsets['result']['total']
+assert offsets['result']['matches'] + next_offset['result']['matches'] == all_offsets['result']['matches']
+assert all(hit['kind'] == 'displacement' and hit['width'] == 64 and hit['hex'] == '0x8'
+           and hit['function_address'] == sum_address and hit['signed'] == hit['unsigned'] == '8'
+           for hit in all_offsets['result']['matches'])
+assert absent['result'] == {'matches': [], 'total': 0}
+assert not invalid_range['ok'] and not overflow['ok']
+
+
 def list_comments(*queries):
     requests = ({'id': i, 'op': 'comments_page', **query} for i, query in enumerate(queries))
     return list(map(json.loads, run('serve', fixture, '--project', project_dir, '--read-only',

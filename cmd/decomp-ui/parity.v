@@ -24,6 +24,7 @@ enum WorkbenchPage {
 	relocations
 	memory_search
 	program_text
+	scalars
 	strings
 	symbols
 	program_diff

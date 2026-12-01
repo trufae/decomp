@@ -66,7 +66,9 @@ fn (app &Workbench) program_text_contents(frame ui2.Rect) ui2.Element {
 		'Search decoded instructions, mapped labels, or saved comments.'
 	}
 	mut children := [
-		label('Search Text', 12, 6, frame.width - 24, 27, 15, text_fg, true),
+		label('Search Text', 12, 6, frame.width - 116, 27, 15, text_fg, true),
+		workspace_button('workspace-scalars', 'Scalars…', ui2.rect(frame.width - 94, 6, 82, 27),
+			false, ready),
 		ui2.Element{
 			...ui2.text_field_with_change_and_submit(program_text_input_id, 'program-text-run',
 				'Text to find', view.query, ui2.rect(12, 41, frame.width - 97, 32),
