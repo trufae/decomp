@@ -92,6 +92,28 @@ an executable onto the window. The app defaults to `main` when discovered.
 Keep `decomp-ui` and `decomp` in the same directory. The GUI talks to the
 ownership-checked CLI over a read-only stdio session.
 
+### Translate pseudocode
+
+Install and sign in to the `codex` or `claude` CLI, then choose a **Translation
+account** in the toolbar. Select a function and click **Translate** in the
+Decompiler pane. The selected CLI sends that function's pseudocode to its
+provider and returns a readable C rewrite. Use **Original** and **Translation**
+to switch views. [Codex CLI reference](https://developers.openai.com/codex/cli/reference) · [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+
+The picker lists each CLI's default login and discovers additional accounts
+from `~/.fusecode/codex-accounts/` and `~/.fusecode/claude-accounts/`. It uses
+the same per-account login directories and `api-key` files as FuseCode. Add
+accounts in FuseCode or sign in to named directories from a terminal. Use a
+different directory for each account.
+
+```sh
+mkdir -p -m 700 "$HOME/.fusecode/codex-accounts/work" "$HOME/.fusecode/claude-accounts/work"
+CODEX_HOME="$HOME/.fusecode/codex-accounts/work" codex login
+CLAUDE_CONFIG_DIR="$HOME/.fusecode/claude-accounts/work" claude auth login
+```
+
+Open the account picker again to see newly added accounts.
+
 ## What is implemented
 
 | Area | Current implementation |

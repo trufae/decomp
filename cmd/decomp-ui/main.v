@@ -32,15 +32,31 @@ mut:
 	requests       chan string = chan string{cap: 1}
 	updates        chan Update = chan Update{cap: 4}
 	cancel         chan bool   = chan bool{}
+	accounts       []TranslationAccount
+	account_id     string
+	account_picker ui2.SelectState
+	translation    TranslationView
 }
 
 const workbench = &Workbench{}
+
+struct TranslationView {
+mut:
+	showing  bool
+	running  bool
+	note     string
+	document CodeDocument
+	cancel   chan bool
+	updates  chan TranslationResult
+	worker   thread
+}
 
 fn (mut app Workbench) open(path string) {
 	if !os.is_file(path) {
 		app.status = 'Choose a file to analyze.'
 		return
 	}
+	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
 	app.requests = chan string{cap: 1}
@@ -83,6 +99,7 @@ fn (mut app Workbench) select_function(index int) {
 	if index == app.selected {
 		return
 	}
+	app.clear_translation()
 	app.selected = index
 	app.listing = CodeDocument{}
 	app.pseudocode = CodeDocument{}
@@ -179,6 +196,16 @@ fn open_picker() {
 
 fn on_event(event string) {
 	mut app := unsafe { workbench }
+	if event == ui2.select_toggle_action(translation_account_id) && !app.account_picker.open {
+		app.refresh_accounts()
+	}
+	if app.account_picker.open || event == ui2.select_toggle_action(translation_account_id) {
+		if step := ui2.select_update(app.translation_account_picker(), event) {
+			app.apply_account_step(step)
+			ui2.refresh()
+			return
+		}
+	}
 	match event {
 		'open' {
 			open_picker()
@@ -192,6 +219,9 @@ fn on_event(event string) {
 			if app.matches.len > 0 {
 				app.select_function(app.matches[0])
 			}
+		}
+		'translate' {
+			app.translation_action()
 		}
 		else {
 			if !event.starts_with('function:') {
@@ -208,6 +238,17 @@ fn on_event(event string) {
 }
 
 fn on_key(event ui2.KeyEvent) {
+	mut app := unsafe { workbench }
+	if app.account_picker.open {
+		if step := ui2.select_key(app.translation_account_picker(), event) {
+			app.apply_account_step(step)
+			ui2.refresh()
+			if !step.propagate {
+				ui2.consume_key()
+				return
+			}
+		}
+	}
 	if event.code == .o && (event.cmd || event.ctrl) {
 		ui2.consume_key()
 		open_picker()
@@ -235,6 +276,11 @@ fn on_scroll(id string) {
 	}
 }
 
+fn stop_translation_on_exit() {
+	mut app := unsafe { workbench }
+	app.clear_translation()
+}
+
 fn main() {
 	if os.args.len > 2 {
 		eprintln('Usage: decomp-ui [EXECUTABLE]')
@@ -254,13 +300,18 @@ fn main() {
 		eprintln('decomp-ui: build both executables with make ui and keep them in the same directory.')
 		exit(2)
 	}
+	app.account_id = (os.read_file(translation_preference_path()) or { '' }).trim_space()
+	app.refresh_accounts()
 	if os.args.len == 2 {
 		app.open(os.args[1])
 	}
 	ui2.on_key_event(on_key)
 	ui2.on_drop(on_drop)
 	ui2.on_scroll(on_scroll)
+	// AppKit may terminate the process directly when the window closes.
+	at_exit(stop_translation_on_exit) or {}
 	ui2.run_window('decomp', 1320, 810, build, on_event)
+	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
 }

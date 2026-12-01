@@ -33,20 +33,22 @@ fn panel(frame ui2.Rect, children []ui2.Element) ui2.Element {
 	}, children)
 }
 
-fn toolbar(app &Workbench, width f64) ui2.Element {
+fn toolbar(app &Workbench, width f64, height f64, accounts ui2.SelectConfig) ui2.Element {
 	title := if app.path == '' { 'No executable open' } else { os.file_name(app.path) }
 	subtitle := if app.format == '' {
 		app.path
 	} else {
 		'${app.format.to_upper()}  ·  ${app.architecture}  ·  ${app.path}'
 	}
-	return ui2.view('', ui2.rect(0, 0, width, 67), ui2.BoxStyle{ bg: panel_bg }, [
+	title_width := if width < compact_toolbar_width { width - 166 } else { width - 360 }
+	return ui2.view('', ui2.rect(0, 0, width, height), ui2.BoxStyle{ bg: panel_bg }, [
 		ui2.button('open', 'Open Binary…', ui2.rect(14, 17, 120, 34), ui2.BoxStyle{
 			bg:     selected_bg
 			radius: 6
 		}, ui2.TextStyle{ color: text_fg, size: 13, bold: true, align: .center }),
-		label(title, 150, 10, width - 166, 24, 16, text_fg, true),
-		label(subtitle, 150, 35, width - 166, 19, 12, muted, false),
+		label(title, 150, 10, title_width, 24, 16, text_fg, true),
+		label(subtitle, 150, 35, title_width, 19, 12, muted, false),
+		ui2.select_box(accounts) or { panic(err) },
 	])
 }
 
@@ -118,11 +120,12 @@ fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
 	return panel(frame, children)
 }
 
-fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, note string, line_numbers bool) ui2.Element {
+fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, note string, line_numbers bool, actions ...ui2.Element) ui2.Element {
+	title_width := if actions.len > 0 { actions[0].frame.x - 14 } else { frame.width - 24 }
+	mut header := [label(title, 11, 0, title_width, 33, 14, text_fg, true)]
+	header << actions
 	mut children := [
-		ui2.view('', ui2.rect(1, 1, frame.width - 2, 33), ui2.BoxStyle{ bg: header_bg }, [
-			label(title, 11, 0, frame.width - 24, 33, 14, text_fg, true),
-		]),
+		ui2.view('', ui2.rect(1, 1, frame.width - 2, 33), ui2.BoxStyle{ bg: header_bg }, header),
 	]
 	if document.text != '' {
 		editor := ui2.code_editor(
@@ -155,13 +158,15 @@ fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, no
 fn build() ui2.Element {
 	mut app := unsafe { workbench }
 	app.collect_updates()
+	app.collect_translation()
 	bounds := ui2.bounds()
 	width := math.max(bounds.width, 310)
 	height := math.max(bounds.height, 275)
 	side := math.min(270.0, width * 0.34)
 	main_x := side + 23
 	main_width := width - main_x - 12
-	body_y := 77.0
+	toolbar_height := if width < compact_toolbar_width { 105.0 } else { 67.0 }
+	body_y := toolbar_height + 10
 	body_height := height - body_y - 39
 	stacked := width < 870
 	first_width := if stacked { main_width } else { (main_width - 9) * 0.47 }
@@ -172,8 +177,9 @@ fn build() ui2.Element {
 		ui2.rect(main_x + first_width + 9, body_y, main_width - first_width - 9, body_height)
 	}
 	selection := '${app.generation}-${app.selected}'
-	return ui2.screen(workspace_bg, [
-		toolbar(app, width),
+	accounts := app.translation_account_picker()
+	mut children := [
+		toolbar(app, width, toolbar_height, accounts),
 		app.function_panel(ui2.rect(13, body_y, side, body_height)),
 		code_panel('listing-${selection}', 'Disassembly',
 			ui2.rect(main_x, body_y, first_width, first_height), app.listing,
@@ -182,12 +188,11 @@ fn build() ui2.Element {
 			} else {
 				'Select a function to view its instructions.'
 			}, false),
-		code_panel('code-${selection}', 'Decompiler', second, app.pseudocode,
-			if app.code_note != '' {
-				app.code_note
-			} else {
-				'Select a function to view its pseudocode.'
-			}, true),
+		app.decompiler_panel(selection, second),
 		label(app.status, 14, height - 34, width - 28, 27, 12, muted, false),
-	])
+	]
+	if accounts.state.open {
+		children << ui2.select_popup(accounts) or { panic(err) }
+	}
+	return ui2.screen(workspace_bg, children)
 }
