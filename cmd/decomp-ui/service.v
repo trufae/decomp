@@ -15,6 +15,8 @@ mut:
 	calls           bool   @[omitempty]
 	length          int    @[omitempty]
 	grep            string @[omitempty]
+	name            string @[omitempty]
+	category        string @[omitempty]
 	encoding        string @[omitempty]
 	referenced_only bool   @[omitempty]
 	cursor          int
@@ -158,6 +160,7 @@ enum UpdateKind {
 	memory_bytes
 	strings_page
 	string_details
+	symbols_page
 }
 
 struct Update {
@@ -173,6 +176,7 @@ struct Update {
 	memory_bytes   ServiceMemoryBytes
 	string_results ServiceStrings
 	string_row     RecoveredString
+	symbol_results ServiceSymbols
 	cursor         int
 	err            string
 }
@@ -226,6 +230,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
+		if request.op == 'symbols_page' {
+			result := service.call[ServiceSymbols](request) or {
+				publish(cancel, updates, Update{ kind: .symbols_page, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .symbols_page, symbol_results: result, cursor: request.cursor })
+			continue
+		}
 		if request.op == 'strings_page' {
 			result := service.call[ServiceStrings](request) or {
 				publish(cancel, updates, Update{ kind: .strings_page, err: err.msg() })

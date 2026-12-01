@@ -452,9 +452,9 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     renamed.write_bytes(data.replace(b'arm_add\0', b'sum_add\0'))
     metadata = json.loads(run(original, renamed, '--json'))
     assert metadata['changed_bytes'] == 0 and metadata['mappings'] == []
+    # The static symbol table changes, with no dynamic export table in this fixture.
     assert {(row['status'], row['item']['category'], row['item']['name']) for row in metadata['metadata']} == {
         ('added', 'symbol', 'sum_add'), ('removed', 'symbol', 'arm_add'),
-        ('added', 'export', 'sum_add'), ('removed', 'export', 'arm_add'),
     }
 
     old_code, new_code, rebased = [work / name for name in ('old-code.elf', 'new-code.elf', 'rebased.elf')]

@@ -28,7 +28,7 @@ fn test_workspace_tabs_dispatch_and_preserve_bookmark_draft() {
 	mut app := Workbench{}
 	tabs := workspace_tabs(.code, 67, 310)
 	assert tabs.children.map(it.text) == ['Code', 'Control Flow', 'References', 'Memory', 'Strings',
-		'Program Diff', 'Bookmarks']
+		'Symbols', 'Program Diff', 'Bookmarks']
 	assert app.handle_parity_event('workspace-diff')
 	assert app.page == .program_diff
 	assert app.handle_parity_event('workspace-bookmarks')

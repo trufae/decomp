@@ -23,6 +23,7 @@ struct Request {
 	offset          int
 	stage           string
 	scope           string
+	category        string
 	calls           bool
 	method          string
 	params          McpParams
@@ -214,7 +215,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","functions","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'strings_page', 'string_details', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -232,7 +233,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","functions","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'info' {
 			return '{"file":${json2.encode(s.path)},"format":${json2.encode(s.img.format.str())},"architecture":${json2.encode(s.img.arch.str())},"functions":${s.program.functions.len},"text":${json2.encode(s.info())}}'
@@ -326,6 +327,10 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 		'globals' { return '{"globals":${json2.encode(s.global_rows(&prepared.data, &req.name))}}' }
 		'vcalls' { return '{"vcalls":${json2.encode(prepared.virtuals.sites)}}' }
 		'imports' { return '{"imports":${json2.encode(s.imports(&req.name))}}' }
+		'symbols_page' {
+			search := pipeline.SymbolSearch{ query: req.name.clone(), category: req.category.clone(), cursor: req.cursor, limit: req.limit }
+			return json2.encode(s.symbol_page(&search)!)
+		}
 		'references' {
 			if req.address.len == 0 { return error('references requires an image address') }
 			address := project.parse_address(&req.address)!

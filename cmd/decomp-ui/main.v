@@ -33,7 +33,7 @@ mut:
 	function_list_frame ui2.Rect
 	list_refresh_queued bool
 	generation          int
-	requests            chan ServiceRequest = chan ServiceRequest{cap: 5}
+	requests            chan ServiceRequest = chan ServiceRequest{cap: 6}
 	updates             chan Update         = chan Update{cap: 4}
 	cancel              chan bool           = chan bool{}
 	accounts            []TranslationAccount
@@ -50,6 +50,7 @@ mut:
 	flow                ControlFlowView
 	memory              MemoryView
 	string_browser      StringBrowser
+	symbol_browser      SymbolBrowser
 }
 
 const workbench = &Workbench{}
@@ -77,7 +78,7 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan ServiceRequest{cap: 5}
+	app.requests = chan ServiceRequest{cap: 6}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
@@ -86,6 +87,7 @@ fn (mut app Workbench) open(path string) {
 	app.flow = ControlFlowView{}
 	app.memory = MemoryView{}
 	app.string_browser = StringBrowser{}
+	app.symbol_browser = SymbolBrowser{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -166,6 +168,9 @@ fn (mut app Workbench) collect_updates() {
 				if app.page == .strings {
 					app.request_strings_page(0)
 				}
+				if app.page == .symbols {
+					app.request_symbols_page(0)
+				}
 				if app.functions.len == 0 {
 					if app.unsupported_architecture() {
 						app.status = 'Open an x86-64 or ARM64 binary to analyze functions.'
@@ -233,6 +238,9 @@ fn (mut app Workbench) collect_updates() {
 			.string_details {
 				app.receive_string_details(update)
 			}
+			.symbols_page {
+				app.receive_symbols_page(update)
+			}
 		}
 	}
 }
@@ -287,6 +295,10 @@ fn on_event(event string) {
 		return
 	}
 	if app.handle_string_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_symbol_event(event) {
 		ui2.refresh()
 		return
 	}
@@ -363,6 +375,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == symbol_list_id {
+		app.scroll_symbols()
+		return
+	}
 	if id == recovered_strings_list_id {
 		app.scroll_recovered_strings()
 		return

@@ -132,6 +132,9 @@ read_only_requests = [
     {'id': 'bytes', 'op': 'bytes', 'address': header_address, 'length': 4},
     {'id': 'strings', 'op': 'strings'},
     {'id': 'string-page', 'op': 'strings_page', 'limit': 1},
+    {'id': 'symbol-page', 'op': 'symbols_page', 'category': 'functions', 'name': 'LIST_SUM'},
+    {'id': 'import-page', 'op': 'symbols_page', 'category': 'imports', 'name': 'calloc'},
+    {'id': 'export-page', 'op': 'symbols_page', 'category': 'exports', 'name': 'list_sum'},
 ]
 read_only = [json.loads(line) for line in run(
     'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
@@ -149,6 +152,11 @@ legacy_strings = read_only[9]['result']['strings']
 first_string_page = read_only[10]['result']
 assert legacy_strings and first_string_page['total'] == len(legacy_strings)
 assert first_string_page['strings'] == legacy_strings[:1]
+function_symbols = read_only[11]['result']['symbols']
+assert any(row['name'] == 'list_sum' and row['address'] == sum_address and row['mapped']
+           for row in function_symbols)
+assert any(row['name'] == 'calloc' and row['slot_mapped'] for row in read_only[12]['result']['symbols'])
+assert read_only[13]['result'] == {'symbols': [], 'total': 0}
 assert not project_dir.exists()
 mcp = run('mcp', fixture, input='\n'.join(map(json.dumps, [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},

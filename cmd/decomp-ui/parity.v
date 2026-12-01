@@ -13,6 +13,7 @@ enum WorkbenchPage {
 	references
 	memory
 	strings
+	symbols
 	program_diff
 	bookmarks
 }

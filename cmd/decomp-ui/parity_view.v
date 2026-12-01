@@ -34,6 +34,7 @@ const workspace_tab_items = [
 	WorkspaceTab{ page: .references, id: 'workspace-references', title: 'References', width: 97 },
 	WorkspaceTab{ page: .memory, id: 'workspace-memory', title: 'Memory', width: 78 },
 	WorkspaceTab{ page: .strings, id: 'workspace-strings', title: 'Strings', width: 75 },
+	WorkspaceTab{ page: .symbols, id: 'workspace-symbols', title: 'Symbols', width: 84 },
 	WorkspaceTab{ page: .program_diff, id: 'workspace-diff', title: 'Program Diff', width: 100 },
 	WorkspaceTab{ page: .bookmarks, id: 'workspace-bookmarks', title: 'Bookmarks', width: 98 },
 ]

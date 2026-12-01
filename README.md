@@ -222,6 +222,14 @@ filter by encoding, or enable **Referenced only**. Select a result to see its
 full text and properties. **Open Memory** selects its first byte and **Find
 References** lists recovered incoming references to its address.
 
+### Symbols
+
+Open **Symbols** to search names, libraries, and addresses. Filter by functions,
+data symbols, imports, or exports. Select a result to inspect its binding,
+library, version, or forwarded destination. Follow recovered function entries
+to Disassembly or mapped data to Memory. Imports expose their stub and loader
+slot separately.
+
 ### Program Diff and bookmarks
 
 Open the first executable and select **Program Diff**. Choose the second file
@@ -487,6 +495,11 @@ source instruction and owning function when available. Results support
 `encoding` of `utf8` or `utf16`, and the `referenced_only` boolean. A row's
 `truncated` flag indicates that its value is a preview. Use `string_details`
 with the row's address and encoding to get its full value.
+
+`symbols_page` accepts `cursor`, `limit`, case-insensitive `name`, and an
+optional `category` of `functions`, `data`, `imports`, or `exports`.
+Rows retain same-address aliases and distinguish mapped locations from
+forwarded exports.
 
 `serve BINARY --read-only` exposes the inspection operations and prepares
 whole-program facts on the first request that needs them.

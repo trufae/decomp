@@ -131,6 +131,11 @@ fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at
 those two addresses.
 
+On the dynamic ELF symbol fixture, both tools identified the same four sampled
+in-image names after accounting for the image base, including two aliases at
+one address. Both also showed the named external import. Decomp's export list
+matched the externally visible definitions in the ELF dynamic symbol table.
+
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

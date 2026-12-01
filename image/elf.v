@@ -13,12 +13,13 @@ struct ElfSection {
 }
 
 struct ElfSymbol {
-	name    u32
-	kind    u8
-	bind    u8
-	section u16
-	address u64
-	size    u64
+	name       u32
+	kind       u8
+	bind       u8
+	visibility u8
+	section    u16
+	address    u64
+	size       u64
 }
 
 struct ElfSymbols {
@@ -176,7 +177,7 @@ fn load_elf(mut img Image) ! {
 		if sh.kind in [u32(2), 11] && int(sh.link) < raw_sections.len && sh.entry_size == 24 {
 			strtab := raw_sections[int(sh.link)]
 			table := ElfSymbols{ offset: sh.offset, count: sh.size / 24, strings: strtab.offset, string_size: strtab.size }
-			elf_symbols(mut img, table) or { img.warnings << err.msg() }
+			elf_symbols(mut img, table, sh.kind == 11) or { img.warnings << err.msg() }
 			if sh.kind == 11 { dynsyms = table }
 		}
 		if sh.kind in [u32(14), 15, 16] && allocated {
@@ -199,7 +200,9 @@ fn load_elf(mut img Image) ! {
 	}
 	if dynsyms.count == 0 && tags[6] != 0 {
 		dynsyms = elf_dynamic_symbols(&img, &tags) or { ElfSymbols{} }
-		if dynsyms.count > 0 { elf_symbols(mut img, dynsyms) or { img.warnings << err.msg() } }
+		if dynsyms.count > 0 {
+			elf_symbols(mut img, dynsyms, true) or { img.warnings << err.msg() }
+		}
 	}
 	versions := elf_versions(&img, &tags, dynsyms) or {
 		img.warnings << err.msg()
@@ -277,12 +280,13 @@ fn elf_symbol(img &Image, table ElfSymbols, index u64) !ElfSymbol {
 	p := checked_add(table.offset, index * 24)!
 	check_range(&img.data, p, 24)!
 	return ElfSymbol{
-		name:    read32(&img.data, p)!
-		kind:    img.data[int(p + 4)] & 15
-		bind:    img.data[int(p + 4)] >> 4
-		section: read16(&img.data, p + 6)!
-		address: read64(&img.data, p + 8)!
-		size:    read64(&img.data, p + 16)!
+		name:       read32(&img.data, p)!
+		kind:       img.data[int(p + 4)] & 15
+		bind:       img.data[int(p + 4)] >> 4
+		visibility: img.data[int(p + 5)] & 3
+		section:    read16(&img.data, p + 6)!
+		address:    read64(&img.data, p + 8)!
+		size:       read64(&img.data, p + 16)!
 	}
 }
 
@@ -293,7 +297,7 @@ fn elf_symbol_name(img &Image, table ElfSymbols, sym ElfSymbol) !string {
 	return cstring(&img.data, checked_add(table.strings, u64(sym.name))!, table.string_size - u64(sym.name))
 }
 
-fn elf_symbols(mut img Image, table ElfSymbols) ! {
+fn elf_symbols(mut img Image, table ElfSymbols, dynamic bool) ! {
 	check_range(&img.data, table.offset, table.count * 24)!
 	for i in u64(0) .. table.count {
 		sym := elf_symbol(&img, table, i)!
@@ -316,7 +320,9 @@ fn elf_symbols(mut img Image, table ElfSymbols) ! {
 		}
 		img.symbols << Symbol{ name: name.clone(), address: sym.address, size: sym.size, kind: kind, binding: binding }
 		if kind == .function { img.add_function(sym.address, sym.size, name.clone(), 'symbol') }
-		if sym.bind in [u8(1), 2, 10] { img.exports << Export{ name: name, address: sym.address } }
+		if dynamic && sym.bind in [u8(1), 2, 10] && sym.visibility in [u8(0), 3] {
+			img.exports << Export{ name: name, address: sym.address }
+		}
 	}
 }
 
