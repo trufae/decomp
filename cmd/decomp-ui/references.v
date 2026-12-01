@@ -52,16 +52,24 @@ fn (mut app Workbench) show_references() {
 }
 
 fn (mut app Workbench) references_for_selection() {
-	app.page = .references
-	if app.selected < 0 || app.references.busy {
+	if app.selected < 0 {
 		return
 	}
-	app.references.direction = .to
-	app.references.address = if app.listing_site != '' {
+	address := if app.listing_site != '' {
 		app.listing_site
 	} else {
 		app.functions[app.selected].address
 	}
+	app.show_incoming_references(address)
+}
+
+fn (mut app Workbench) show_incoming_references(address string) {
+	if app.references.busy {
+		return
+	}
+	app.page = .references
+	app.references.direction = .to
+	app.references.address = address
 	app.clear_reference_page()
 	app.request_reference_sites(0)
 }
@@ -198,7 +206,12 @@ fn (mut app Workbench) handle_reference_event(event string) bool {
 								site.address)
 						}
 						'reference-open-target' {
-							app.open_reference_location(app.target_function(site), site.target_address)
+							index := app.target_function(site)
+							if index >= 0 {
+								app.open_reference_location(index, site.target_address)
+							} else {
+								app.open_memory_at(site.target_location())
+							}
 						}
 						else {
 							location := site.target_location()

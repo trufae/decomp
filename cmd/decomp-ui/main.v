@@ -33,7 +33,7 @@ mut:
 	function_list_frame ui2.Rect
 	list_refresh_queued bool
 	generation          int
-	requests            chan ServiceRequest = chan ServiceRequest{cap: 3}
+	requests            chan ServiceRequest = chan ServiceRequest{cap: 4}
 	updates             chan Update         = chan Update{cap: 4}
 	cancel              chan bool           = chan bool{}
 	accounts            []TranslationAccount
@@ -48,6 +48,7 @@ mut:
 	bookmarks           BookmarksView
 	references          ReferencesView
 	flow                ControlFlowView
+	memory              MemoryView
 }
 
 const workbench = &Workbench{}
@@ -75,13 +76,14 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan ServiceRequest{cap: 3}
+	app.requests = chan ServiceRequest{cap: 4}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
 	app.reset_parity_views()
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
+	app.memory = MemoryView{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -156,6 +158,9 @@ fn (mut app Workbench) collect_updates() {
 				app.architecture = update.architecture
 				app.functions = update.functions
 				app.filter_functions(app.filter)
+				if app.page == .memory {
+					app.request_memory_map()
+				}
 				if app.functions.len == 0 {
 					if app.unsupported_architecture() {
 						app.status = 'Open an x86-64 or ARM64 binary to analyze functions.'
@@ -211,6 +216,12 @@ fn (mut app Workbench) collect_updates() {
 			.control_flow {
 				app.receive_control_flow(update)
 			}
+			.memory_map {
+				app.receive_memory_map(update)
+			}
+			.memory_bytes {
+				app.receive_memory_bytes(update)
+			}
 		}
 	}
 }
@@ -257,6 +268,10 @@ fn on_event(event string) {
 		return
 	}
 	if app.handle_control_flow_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_memory_event(event) {
 		ui2.refresh()
 		return
 	}
@@ -333,6 +348,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == memory_ranges_id {
+		app.scroll_memory_ranges()
+		return
+	}
 	if id == flow_scroll_id {
 		app.scroll_control_flow()
 		return

@@ -121,6 +121,11 @@ Decomp and Ghidra recovered the taken destination `0x401018`, fall-through
 `0x401015`, and call target `0x401020`. Enable **Calls** or use `cfg --calls`
 to include resolved call targets in the graph.
 
+The desktop Memory tab shows file-backed bytes and zero-fill from the mapped
+image. On the extended ELF fixture, Decomp and Ghidra agreed at the sampled
+file-backed addresses, the start and end of zero-fill, and the first unmapped
+address at `0x402130`.
+
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

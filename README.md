@@ -204,7 +204,16 @@ function. **Find References** in the Disassembly header starts an incoming
 search at the selected function or the instruction reached through a reference.
 
 Select a result to open its source or a recovered code target in Disassembly.
-Use **Find Uses** to look up the target address, including data addresses.
+For a data target, **Open Memory** shows the bytes at that address.
+Use **Find Uses** to look up the target address.
+
+### Mapped memory
+
+Open **Memory** to browse mapped ranges, permissions, and file-backed and
+zero-fill sizes. Select a range or enter a virtual address to view its bytes in
+hexadecimal and ASCII. **Previous** and **Next** move between pages of mapped
+bytes. Select a byte to see its virtual address and file offset or zero-fill
+status. **Find References** looks up incoming references to the selected byte.
 
 ### Program Diff and bookmarks
 

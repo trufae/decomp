@@ -22,11 +22,11 @@ fn workspace_button(id string, title string, frame ui2.Rect, active bool, enable
 }
 
 fn workspace_tab_height(width f64) f64 {
-	return if width < 506 { 73.0 } else { 39.0 }
+	return if width < 594 { 73.0 } else { 39.0 }
 }
 
 fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
-	compact := width < 506
+	compact := width < 594
 	second_x := if compact { 14.0 } else { 291.0 }
 	second_y := if compact { 35.0 } else { 1.0 }
 	return ui2.view('workspace-tabs', ui2.rect(0, y, width, workspace_tab_height(width)), ui2.BoxStyle{ bg: panel_bg }, [
@@ -35,9 +35,11 @@ fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
 			page == .control_flow, true),
 		workspace_button('workspace-references', 'References', ui2.rect(188, 1, 97, 30),
 			page == .references, true),
-		workspace_button('workspace-diff', 'Program Diff', ui2.rect(second_x, second_y, 103, 30),
+		workspace_button('workspace-memory', 'Memory', ui2.rect(second_x, second_y, 78, 30),
+			page == .memory, true),
+		workspace_button('workspace-diff', 'Program Diff', ui2.rect(second_x + 84, second_y, 100, 30),
 			page == .program_diff, true),
-		workspace_button('workspace-bookmarks', 'Bookmarks', ui2.rect(second_x + 109, second_y, 101, 30),
+		workspace_button('workspace-bookmarks', 'Bookmarks', ui2.rect(second_x + 190, second_y, 98, 30),
 			page == .bookmarks, true),
 	])
 }

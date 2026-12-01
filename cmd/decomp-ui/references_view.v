@@ -66,7 +66,12 @@ fn (mut app Workbench) reference_contents(frame ui2.Rect) ui2.Element {
 	rows := view.rows
 	site := app.selected_reference() or { ReferenceSite{} }
 	source_available := ready && site.function_address != ''
-	target_available := ready && app.target_function(site) >= 0
+	target_available := ready && site.target_location() != ''
+	target_action := if target_available && app.target_function(site) < 0 {
+		'Open Memory'
+	} else {
+		'Open Target'
+	}
 	mut children := [
 		workspace_button('reference-to', 'Incoming', ui2.rect(12, 9, 79, 30),
 			view.direction == .to, ready),
@@ -87,7 +92,7 @@ fn (mut app Workbench) reference_contents(frame ui2.Rect) ui2.Element {
 			ready && view.address.trim_space() != ''),
 		workspace_button('reference-open-source', 'Open Source', ui2.rect(12, 86, 91, 30), false,
 			source_available),
-		workspace_button('reference-open-target', 'Open Target', ui2.rect(109, 86, 91, 30), false,
+		workspace_button('reference-open-target', target_action, ui2.rect(109, 86, 91, 30), false,
 			target_available),
 		workspace_button('reference-pivot', 'Find Uses', ui2.rect(206, 86, 71, 30), false,
 			ready && site.target_location() != ''),

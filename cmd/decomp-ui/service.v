@@ -13,6 +13,7 @@ mut:
 	address   string
 	scope     string
 	calls     bool @[omitempty]
+	length    int  @[omitempty]
 	cursor    int
 	limit     int = 5000
 	offset    int
@@ -150,6 +151,8 @@ enum UpdateKind {
 	pseudocode
 	reference_sites
 	control_flow
+	memory_map
+	memory_bytes
 }
 
 struct Update {
@@ -161,6 +164,8 @@ struct Update {
 	document     CodeDocument
 	references   ServiceReferences
 	flow         ControlFlowGraph
+	memory_map   ServiceMemoryMap
+	memory_bytes ServiceMemoryBytes
 	cursor       int
 	err          string
 }
@@ -214,6 +219,22 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
+		if request.op == 'memory_map' {
+			result := service.call[ServiceMemoryMap](request) or {
+				publish(cancel, updates, Update{ kind: .memory_map, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .memory_map, memory_map: result })
+			continue
+		}
+		if request.op == 'bytes' {
+			result := service.call[ServiceMemoryBytes](request) or {
+				publish(cancel, updates, Update{ kind: .memory_bytes, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .memory_bytes, memory_bytes: result })
+			continue
+		}
 		if request.op == 'cfg' {
 			flow := service.call[ControlFlowGraph](request) or {
 				publish(cancel, updates, Update{ kind: .control_flow, address: request.address, err: err.msg() })
