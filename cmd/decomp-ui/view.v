@@ -74,9 +74,7 @@ fn (app &Workbench) function_item(position int, frame ui2.Rect) ui2.Element {
 }
 
 fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
-	layout := ui2.virtual_list_fixed(app.matches.len, row_height, 0) or { panic(err) }
-	app.viewport = math.max(frame.height - 85, 0)
-	app.visible = layout.range(app.viewport, app.scroll, 3)
+	app.function_list_frame = ui2.rect(1, 80, frame.width - 2, math.max(frame.height - 85, 0))
 	count := if app.filter.trim_space() == '' {
 		app.functions.len.str()
 	} else {
@@ -97,17 +95,7 @@ fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
 		},
 	]
 	if app.matches.len > 0 {
-		children << ui2.virtual_list(
-			id:                  functions_id
-			frame:               ui2.rect(1, 80, frame.width - 2, app.viewport)
-			layout:              layout
-			offset:              app.scroll
-			theme:               ui2.ComponentTheme{ background: panel_bg }
-			accessibility_label: 'Functions'
-			item:                fn [app] (index int, item_frame ui2.Rect) ui2.Element {
-				return app.function_item(index, item_frame)
-			}
-		) or { panic(err) }
+		children << app.function_list()
 	} else {
 		message := if app.functions.len > 0 {
 			'No matching functions'

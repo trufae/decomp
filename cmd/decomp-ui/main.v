@@ -29,8 +29,9 @@ mut:
 	code_note           string
 	status              string = 'Open or drop an executable to begin.'
 	scroll              f64
-	visible             ui2.VirtualListRange
-	viewport            f64
+	function_rows       ui2.VirtualListRange
+	function_list_frame ui2.Rect
+	list_refresh_queued bool
 	generation          int
 	requests            chan ServiceRequest = chan ServiceRequest{cap: 2}
 	updates             chan Update         = chan Update{cap: 4}
@@ -328,14 +329,8 @@ fn on_scroll(id string) {
 		app.scroll_bookmarks()
 		return
 	}
-	if id != functions_id {
-		return
-	}
-	app.scroll = ui2.scroll_offset(id)
-	layout := ui2.virtual_list_fixed(app.matches.len, row_height, 0) or { return }
-	next := layout.range(app.viewport, app.scroll, 3)
-	if next.start != app.visible.start || next.end != app.visible.end {
-		ui2.request_refresh()
+	if id == functions_id {
+		app.scroll_functions()
 	}
 }
 
