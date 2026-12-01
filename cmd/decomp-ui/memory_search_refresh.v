@@ -29,11 +29,17 @@ struct MemoryRefreshMatch {
 }
 
 struct MemoryRefreshValue {
-	hex          string
-	value        string
-	previous_hex string
-	changed      bool
-	comparison   int
+	hex            string
+	value          string
+	previous_hex   string
+	changed        bool
+	comparison     int
+	target_address string
+}
+
+struct MemoryReadResult {
+	rows    []ServiceMemoryBytes
+	skipped int
 }
 
 struct MemoryScanView {
@@ -42,6 +48,7 @@ mut:
 	mode    MemoryScanMode = .changed
 	reading bool
 	note    string
+	target  string
 }
 
 fn (mode MemoryScanMode) accepts(comparison int) bool {
@@ -66,8 +73,14 @@ fn (hit &ServiceMemoryBytes) refresh_spec() MemoryRefreshMatch {
 	}
 }
 
-fn (mut service Service) refresh_memory_results(request &ServiceRequest) ![]ServiceMemoryBytes {
-	service.call[[]MemoryRefreshValue](ServiceRequest{ op: request.op, stage: 'begin' })!
+fn (mut service Service) refresh_memory_results(request &ServiceRequest) !MemoryReadResult {
+	service.call[[]MemoryRefreshValue](ServiceRequest{
+		op:             request.op
+		stage:          'begin'
+		refresh_target: request.refresh_target
+	})!
+	comparing := request.refresh_target != ''
+	mut skipped := 0
 	mut rows := []ServiceMemoryBytes{cap: request.refresh_rows.len}
 	for start := 0; start < request.refresh_rows.len; start += 500 {
 		end := math.min(start + 500, request.refresh_rows.len)
@@ -81,26 +94,32 @@ fn (mut service Service) refresh_memory_results(request &ServiceRequest) ![]Serv
 			return error('Unexpected match count in memory refresh reply.')
 		}
 		for i, value in values {
+			if comparing && value.target_address == '' {
+				skipped++
+				continue
+			}
 			if request.scan_mode.accepts(value.comparison) {
 				rows << ServiceMemoryBytes{
 					...batch[i]
-					hex:          value.hex
-					value:        value.value
-					refreshed:    true
-					changed:      value.changed
-					previous_hex: if value.changed { value.previous_hex } else { '' }
+					hex:            value.hex
+					value:          value.value
+					refreshed:      true
+					changed:        value.changed
+					previous_hex:   if comparing || value.changed { value.previous_hex } else { '' }
+					target_address: value.target_address
 				}
 			}
 		}
 	}
 	service.call[[]MemoryRefreshValue](ServiceRequest{ op: request.op, stage: 'finish' })!
-	return rows
+	return MemoryReadResult{ rows: rows, skipped: skipped }
 }
 
-fn (mut app Workbench) request_memory_refresh(mode MemoryScanMode) {
+fn (mut app Workbench) request_memory_read(mode MemoryScanMode, target string) {
 	mut view := &app.memory_search
-	if !view.show_match_table() || !view.has_selectable_matches() { return }
+	if view.busy || !view.show_match_table() || !view.has_selectable_matches() { return }
 	view.scan.note = ''
+	view.scan.target = target
 	view.table.refresh_pending = true
 	view.table.refresh_mode = mode
 	if app.start_memory_table_load() { return }
@@ -114,11 +133,17 @@ fn (mut app Workbench) start_memory_refresh() {
 	view.table.refresh_pending = false
 	if rows.len == 0 {
 		view.scan.note = 'No matches to reread.'
+		view.scan.target = ''
 		return
 	}
 	view.busy = true
 	view.scan.reading = true
-	app.requests <- ServiceRequest{ op: 'refresh_memory', refresh_rows: rows, scan_mode: mode }
+	app.requests <- ServiceRequest{
+		op:             'refresh_memory'
+		refresh_rows:   rows
+		refresh_target: view.scan.target
+		scan_mode:      mode
+	}
 }
 
 fn (mut app Workbench) receive_memory_refresh(update Update) {
@@ -126,9 +151,15 @@ fn (mut app Workbench) receive_memory_refresh(update Update) {
 	if !view.scan.reading { return }
 	view.busy = false
 	view.scan.reading = false
+	view.scan.target = ''
 	if update.err != '' {
 		view.scan.note = update.err
 		app.status = update.err
+		return
+	}
+	if update.memory_comparison.target != '' {
+		view.comparison = update.memory_comparison
+		ui2.scroll_to_offset(memory_compare_list_id, 0)
 		return
 	}
 	rows := update.memory_search.matches
@@ -157,8 +188,9 @@ fn (mut app Workbench) handle_memory_refresh(event string) bool {
 	mut view := &app.memory_search
 	match event {
 		'memory-search-scan-panel' { view.scan.open = !view.scan.open }
-		'memory-search-refresh' { app.request_memory_refresh(.refresh) }
-		'memory-search-scan' { app.request_memory_refresh(view.scan.mode) }
+		'memory-search-refresh' { app.request_memory_read(.refresh, '') }
+		'memory-search-scan' { app.request_memory_read(view.scan.mode, '') }
+		'memory-search-compare' { app.choose_memory_compare_target() }
 		'memory-search-scan-unchanged' { view.scan.mode = .unchanged }
 		'memory-search-scan-changed' { view.scan.mode = .changed }
 		'memory-search-scan-increased' { view.scan.mode = .increased }

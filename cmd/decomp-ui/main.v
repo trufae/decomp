@@ -13,6 +13,7 @@ struct Workbench {
 mut:
 	cli                  string
 	path                 string
+	startup_address      string
 	format               string
 	architecture         string
 	functions            []Function
@@ -104,6 +105,7 @@ fn (mut app Workbench) open(path string) {
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
+	app.startup_address = ''
 	app.reset_parity_views()
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
@@ -244,7 +246,10 @@ fn (mut app Workbench) collect_updates() {
 				if app.page == .sections {
 					app.show_sections()
 				}
-				if app.page == .memory {
+				if app.startup_address != '' {
+					app.open_memory_at(app.startup_address)
+					app.startup_address = ''
+				} else if app.page == .memory {
 					app.request_memory_map()
 				}
 				if app.page == .strings {
@@ -660,7 +665,7 @@ fn on_scroll(id string) {
 		app.scroll_memory_ranges()
 		return
 	}
-	if id == memory_search_list_id {
+	if id in [memory_search_list_id, memory_compare_list_id] {
 		ui2.request_refresh()
 		return
 	}
@@ -687,12 +692,14 @@ fn stop_translation_on_exit() {
 }
 
 fn main() {
-	if os.args.len > 2 {
-		eprintln('Usage: decomp-ui [EXECUTABLE]')
+	usage := 'Usage: decomp-ui [EXECUTABLE [--address ADDRESS]]'
+	if os.args.len !in [1, 2, 4] || (os.args.len == 4 && (os.args[2] != '--address'
+		|| parse_memory_location(os.args[3]) == none)) {
+		eprintln(usage)
 		exit(2)
 	}
 	if os.args.len == 2 && os.args[1] in ['--help', '-h'] {
-		println('Usage: decomp-ui [EXECUTABLE]')
+		println(usage)
 		return
 	}
 	$if !windows {
@@ -713,8 +720,9 @@ fn main() {
 	app.load_memory_search_selection_seed()
 	app.load_memory_match_limit()
 	app.refresh_accounts()
-	if os.args.len == 2 {
+	if os.args.len >= 2 {
 		app.open(os.args[1])
+		if os.args.len == 4 && app.path != '' { app.startup_address = os.args[3] }
 	}
 	ui2.on_key_event(on_key)
 	$if macos && !ui2_custom_rendering ? {

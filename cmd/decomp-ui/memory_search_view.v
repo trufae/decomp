@@ -356,6 +356,7 @@ fn (view &MemorySearchView) recent_searches(frame ui2.Rect) ui2.Element {
 }
 
 fn (mut app Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
+	if app.memory_search.comparison.target != '' { return app.memory_comparison_panel(frame) }
 	view := &app.memory_search
 	width := frame.width
 	narrow := width < memory_search_narrow_width
@@ -672,12 +673,20 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 		} else if view.table.select_pending {
 			'Loading all matches for selection…'
 		} else if view.table.refresh_pending {
-			'Loading all matches for refresh…'
+			if view.scan.target == '' {
+				'Loading all matches for refresh…'
+			} else {
+				'Loading all matches for comparison…'
+			}
 		} else {
 			'Loading all search results…'
 		}
 	} else if view.scan.reading {
-		'Reading match bytes from disk…'
+		if view.scan.target == '' {
+			'Reading match bytes from disk…'
+		} else {
+			'Comparing match bytes…'
+		}
 	} else if view.busy {
 		'Searching mapped bytes…'
 	} else if view.show_recent {
@@ -823,7 +832,7 @@ fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64
 
 fn (view &MemorySearchView) match_scan_height(width f64) f64 {
 	if !view.scan.open || !view.show_match_table() { return 0 }
-	return if width < 490 { 93.0 } else { 60.0 }
+	return if width < 570 { 93.0 } else { 60.0 }
 }
 
 fn (view &MemorySearchView) match_scan_controls(width f64, y f64, enabled bool) []ui2.Element {
@@ -834,7 +843,9 @@ fn (view &MemorySearchView) match_scan_controls(width f64, y f64, enabled bool) 
 		children << workspace_button('memory-search-scan-${mode}', titles[i],
 			ui2.rect(12 + f64(i) * 81, y, 78, 27), view.scan.mode == mode, enabled)
 	}
-	button_y := y + if width < 490 { 33.0 } else { 0.0 }
+	button_y := y + if width < 570 { 33.0 } else { 0.0 }
+	children << workspace_button('memory-search-compare', 'Compare to…',
+		ui2.rect(width - 227, button_y, 109, 27), false, enabled && ui2.file_dialog_supported())
 	children << workspace_button('memory-search-scan', 'Scan Values',
 		ui2.rect(width - 112, button_y, 100, 27), false, enabled)
 	children << ui2.Element{

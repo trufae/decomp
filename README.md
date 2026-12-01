@@ -398,6 +398,13 @@ matches. Each action compares against the previous successful read or, for
 a new match, its original bytes. Numeric matches use their original width,
 byte order, and signedness. Other formats compare unsigned bytes in address
 order. Memory and Code show the analysis snapshot.
+Use **Compare to…** in the scan controls to apply the selected scan mode to
+a second executable. Decomp maps virtual addresses by their offset from each
+image base and uses the same file offset for matches outside loaded mappings.
+The comparison shows both addresses and byte values, with a count of ranges
+unavailable in the target. Select a row to open the source location or open
+the target location in a second workbench window. **Export CSV…** saves the
+comparison. **Back to Search** returns to the original results.
 **Highlight matches** marks returned hits in Memory’s hex and ASCII columns
 and in the instruction bytes shown in Code’s disassembly.
 It includes earlier result pages, directional hits, and combined results.

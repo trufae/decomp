@@ -150,6 +150,7 @@ fn (mut app Workbench) receive_memory_table_page(update Update) {
 	if update.err != '' || !view.table.load_requested() {
 		view.table = MemorySearchTable{}
 		view.busy = false
+		view.scan.target = ''
 		view.note = update.err
 		return
 	}

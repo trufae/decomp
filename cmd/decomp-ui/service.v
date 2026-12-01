@@ -52,6 +52,7 @@ mut:
 	regions          []string             @[omitempty]
 	stage            string               @[omitempty]
 	refresh_matches  []MemoryRefreshMatch @[omitempty]
+	refresh_target   string               @[omitempty]
 	refresh_rows     []ServiceMemoryBytes @[skip]
 	scan_mode        MemoryScanMode       @[skip]
 }
@@ -255,6 +256,7 @@ struct Update {
 	memory_bytes      ServiceMemoryBytes
 	checksums         ChecksumReport
 	memory_search     ServiceMemorySearch
+	memory_comparison MemoryComparisonView
 	memory_pattern    ServiceMemoryPattern
 	program_text      ServiceProgramText
 	scalars           ServiceScalars
@@ -477,11 +479,24 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 			continue
 		}
 		if request.op == 'refresh_memory' {
-			rows := service.refresh_memory_results(&request) or {
+			result := service.refresh_memory_results(&request) or {
 				publish(cancel, updates, Update{ kind: .memory_refresh, err: err.msg() })
 				continue
 			}
-			publish(cancel, updates, Update{ kind: .memory_refresh, memory_search: ServiceMemorySearch{ matches: rows } })
+			update := if request.refresh_target == '' {
+				Update{ kind: .memory_refresh, memory_search: ServiceMemorySearch{ matches: result.rows } }
+			} else {
+				Update{
+					kind:              .memory_refresh
+					memory_comparison: MemoryComparisonView{
+						target:  request.refresh_target
+						rows:    result.rows
+						skipped: result.skipped
+						mode:    request.scan_mode
+					}
+				}
+			}
+			publish(cancel, updates, update)
 			continue
 		}
 		if request.op == 'preview_memory_pattern' {

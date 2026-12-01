@@ -34,3 +34,39 @@ fn test_memory_refresh_compares_numeric_values_with_original_format() {
 	}) or { panic(err) }
 	assert zero.comparison == 0 && zero.changed && zero.value == '-0.0'
 }
+
+fn test_memory_comparison_rebases_addresses_and_preserves_the_refresh_snapshot() {
+	source := Session{
+		img: image.Image{
+			data:       [u8(1), 0, 7, 0]
+			image_base: 0x1000
+			mappings:   [image.Mapping{ va: 0x1000, size: 2, file_size: 2 }]
+		}
+	}
+	mut state := MemoryRefreshState{
+		previous:  image.Image{
+			data:       [u8(2), 0, 8, 0]
+			image_base: 0x1000
+			mappings:   [image.Mapping{ va: 0x1000, size: 2, file_size: 2 }]
+		}
+		pending:   image.Image{
+			data:       [u8(3), 0, 9, 0]
+			image_base: 0x4000
+			mappings:   [image.Mapping{ va: 0x4000, size: 2, file_size: 2 }]
+		}
+		comparing: true
+		ready:     true
+	}
+	matches := [
+		MemoryRefreshMatch{ address: '0x1000', length: 2, encoding: 'decimal', width: 16, refreshed: true },
+		MemoryRefreshMatch{ address: 'file:0x2', length: 1 },
+		MemoryRefreshMatch{ address: '0x1001', length: 2 },
+		MemoryRefreshMatch{ address: 'file:0x1', length: 1 },
+	]
+	rows := state.read(&source, &matches) or { panic(err) }
+	assert rows[0].target_address == '0x4000' && rows[0].value == '3' && rows[0].previous_hex == '0200'
+	assert rows[1].target_address == 'file:0x2' && rows[1].hex == '09' && rows[1].previous_hex == '07'
+	assert rows[2].target_address == '' && rows[3].target_address == ''
+	state.finish() or { panic(err) }
+	assert state.previous.image_base == 0x1000 && state.previous.data[0] == 2
+}

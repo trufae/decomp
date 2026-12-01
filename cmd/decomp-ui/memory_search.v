@@ -132,6 +132,7 @@ mut:
 	removed_matches   map[string]bool
 	table             MemorySearchTable
 	scan              MemoryScanView
+	comparison        MemoryComparisonView
 	filter_options    MemoryResultFilterOptions
 	show_filter_menu  bool
 	column_filter     MemoryColumnFilterView
@@ -164,6 +165,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.removed_matches.clear()
 	view.table = MemorySearchTable{}
 	view.scan.note = ''
+	view.comparison = MemoryComparisonView{}
 	view.column_filter.draft = []
 	view.column_filter.error = ''
 	view.column_filter.presets.name = ''
@@ -472,6 +474,9 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 		return true
 	}
 	if app.page != .memory_search || !event.starts_with('memory-search-') { return false }
+	if app.memory_search.comparison.target != '' {
+		return app.handle_memory_comparison_event(event)
+	}
 	if event == 'memory-search-toggle-search' {
 		app.memory_search.hide_search = !app.memory_search.hide_search
 		return true
@@ -509,6 +514,7 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 			app.memory_search.table.export_path = ''
 			app.memory_search.table.select_pending = false
 			app.memory_search.table.refresh_pending = false
+			app.memory_search.scan.target = ''
 			app.memory_search.table.rules = []
 		}
 		return true

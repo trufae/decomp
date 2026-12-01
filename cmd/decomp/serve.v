@@ -28,6 +28,7 @@ struct Request {
 	selection_ranges []pipeline.MemorySearchRange
 	regions          []string
 	refresh_matches  []pipeline.MemoryRefreshMatch
+	refresh_target   string
 	include_context  bool
 	dynamic_labels   bool
 	minimum          string
@@ -255,7 +256,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 	if req.op == 'changes_since' { return changes_request(&state, req) }
 	if req.op == 'refresh_memory' {
 		match req.stage {
-			'begin' { state.memory_refresh.begin(&state.session)! }
+			'begin' { state.memory_refresh.begin(&state.session, &req.refresh_target)! }
 			'read' {
 				return json2.encode(state.memory_refresh.read(&state.session, &req.refresh_matches)!)
 			}

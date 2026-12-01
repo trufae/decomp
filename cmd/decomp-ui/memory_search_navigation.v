@@ -37,6 +37,7 @@ fn (view &MemorySearchView) focused_match() string {
 fn (app &Workbench) memory_search_keys_available() bool {
 	return app.format != '' && !app.memory_search.busy && !app.go_to.open && !app.function_tags.deleting
 		&& !app.account_picker.open && !app.model_picker.open
+		&& (app.page != .memory_search || app.memory_search.comparison.target == '')
 }
 
 fn (app &Workbench) memory_search_plain_key(event ui2.KeyEvent) bool {

@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.050 s | 9/9 · 5.107 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.063 s | 9/9 · 4.885 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.057 s | 8/9 · 4.936 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.055 s | 8/9 · 4.944 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.098 s · 2 marked | 9/9 · 5.311 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.052 s | 9/9 · 5.217 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.057 s | 9/9 · 4.694 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.050 s | 8/9 · 4.241 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.055 s | 8/9 · 5.536 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.079 s · 2 marked | 9/9 · 4.353 s |
 
 ## Initial results
 
@@ -478,6 +478,15 @@ Both marked the same three match rows as changed on refresh and kept all 602 row
 when checking for unchanged values on a second read. The native check also
 verified that a failed disk read preserved the result rows.
 [Ghidra scan actions](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Scan_Controls)
+
+**Compare to…** in the native `-prod` UI and Ghidra 12.2 scanned the same
+602-match ELF fixture against a second ELF rebased from `0x200000` to
+`0x600000`. The two tools returned identical source and target addresses
+and bytes in all four scan modes, including the three changed matches at
+`0x602160`–`0x602162`. In Decomp, **Open Target** opened a second workbench
+at `0x602160`, and **Back to Search** retained the source page and checked
+row. The native check also verified the exported CSV.
+[Ghidra comparison and address rebasing](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#Scan_Controls)
 
 **Filter Options** in Decomp's native `-prod` UI matched Ghidra 12.2's table
 filter on seven cases drawn from 602 ELF matches. The cases covered prefix

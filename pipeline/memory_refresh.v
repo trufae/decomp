@@ -17,25 +17,28 @@ pub:
 
 pub struct MemoryRefreshValue {
 pub:
-	hex          string
-	value        string
-	previous_hex string
-	changed      bool
-	comparison   int
+	hex            string
+	value          string
+	previous_hex   string
+	changed        bool
+	comparison     int
+	target_address string @[omitempty]
 }
 
 pub struct MemoryRefreshState {
 mut:
-	previous image.Image
-	pending  image.Image
-	ready    bool
+	previous  image.Image
+	pending   image.Image
+	ready     bool
+	comparing bool
 }
 
-pub fn (mut state MemoryRefreshState) begin(s &Session) ! {
+pub fn (mut state MemoryRefreshState) begin(s &Session, target &string) ! {
 	state.ready = false
 	state.pending = image.Image{}
-	updated := image.open(s.path.clone())!
-	if updated.format != s.img.format || updated.arch != s.img.arch {
+	state.comparing = *target != ''
+	updated := image.open(if state.comparing { target.clone() } else { s.path.clone() })!
+	if !state.comparing && (updated.format != s.img.format || updated.arch != s.img.arch) {
 		return error('The executable format or architecture changed. Reopen the binary to analyze it.')
 	}
 	state.pending = updated
@@ -44,7 +47,7 @@ pub fn (mut state MemoryRefreshState) begin(s &Session) ! {
 
 pub fn (mut state MemoryRefreshState) finish() ! {
 	if !state.ready { return error('Begin a memory refresh before finishing it.') }
-	state.previous = state.pending
+	if !state.comparing { state.previous = state.pending }
 	state.pending = image.Image{}
 	state.ready = false
 }
@@ -55,7 +58,11 @@ pub fn (state &MemoryRefreshState) read(s &Session, matches &[]MemoryRefreshMatc
 	mut results := []MemoryRefreshValue{cap: matches.len}
 	for hit in *matches {
 		previous := if hit.refreshed { &state.previous } else { &s.img }
-		result := refresh_memory_match(previous, &state.pending, &hit) or {
+		result := if state.comparing {
+			compare_memory_match(previous, &state.pending, s.img.image_base, &hit)
+		} else {
+			refresh_memory_match(previous, &state.pending, &hit)
+		} or {
 			return error('Could not refresh ${hit.address}. ${err.msg()}')
 		}
 		results << result
@@ -65,6 +72,57 @@ pub fn (state &MemoryRefreshState) read(s &Session, matches &[]MemoryRefreshMatc
 
 fn refresh_memory_match(previous &image.Image, pending &image.Image, hit &MemoryRefreshMatch) !MemoryRefreshValue {
 	position := memory_search_position(&hit.address, hit.address.starts_with('file:'))!
+	return refresh_memory_at(previous, pending, hit, position, position)
+}
+
+fn compare_memory_match(previous &image.Image, pending &image.Image, source_base u64, hit &MemoryRefreshMatch) !MemoryRefreshValue {
+	position := memory_search_position(&hit.address, hit.address.starts_with('file:'))!
+	target := rebase_memory_refresh_position(position, source_base, pending.image_base) or {
+		return MemoryRefreshValue{}
+	}
+	if hit.length <= 0 { return error('The match length is invalid.') }
+	if !memory_refresh_range_mapped(pending, target, u64(hit.length)) {
+		return MemoryRefreshValue{}
+	}
+	value := refresh_memory_at(previous, pending, hit, position, target)!
+	prefix := if target.file { 'file:' } else { '' }
+	return MemoryRefreshValue{ ...value, target_address: '${prefix}0x${target.address:x}' }
+}
+
+fn rebase_memory_refresh_position(position MemorySearchPosition, source_base u64, target_base u64) ?MemorySearchPosition {
+	if position.file { return position }
+	if position.address < source_base {
+		offset := source_base - position.address
+		if offset > target_base { return none }
+		return MemorySearchPosition{ address: target_base - offset }
+	}
+	offset := position.address - source_base
+	if offset > ~u64(0) - target_base { return none }
+	return MemorySearchPosition{ address: target_base + offset }
+}
+
+fn memory_refresh_range_mapped(img &image.Image, position MemorySearchPosition, length u64) bool {
+	if length > ~u64(0) - position.address { return false }
+	end := position.address + length
+	if position.file {
+		if end > u64(img.data.len) { return false }
+		for mapping in img.mappings {
+			if mapping.file_size > 0 && mapping.file_offset < end && (mapping.file_offset >= position.address
+				|| position.address - mapping.file_offset < mapping.file_size) {
+				return false
+			}
+		}
+		return true
+	}
+	mut current := position.address
+	for current < end {
+		mapping := img.mapping_at(current) or { return false }
+		current = mapping.va + mapping.size
+	}
+	return true
+}
+
+fn refresh_memory_at(previous &image.Image, pending &image.Image, hit &MemoryRefreshMatch, position MemorySearchPosition, target MemorySearchPosition) !MemoryRefreshValue {
 	if hit.length <= 0 || u64(hit.length) > ~u64(0) - position.address {
 		return error('The match length is invalid.')
 	}
@@ -80,14 +138,15 @@ fn refresh_memory_match(previous &image.Image, pending &image.Image, hit &Memory
 	}
 	preview := math.min(hit.length, memory_regex_preview_size)
 	before := read_memory_refresh_bytes(previous, position, preview)!
-	after := read_memory_refresh_bytes(pending, position, preview)!
+	after := read_memory_refresh_bytes(pending, target, preview)!
 	if query.encoding == 'regex' {
 		mut ordering := compare_memory_match_bytes(&after, &before)
 		for offset := preview; offset < hit.length; offset += math.min(hit.length - offset, memory_read_limit) {
 			part := MemorySearchPosition{ ...position, address: position.address + u64(offset) }
+			target_part := MemorySearchPosition{ ...target, address: target.address + u64(offset) }
 			length := math.min(hit.length - offset, memory_read_limit)
 			old_part := read_memory_refresh_bytes(previous, part, length)!
-			new_part := read_memory_refresh_bytes(pending, part, length)!
+			new_part := read_memory_refresh_bytes(pending, target_part, length)!
 			if ordering == 0 { ordering = compare_memory_match_bytes(&new_part, &old_part) }
 		}
 		value := memory_regex_value(&after, preview < hit.length)
