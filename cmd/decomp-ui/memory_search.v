@@ -9,6 +9,7 @@ const memory_search_end_id = 'memory-search-end'
 const memory_search_alignment_id = 'memory-search-alignment'
 const memory_search_find_from_id = 'memory-search-find-from'
 const memory_search_list_id = 'memory-search-results'
+const memory_search_panel_scroll_id = 'memory-search-panel-scroll'
 const memory_search_preview_id = 'memory-search-pattern-preview'
 const memory_search_page_size = 100
 const memory_search_recent_limit = 8

@@ -37,6 +37,40 @@ fn test_memory_search_return_opens_the_focused_result_and_keeps_back_history() {
 	assert app.history.back.last().page == .memory_search
 }
 
+fn test_memory_search_row_keys_follow_visible_order_and_keep_checks_separate() {
+	mut app := Workbench{ format: 'ELF', page: .memory_search }
+	app.memory_search.result = ServiceMemorySearch{
+		matches: []ServiceMemoryBytes{len: 5, init: ServiceMemoryBytes{ address: '0x100${index}', length: 1 }}
+	}
+	app.memory_search.navigation.rows_frame = ui2.rect(0, 0, 400, 2 * memory_search_row_height)
+	assert !app.memory_search.navigation.double_click
+	down := ui2.KeyEvent{ code: .down }
+	assert !app.move_memory_search_focus(down, memory_search_start_id)
+	assert !app.move_memory_search_focus(ui2.KeyEvent{ code: .end }, memory_search_filter_id)
+	assert app.move_memory_search_focus(down, memory_search_pattern_id)
+	assert app.memory_search.focused_match() == '0x1000'
+	assert app.memory_search.selected_matches.len == 0
+	space := app.memory_search_key_action(ui2.KeyEvent{ code: .space }, '')
+	assert space == 'memory-search-select:0x1000'
+	assert app.memory_search_key_action(ui2.KeyEvent{ code: .space, repeat: true }, '') == ''
+	assert app.handle_workbench_event(space)
+	assert app.move_memory_search_focus(ui2.KeyEvent{ code: .page_down }, '')
+	assert app.memory_search.focused_match() == '0x1002'
+	assert app.move_memory_search_focus(ui2.KeyEvent{ code: .end }, '')
+	assert app.memory_search.focused_match() == '0x1004'
+	assert app.move_memory_search_focus(ui2.KeyEvent{ code: .up, repeat: true }, '')
+	assert app.memory_search.focused_match() == '0x1003'
+	assert '0x1000' in app.memory_search.selected_matches && app.memory_search.selected_matches.len == 1
+	app.edit_memory_match_filter('0x1002')
+	assert app.memory_search.focused_match() == ''
+	assert app.move_memory_search_focus(ui2.KeyEvent{ code: .home }, '')
+	assert app.memory_search.focused_match() == '0x1002'
+	action := app.memory_search_key_action(ui2.KeyEvent{ code: .enter }, '')
+	assert action == 'memory-search-open-match'
+	assert app.handle_workbench_event(action)
+	assert app.page == .memory && app.memory.wanted? == 0x1002
+}
+
 fn test_memory_search_navigation_double_click_stays_on_same_row() {
 	mut nav := MemorySearchNavigation{ double_click: true }
 	assert !nav.activate('0x1000', false, 1)

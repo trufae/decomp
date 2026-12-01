@@ -274,6 +274,14 @@ received **S** as text while focused.
 [Ghidra search shortcut](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemorySearchPlugin.java),
 [Ghidra result navigation](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/util/table/GhidraTable.java)
 
+Two **Down** presses followed by **Return** opened `0x202161` in Decomp's
+native `-prod` results and in Ghidra 12.2's table with selection navigation
+disabled. Decomp also verified keyboard scrolling, checkbox toggling with
+**Space**, and navigation from the result filter to a hit beyond the first
+search page. Keyboard focus stays in Decomp's table until the focused row
+is opened, including when single-click opening is enabled.
+[Ghidra table navigation](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/GTable.java)
+
 Decomp and Ghidra 12.2 returned identical addresses and bytes for all seven
 code-type queries on an x86-64 ELF fixture with decoded instructions, a
 four-byte data definition, and undefined bytes. The 20 hits across the queries

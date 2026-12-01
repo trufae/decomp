@@ -558,9 +558,11 @@ fn on_key(event ui2.KeyEvent) {
 		ui2.refresh()
 		return
 	}
-	if app.handle_memory_search_key(event) {
-		ui2.consume_key()
-		return
+	$if !macos || ui2_custom_rendering ? {
+		if app.handle_memory_search_key(event) {
+			ui2.consume_key()
+			return
+		}
 	}
 	if event.code == .f3 && !event.cmd && !event.ctrl && !event.alt
 		&& !app.account_picker.open && !app.model_picker.open && app.request_memory_repeat(event.shift) {

@@ -6,12 +6,15 @@ import ui2
 
 const memory_search_navigation_preference = 'memory-search-navigation'
 const memory_search_double_click_interval = u64(500 * time.millisecond)
+const memory_search_row_keys = [ui2.KeyCode.up, .down, .home, .end, .page_up, .page_down]
 
 struct MemorySearchNavigation {
 mut:
 	double_click bool
 	focused      string
 	last_click   u64
+	row_height   f64 = memory_search_row_height
+	rows_frame   ui2.Rect
 }
 
 fn (mut nav MemorySearchNavigation) clear_focus() {
@@ -31,27 +34,39 @@ fn (view &MemorySearchView) focused_match() string {
 	return if address != '' && view.match_is_visible(address) { address } else { '' }
 }
 
+fn (app &Workbench) memory_search_plain_key(event ui2.KeyEvent) bool {
+	return !(event.cmd || event.ctrl || event.alt || event.shift) && app.format != ''
+		&& !app.memory_search.busy && !app.go_to.open && !app.function_tags.deleting
+		&& !app.account_picker.open && !app.model_picker.open
+}
+
 fn (app &Workbench) memory_search_key_action(event ui2.KeyEvent, focus string) string {
-	if event.cmd || event.ctrl || event.alt || event.shift || event.repeat
-		|| app.format == '' || app.memory_search.busy || app.go_to.open || app.function_tags.deleting
-		|| app.account_picker.open || app.model_picker.open {
-		return ''
-	}
+	if event.repeat || !app.memory_search_plain_key(event) { return '' }
 	if event.code == .s && app.page in [.code, .memory] && focus !in [filter_id, memory_address_id] {
 		return 'workspace-memory-search'
 	}
-	if event.code in [.enter, .kp_enter] && app.page == .memory_search && app.memory_search.navigation.double_click
-		&& !app.memory_search.show_recent {
+	if event.code in [.enter, .kp_enter, .space] && app.page == .memory_search && !app.memory_search.show_recent {
 		address := app.memory_search.focused_match()
 		if address != '' && (focus == '' || focus == 'memory-search-hit:${address}') {
-			return 'memory-search-open-match'
+			return if event.code == .space {
+				'memory-search-select:${address}'
+			} else {
+				'memory-search-open-match'
+			}
 		}
 	}
 	return ''
 }
 
 fn (mut app Workbench) handle_memory_search_key(event ui2.KeyEvent) bool {
-	if event.code !in [.s, .enter, .kp_enter] { return false }
+	if event.code in memory_search_row_keys {
+		if app.move_memory_search_focus(event, ui2.focused_id()) {
+			ui2.refresh()
+			return true
+		}
+		return false
+	}
+	if event.code !in [.s, .enter, .kp_enter, .space] { return false }
 	action := app.memory_search_key_action(event, ui2.focused_id())
 	if action == '' || !app.handle_workbench_event(action) { return false }
 	if action == 'workspace-memory-search' {
@@ -60,6 +75,38 @@ fn (mut app Workbench) handle_memory_search_key(event ui2.KeyEvent) bool {
 		ui2.after(0.015, focus_memory_search_pattern)
 	}
 	ui2.refresh()
+	return true
+}
+
+fn (mut app Workbench) move_memory_search_focus(event ui2.KeyEvent, focus string) bool {
+	if app.page != .memory_search || app.memory_search.show_recent || !app.memory_search_plain_key(event) {
+		return false
+	}
+	from_field := event.code == .down && focus in [memory_search_pattern_id, memory_search_filter_id]
+	if !from_field && focus != '' && !focus.starts_with('memory-search-hit:') { return false }
+	mut view := &app.memory_search
+	rows := view.visible_matches()
+	if rows.len == 0 { return false }
+	mut nav := &view.navigation
+	layout := ui2.virtual_list_fixed(rows.len, nav.row_height, 0) or { return false }
+	mut current := -1
+	for i, row in rows {
+		if row.address == nav.focused {
+			current = i
+			break
+		}
+	}
+	index := layout.index_after_key(current, nav.rows_frame.height, event) or { current }
+	if index < 0 { return false }
+	nav.focused = rows[index].address
+	nav.last_click = 0
+	if from_field { ui2.dismiss_keyboard() }
+	current_offset := ui2.scroll_offset(memory_search_list_id)
+	offset := layout.scroll_offset_for(index, nav.rows_frame.height, current_offset, .nearest)
+	if offset != current_offset { ui2.scroll_to_offset(memory_search_list_id, offset) }
+	// A narrow window can scroll the panel containing the result list as well.
+	ui2.scroll_to_rect(memory_search_panel_scroll_id, nav.rows_frame.x,
+		nav.rows_frame.y + layout.item_start(index) - offset, 1, nav.row_height)
 	return true
 }
 
@@ -100,7 +147,7 @@ fn (mut app Workbench) handle_memory_search_navigation(event string) bool {
 		return true
 	}
 	if event == 'memory-search-open-match' {
-		if view.navigation.double_click && !view.show_recent {
+		if !view.show_recent {
 			address := view.focused_match()
 			if address != '' { app.open_memory_at(address) }
 		}

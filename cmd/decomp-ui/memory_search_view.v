@@ -188,7 +188,7 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 
 fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, columns []MemorySearchColumnFrame, highlighted bool, alternate bool) ui2.Element {
 	selected := hit.address in view.selected_matches
-	focused := view.navigation.double_click && hit.address == view.navigation.focused
+	focused := hit.address == view.navigation.focused
 	bg := if selected || highlighted || focused {
 		selected_bg
 	} else if alternate {
@@ -208,16 +208,19 @@ fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id str
 	])
 }
 
-fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBytes) ui2.Element {
+fn (mut view MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBytes) ui2.Element {
 	width := frame.width - memory_search_select_width
 	columns := memory_search_column_frames(view.columns.visible(), width)
 	header_height := columns.last().frame.y + 25
 	header := columns.map(view.match_sort_header(it.column, it.frame, matches.len))
 	match_height := columns.last().frame.y + memory_search_row_height
+	body_height := math.max(frame.height - header_height, 1)
+	view.navigation.row_height = match_height
+	view.navigation.rows_frame = ui2.rect(frame.x, frame.y + header_height, frame.width, body_height)
 	layout := ui2.virtual_list_fixed(matches.len, match_height, 0) or { panic(err) }
 	list := ui2.virtual_list(
 		id:                  memory_search_list_id
-		frame:               ui2.rect(0, header_height, frame.width, math.max(frame.height - header_height, 1))
+		frame:               ui2.rect(0, header_height, frame.width, body_height)
 		layout:              layout
 		offset:              ui2.scroll_offset(memory_search_list_id)
 		theme:               ui2.ComponentTheme{ background: workspace_bg }
@@ -345,7 +348,7 @@ fn (view &MemorySearchView) recent_searches(frame ui2.Rect) ui2.Element {
 	return ui2.scroll('memory-search-recent-list', frame, workspace_bg, rows)
 }
 
-fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
+fn (mut app Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	view := &app.memory_search
 	width := frame.width
 	narrow := width < memory_search_narrow_width
@@ -410,7 +413,7 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 		status_y + 119 + action_height + pager_height + results_height)
 	body << app.memory_search_results(width, height, status_y, ready)
 	if height > viewport_height {
-		children << ui2.scroll_with_mode('memory-search-panel-scroll', viewport, panel_bg, .vertical_only, [
+		children << ui2.scroll_with_mode(memory_search_panel_scroll_id, viewport, panel_bg, .vertical_only, [
 			ui2.view('', ui2.rect(0, 0, width, height), ui2.BoxStyle{ bg: panel_bg }, body),
 		])
 	} else {
@@ -634,8 +637,8 @@ fn (view &MemorySearchView) find_controls(width f64, y f64, ready bool) ([]ui2.E
 	return children, find_buttons_y + 35
 }
 
-fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, ready bool) []ui2.Element {
-	view := &app.memory_search
+fn (mut app Workbench) memory_search_results(width f64, height f64, status_y f64, ready bool) []ui2.Element {
+	mut view := &app.memory_search
 	count := view.result.matches.len
 	matches := view.visible_matches()
 	visible_count := matches.len
@@ -749,19 +752,16 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		if view.show_columns {
 			children << view.match_column_options(width, columns_y, ready)
 		}
-		if view.navigation.double_click {
-			address := view.focused_match()
-			children << [
-				workspace_button('memory-search-open-match', 'Open Match', ui2.rect(12, open_y, 99, 28),
-					false, ready && address != ''),
-				label(if address == '' {
-					'Double-click a result to open it'
-				} else {
-					'Selected ${address} · Return to open'
-				},
-					119, open_y, width - 131, 28, 12, muted, false),
-			]
-		}
+		address := view.focused_match()
+		children << [
+			workspace_button('memory-search-open-match', 'Open Match', ui2.rect(12, open_y, 99, 28),
+				false, ready && address != ''),
+			label(if address == '' {
+				'↑/↓ select a match'
+			} else {
+				'${address} · Return opens · Space checks'
+			}, 119, open_y, width - 131, 28, 12, muted, false),
+		]
 		children << view.match_list(list_frame, matches)
 	}
 	reserved := if show_results && !stack_actions {
@@ -782,7 +782,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 }
 
 fn (view &MemorySearchView) match_open_height() f64 {
-	return if view.navigation.double_click && view.show_match_table() {
+	return if view.show_match_table() {
 		memory_search_open_match_height
 	} else {
 		0.0
