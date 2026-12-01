@@ -98,6 +98,8 @@ struct TransferTarget implements IClone {
 	pair         TransferMatch
 	import_thunk bool
 	reason       string
+	source_size  u64
+	target_size  u64
 }
 
 fn transfer_target(before &Session, after &Session, subject &project.Subject, matches &map[u64]TransferMatch, source_lines &map[u64]int, destination_lines &map[u64]int) TransferTarget {
@@ -141,8 +143,11 @@ fn transfer_target(before &Session, after &Session, subject &project.Subject, ma
 	}
 }
 
-fn transfer_reason(target &TransferTarget, property &TransferProperty, same_types bool, fingerprint &string, size u64) string {
+fn transfer_reason(target &TransferTarget, property &TransferProperty, same_types bool, types &project.TypeLibrary, fingerprint &string, size u64) string {
 	if target.reason.len > 0 { return target.reason.clone() }
+	if target.subject.kind == .global {
+		return global_transfer_reason(target, property, same_types, types)
+	}
 	if target.import_thunk && target.subject.kind == .func && property.key == 'name' {
 		return 'source is an import thunk named by its import'
 	}
@@ -166,7 +171,7 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 	}
 	comparison := compare(before, after)!
 	target_abi := image_project_abi(&after.img)
-	source.validate_for_target(target_abi)!
+	types := source.bound_types_for_target(target_abi)!
 	destination.validate_for_target(target_abi)!
 	left := source.effective()
 	right := destination.effective()
@@ -174,6 +179,8 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 	mut matches := map[u64]TransferMatch{}
 	transfer_matches(&comparison, mut matches)
 	subjects := source.subjects()
+	mut globals := map[u64]TransferTarget{}
+	if subjects.any(it.kind == .global) { transfer_global_targets(before, after, mut globals) }
 	has_lines := subjects.any(it.kind == .line)
 	source_lines := if has_lines { transfer_line_owners(before) } else { map[u64]int{} }
 	destination_lines := if has_lines { transfer_line_owners(after) } else { map[u64]int{} }
@@ -185,7 +192,11 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 		if facts.name.len == 0 && facts.sig.len == 0 && facts.typ.len == 0 && facts.comment.len == 0 {
 			continue
 		}
-		target := transfer_target(before, after, &subject, &matches, &source_lines, &destination_lines)
+		target := if subject.kind == .global {
+			globals[subject.address] or { TransferTarget{ reason: 'source address has no eligible object symbol' } }
+		} else {
+			transfer_target(before, after, &subject, &matches, &source_lines, &destination_lines)
+		}
 		to := target.subject.key()
 		existing := right[to].clone()
 		fingerprint, size := if target.owner >= 0 {
@@ -195,7 +206,7 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 		}
 		for property in transfer_properties(&facts) {
 			if property.value.len == 0 { continue }
-			mut reason := transfer_reason(&target, &property, same_types, &fingerprint, size)
+			mut reason := transfer_reason(&target, &property, same_types, &types, &fingerprint, size)
 			previous := transfer_property_value(&existing, &property.key)
 			mut status := 'skipped'
 			if reason.len == 0 {

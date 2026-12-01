@@ -291,10 +291,15 @@ match even when the bytes changed. Signatures, parameter and frame annotations,
 and instruction comments require identical recovered code. A typed property
 also requires matching project declarations and field layouts. The preview
 lists conflicts, unchanged values, and skipped properties with their reasons.
-Globals, field assertions, and type headers require separate migration.
+
+Global names and comments follow unique shared object symbols, including
+globals with a changed address or initializer. Global types also require
+equal, known object sizes and enough mapped storage for the asserted type.
+Field assertions and type headers require separate migration.
 
 `--apply` keeps existing destination values and transfers the eligible batch
-with the original author and note and a fresh destination fingerprint.
+with the original author and note. Function-relative records get a fresh
+destination fingerprint.
 Repeating a transfer reports already copied values as unchanged.
 
 ## Library recognition and debug input
