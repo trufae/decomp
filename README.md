@@ -92,6 +92,7 @@ symbols, imports, exports, libraries, and entry points.
 ```sh
 ./bin/decomp diff build/before build/after --json
 ./bin/decomp diff build/before build/after --relative --address 0x1000 --length 256
+./bin/decomp diff build/before build/after --projects --json
 ```
 
 The default coordinate is the virtual address. With `--relative`, offsets start
@@ -100,6 +101,14 @@ bytes that encode absolute addresses. A window selected by `--address` and
 `--length` reports only mapped memory in that range. Each changed range shows
 its full length and the first 16 bytes from each image. `--max-ranges` limits
 the number of displayed byte ranges while preserving exact totals.
+
+With `--projects`, `diff` also compares effective names, comments, signatures,
+and type assertions from the two verified projects. Use `--source-project DIR`
+or `--project DIR` to select project directories. Changes include the original
+subjects and values on each side. Addressed subjects follow the same absolute or
+relative coordinates as the memory diff. A full diff includes field annotations
+and changes to the contents of `types.h`. A range includes annotations whose
+addresses fall within it. Comparing projects is read-only.
 
 `cfg` exports a recovered function graph as Graphviz DOT or JSON. Edges
 retain branch direction and switch slot indices, including repeated table

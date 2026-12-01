@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the native diff command on moved mappings and metadata-only changes."""
+"""Exercise native diffs of rebased mappings, loader metadata, and projects."""
 import json
 import os
 from pathlib import Path
@@ -13,12 +13,16 @@ exe = Path(os.environ.get('DECOMP_BINARY', root / 'bin' / 'decomp'))
 memory_error = re.compile(r'double\s+(?:[A-Za-z_][A-Za-z_0-9]*\.)?free|use[- ]after[- ]free|AddressSanitizer', re.I)
 
 
-def run(*args, expect=0):
-    result = subprocess.run([str(exe), 'diff', *map(str, args)], capture_output=True, text=True,
+def run_cli(*args, expect=0):
+    result = subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True,
                             timeout=120)
     assert result.returncode == expect, (args, result.returncode, result.stdout, result.stderr)
     assert not memory_error.search(result.stdout + result.stderr), (result.stdout, result.stderr)
     return result.stdout
+
+
+def run(*args, expect=0):
+    return run_cli('diff', *args, expect=expect)
 
 
 def data_image(address, payload, size, permissions):
@@ -73,6 +77,94 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     run(old, new, '--max-ranges=-1', expect=2)
     assert old.read_bytes() == before and new.read_bytes() == after
 
+    left = Path(f'{old}.fdproj')
+    right = work / 'custom.fdproj'
+    run_cli('project', 'init', old)
+    run_cli('project', 'init', new, '--dir', right)
+    left_log = left / 'annotations.jsonl'
+    right_log = right / 'annotations.jsonl'
+    left_records = [
+        {'func': '0x00401000', 'name': 'superseded'},
+        {'func': '0x401000', 'name': 'before_name', 'by': 'one'},
+        {'func': '0x401002', 'name': 'identical', 'by': 'one'},
+        {'line': '0x401003', 'comment': 'was present'},
+        {'local': {'func': '0x401000', 'param': 1}, 'name': 'input', 'type': 'uint64_t'},
+        {'local': {'func': '0x401000', 'frame': '-0x10'}, 'name': 'scratch'},
+        {'global': '0x401008', 'comment': 'before global'},
+        {'field': {'struct': 'Scope::Entry', 'offset': '0x8'}, 'comment': 'before field'},
+        {'func': '0x400fff', 'name': 'before_origin'},
+    ]
+    right_records = [
+        {'func': '0x601000', 'name': 'after_name', 'sig': 'int after_name(uint64_t value)'},
+        {'func': '0x601002', 'name': 'identical', 'by': 'two', 'note': 'new provenance'},
+        {'line': '0x601003', 'comment': 'temporarily present'},
+        {'line': '0x601003', 'delete': True},
+        {'line': '0x601004', 'comment': 'line one\nline two\tend'},
+        {'local': {'func': '0x601000', 'param': 1}, 'name': 'value', 'type': 'uint32_t'},
+        {'global': '0x601008', 'comment': 'after global'},
+        {'field': {'struct': 'Scope::Entry', 'offset': '0x8'}, 'comment': 'after field'},
+        {'func': '0x600fff', 'name': 'after_origin'},
+    ]
+    left_log.write_text(''.join(json.dumps(row) + '\n' for row in left_records))
+    right_log.write_text(''.join(json.dumps(row) + '\n' for row in right_records))
+    (left / 'types.h').write_text('typedef unsigned int count_t;\n')
+    (right / 'types.h').write_text('typedef unsigned long count_t;\n')
+    project_files = {p: p.read_bytes() for d in (left, right) for p in d.iterdir()}
+
+    assert 'project' not in json.loads(run(old, new, '--json'))
+    run(old, new, '--projects', expect=2)
+    run(old, new, '--project', '', expect=2)
+    run(old, new, '--source-project', right, '--project', right, expect=2)
+    projected = json.loads(run(old, new, '--relative', '--project', right, '--json'))['project']
+    assert projected['before'] == str(left) and projected['after'] == str(right)
+    assert projected['type_header'] == {
+        'before': 'typedef unsigned int count_t;\n', 'after': 'typedef unsigned long count_t;\n',
+    }
+    changes = {(row['subject'], row['property']): row for row in projected['annotations']}
+    assert {key: row['status'] for key, row in changes.items()} == {
+        ('func:0x0', 'name'): 'changed',
+        ('func:0x0', 'sig'): 'added',
+        ('frame:0x0:-0x10', 'name'): 'removed',
+        ('func:-0x1', 'name'): 'changed',
+        ('line:0x3', 'comment'): 'removed',
+        ('line:0x4', 'comment'): 'added',
+        ('param:0x0:1', 'name'): 'changed',
+        ('param:0x0:1', 'type'): 'changed',
+        ('global:0x8', 'comment'): 'changed',
+        ('field:Scope::Entry:0x8', 'comment'): 'changed',
+    }
+    assert changes['func:0x0', 'name']['before'] == {'subject': 'func:0x401000', 'value': 'before_name'}
+    assert changes['func:0x0', 'name']['after'] == {'subject': 'func:0x601000', 'value': 'after_name'}
+    assert changes['line:0x3', 'comment']['after'] is None
+    assert changes['func:0x0', 'sig']['before'] is None
+    assert changes['line:0x4', 'comment']['after']['value'] == 'line one\nline two\tend'
+    assert changes['param:0x0:1', 'type']['after']['value'] == 'uint32_t'
+    limited = json.loads(run(old, new, '--projects', '--project', right, '--relative',
+                             '--address', '0', '--length', '3', '--json'))['project']
+    assert 'type_header' not in limited
+    assert {(row['subject'], row['property']) for row in limited['annotations']} == {
+        ('func:0x0', 'name'), ('func:0x0', 'sig'), ('frame:0x0:-0x10', 'name'),
+        ('param:0x0:1', 'name'), ('param:0x0:1', 'type'),
+    }
+    absolute = json.loads(run(old, new, '--source-project', left, '--project', right, '--json'))['project']
+    assert {(r['subject'], r['status']) for r in absolute['annotations'] if r['subject'].startswith('global:')} == {
+        ('global:0x401008', 'removed'), ('global:0x601008', 'added'),
+    }
+    same = json.loads(run(new, new, '--source-project', right, '--project', right, '--json'))['project']
+    assert same['annotations'] == [] and 'type_header' not in same
+    text = run(old, new, '--relative', '--project', right)
+    assert 'annotation\tremoved\tline:0x3\tcomment\t{"subject":"line:0x401003","value":"was present"}\tnull' in text
+    assert 'type_header\t' in text
+    assert {p: p.read_bytes() for d in (left, right) for p in d.iterdir()} == project_files
+    assert old.read_bytes() == before and new.read_bytes() == after
+    right_log.write_bytes(project_files[right_log] + b'{bad annotation}\n')
+    run(old, new, '--project', right, expect=2)
+    assert 'project' not in json.loads(run(old, new, '--json'))
+    run_cli('project', 'init', new)
+    defaults = json.loads(run(old, new, '--projects', '--json'))['project']
+    assert defaults['before'] == str(left) and defaults['after'] == f'{new}.fdproj'
+    assert defaults['annotations'] and all(row['status'] == 'removed' for row in defaults['annotations'])
+
     original = root / 'tests/fixtures/arm64_fixture.elf'
     data = original.read_bytes()
     assert data.count(b'arm_add\0') == 1
@@ -85,4 +177,4 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
         ('added', 'export', 'sum_add'), ('removed', 'export', 'arm_add'),
     }
 
-print('PASS program diff of mapped bytes, zero-fill, and metadata')
+print('PASS program diff of mapped bytes, zero-fill, metadata, and effective project annotations')

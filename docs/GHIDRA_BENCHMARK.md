@@ -99,10 +99,12 @@ slots as DOT or JSON. `transfer` previews and applies eligible function and
 instruction annotations using the same matches, and matches global annotations
 by object symbol. It also merges compatible type declarations and field
 assertions between projects. `diff` reports changes in mapped bytes, address
-ranges, and loader metadata. Program Diff categories for project comments,
-bookmarks, references, and analyzed code units remain open. Other gaps
-include program-level merging, interactive match review, shared type archives,
-interactive debugging, and broader processor and loader coverage.
+ranges, and loader metadata. `diff --projects` also reports changes in project
+comments, names, signatures, type assertions, and type header text.
+Program Diff categories for bookmarks, references, and analyzed code units
+remain open, along with program-level merging, interactive match review,
+shared type archives, interactive debugging, and broader processor and loader
+coverage.
 [Program Diff](https://ghidra.re/ghidra_docs/api/ghidra/program/util/ProgramDiffFilter.html),
 [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html),
 [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).

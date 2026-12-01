@@ -92,7 +92,7 @@ fn transfer_properties(facts &project.Facts) []TransferProperty {
 	]
 }
 
-fn transfer_property_value(facts &project.Facts, key &string) string {
+fn annotation_property_value(facts &project.Facts, key &string) string {
 	return match *key {
 		'name' { facts.name.clone() }
 		'sig' { facts.sig.clone() }
@@ -221,7 +221,7 @@ pub fn transfer_annotations(before &Session, after &Session, source &project.Pro
 		for property in transfer_properties(&facts) {
 			if property.value.len == 0 { continue }
 			mut reason := transfer_reason(&target, &property, &typing, &fingerprint, size)
-			previous := transfer_property_value(&existing, &property.key)
+			previous := annotation_property_value(&existing, &property.key)
 			mut status := 'skipped'
 			if reason.len == 0 {
 				if previous == property.value {

@@ -68,6 +68,7 @@ pub:
 pub mut:
 	before_file string
 	after_file  string
+	project     ?ProjectDiff
 }
 
 struct DiffSpan {
@@ -210,14 +211,18 @@ fn diff_boundary_list(left &[]DiffSpan, right &[]DiffSpan) []u64 {
 	return points
 }
 
+fn diff_window(opts DiffOptions) !(u64, u64) {
+	if !opts.window { return u64(0), ~u64(0) }
+	if opts.length == 0 || opts.length > ~u64(0) - opts.address {
+		return error('invalid diff range: length must be positive and the end must fit in 64 bits')
+	}
+	return opts.address, opts.address + opts.length
+}
+
 // Compare the bytes supplied by the image loader, without discovery or projects.
 pub fn diff_programs(before &image.Image, after &image.Image, opts DiffOptions) !ProgramDiff {
 	if opts.max_ranges < 0 { return error('byte range limit must be nonnegative') }
-	if opts.window && (opts.length == 0 || opts.length > ~u64(0) - opts.address) {
-		return error('invalid diff range: length must be positive and the end must fit in 64 bits')
-	}
-	start := if opts.window { opts.address } else { u64(0) }
-	end := if opts.window { opts.address + opts.length } else { ~u64(0) }
+	start, end := diff_window(opts)!
 	left_origin := diff_origin(before, opts.relative)
 	right_origin := diff_origin(after, opts.relative)
 	left := diff_spans(before, left_origin, start, end)!

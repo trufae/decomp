@@ -7,7 +7,7 @@ Commands:
   memory-map    List mapped ranges, permissions and file backing (--json)
   bytes         Read mapped bytes (--address VA, --length N, --json)
   compare       Compare functions across two binaries (OLD NEW, --json)
-  diff          Compare mapped bytes and image metadata (OLD NEW, --json)
+  diff          Compare mapped bytes, metadata, and projects (OLD NEW, --json)
   transfer      Preview project annotation transfer (OLD NEW, --apply, --json)
   functions     List functions (--name SUBSTRING, --json)
   imports       Imported symbols and library interfaces (--name, --json)
@@ -54,6 +54,9 @@ and reports ambiguous candidates. It accepts --no-debug and --no-gap-scan.
 Diff compares virtual addresses by default. --relative starts at each image's
 first mapped address. Use --address VA --length N to compare one memory range.
 --max-ranges N caps listed byte ranges, with 1,000 by default.
+--projects includes verified OLD.fdproj and NEW.fdproj overlays. Set
+--source-project DIR or --project DIR to select a project directory and enable
+overlay comparison. A range limits annotations to addressed subjects within it.
 Transfer uses verified projects at OLD.fdproj and NEW.fdproj by default.
 Use --source-project DIR and --project DIR to select their directories.
 Review the preview before adding --apply to write eligible properties.

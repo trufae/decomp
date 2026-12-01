@@ -16,9 +16,13 @@ fn run_diff(a &Args) ! {
 	limit := if a.has('max-ranges') { strconv.atoi(a.option('max-ranges'))! } else { 1000 }
 	before := image.open(a.positionals[0].clone())!
 	after := image.open(a.positionals[1].clone())!
-	mut report := pipeline.diff_programs(&before, &after, pipeline.DiffOptions{ relative: a.has('relative'), window: window, address: address, length: length, max_ranges: limit })!
+	opts := pipeline.DiffOptions{ relative: a.has('relative'), window: window, address: address, length: length, max_ranges: limit }
+	mut report := pipeline.diff_programs(&before, &after, opts)!
 	report.before_file = a.positionals[0].clone()
 	report.after_file = a.positionals[1].clone()
+	if a.has('projects') || a.has('source-project') || a.has('project') {
+		report.project = load_diff_projects(a, &before, &after, opts)!
+	}
 	if a.has('json') {
 		println(json2.encode(report))
 		return
@@ -37,4 +41,30 @@ fn run_diff(a &Args) ! {
 	for row in report.metadata {
 		println('metadata\t${row.status}\t${json2.encode(row.item)}')
 	}
+	if projects := report.project {
+		println('projects\t${json2.encode(projects.before)}\t${json2.encode(projects.after)}')
+		for row in projects.annotations {
+			println('annotation\t${row.status}\t${row.subject}\t${row.property}\t${json2.encode(row.before)}\t${json2.encode(row.after)}')
+		}
+		if header := projects.type_header {
+			println('type_header\t${json2.encode(header.before)}\t${json2.encode(header.after)}')
+		}
+	}
+}
+
+fn load_diff_projects(a &Args, before &image.Image, after &image.Image, opts pipeline.DiffOptions) !pipeline.ProjectDiff {
+	source := if a.has('source-project') {
+		a.option('source-project')
+	} else {
+		'${a.positionals[0]}.fdproj'
+	}
+	destination := if a.has('project') { a.option('project') } else { '${a.positionals[1]}.fdproj' }
+	if source.len == 0 || destination.len == 0 {
+		return error('project directories cannot be empty')
+	}
+	left := project.load(&source, &before.data, false) or { return error('${source}: ${err.msg()}') }
+	right := project.load(&destination, &after.data, false) or {
+		return error('${destination}: ${err.msg()}')
+	}
+	return pipeline.diff_projects(before, after, &left, &right, opts)
 }
