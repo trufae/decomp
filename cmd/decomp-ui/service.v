@@ -154,7 +154,7 @@ struct Update {
 	architecture string
 	functions    []Function
 	address      string
-	text         string
+	document     CodeDocument
 	err          string
 }
 
@@ -174,7 +174,7 @@ fn (mut service Service) view(op string, kind UpdateKind, address string) Update
 	text := service.function_text(op, address) or {
 		return Update{ kind: kind, address: address, err: err.msg() }
 	}
-	return Update{ kind: kind, address: address, text: text }
+	return Update{ kind: kind, address: address, document: highlight_code(text, kind) }
 }
 
 fn analyze_file(cli string, path string, requests chan string, updates chan Update, cancel chan bool) {

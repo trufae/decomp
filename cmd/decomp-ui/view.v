@@ -112,32 +112,28 @@ fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
 	return panel(frame, children)
 }
 
-fn code_panel(id string, title string, frame ui2.Rect, text string, note string, line_numbers bool) ui2.Element {
+fn code_panel(id string, title string, frame ui2.Rect, document CodeDocument, note string, line_numbers bool) ui2.Element {
 	mut children := [
 		ui2.view('', ui2.rect(1, 1, frame.width - 2, 33), ui2.BoxStyle{ bg: header_bg }, [
 			label(title, 11, 0, frame.width - 24, 33, 14, text_fg, true),
 		]),
 	]
-	if text != '' {
-		children << ui2.code_editor(
+	if document.text != '' {
+		editor := ui2.code_editor(
 			id:            id
 			frame:         ui2.rect(1, 35, frame.width - 2, math.max(frame.height - 36, 1))
-			text:          text
-			font_size:     12
+			text:          document.text
+			font_size:     code_font_size
 			line_numbers:  line_numbers
 			read_only:     true
+			highlight:     false
 			current_line:  false
 			indent_guides: false
 			bordered:      false
 			label:         title
-			theme:         ui2.CodeEditorTheme{
-				...ui2.code_editor_theme(true)
-				background:        panel_bg
-				foreground:        text_fg
-				gutter_background: panel_bg
-				line_number:       muted
-			}
+			theme:         code_theme()
 		) or { panic(err) }
+		children << apply_code_runs(editor, ui2.code_editor_text_id(id), document.runs)
 	} else {
 		children << ui2.label('', note, ui2.rect(16, 46, frame.width - 32,
 			math.max(frame.height - 55, 18)), ui2.TextStyle{

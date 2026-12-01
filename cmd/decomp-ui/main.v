@@ -20,8 +20,8 @@ mut:
 	selected       int = -1
 	requested      string
 	listing_result Update
-	listing        string
-	pseudocode     string
+	listing        CodeDocument
+	pseudocode     CodeDocument
 	listing_note   string
 	code_note      string
 	status         string = 'Open or drop an executable to begin.'
@@ -56,8 +56,8 @@ fn (mut app Workbench) open(path string) {
 	app.selected = -1
 	app.requested = ''
 	app.listing_result = Update{}
-	app.listing = ''
-	app.pseudocode = ''
+	app.listing = CodeDocument{}
+	app.pseudocode = CodeDocument{}
 	app.listing_note = 'Discovering functions…'
 	app.code_note = app.listing_note
 	app.scroll = 0
@@ -84,8 +84,8 @@ fn (mut app Workbench) select_function(index int) {
 		return
 	}
 	app.selected = index
-	app.listing = ''
-	app.pseudocode = ''
+	app.listing = CodeDocument{}
+	app.pseudocode = CodeDocument{}
 	app.listing_note = 'Loading disassembly…'
 	app.code_note = 'Decompiling function…'
 	app.status = 'Analyzing ${app.functions[index].name}…'
@@ -132,7 +132,7 @@ fn (mut app Workbench) collect_updates() {
 			.disassembly {
 				app.listing_result = update
 				if app.functions[app.selected].address == update.address {
-					app.listing = update.text
+					app.listing = update.document
 					app.listing_note = update.err
 				}
 			}
@@ -140,9 +140,9 @@ fn (mut app Workbench) collect_updates() {
 				app.requested = ''
 				function := app.functions[app.selected]
 				if function.address == update.address {
-					app.listing = app.listing_result.text
+					app.listing = app.listing_result.document
 					app.listing_note = app.listing_result.err
-					app.pseudocode = update.text
+					app.pseudocode = update.document
 					app.code_note = update.err
 					app.status = '${function.name}  ·  ${function.address}'
 				} else {
