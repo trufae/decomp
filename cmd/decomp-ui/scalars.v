@@ -11,6 +11,7 @@ struct ScalarHit {
 	address          string
 	function_address string
 	function_name    string
+	data_address     string
 	operand          int
 	kind             string
 	width            int
@@ -31,6 +32,7 @@ mut:
 	maximum          string
 	signed           bool
 	width            int
+	category         string
 	function_only    bool
 	function_address string
 	cursor           int
@@ -54,6 +56,7 @@ fn (mut app Workbench) request_scalars(cursor int) {
 		maximum:          view.maximum
 		signed:           view.signed
 		width:            view.width
+		category:         view.category
 		function_address: view.function_address
 		cursor:           cursor
 		limit:            scalar_page_size
@@ -126,7 +129,14 @@ fn (mut app Workbench) handle_scalar_event(event string) bool {
 			if next < app.scalars.result.total { app.request_scalars(next) }
 		}
 		else {
-			if event.starts_with('scalar-width:') {
+			if event.starts_with('scalar-category:') {
+				category := event.all_after(':')
+				if category != app.scalars.category {
+					app.scalars.category = category
+					if category == 'data' { app.scalars.function_only = false }
+					app.scalars.clear_results()
+				}
+			} else if event.starts_with('scalar-width:') {
 				width := event.all_after(':').int()
 				if width != app.scalars.width {
 					app.scalars.width = width
@@ -136,7 +146,9 @@ fn (mut app Workbench) handle_scalar_event(event string) bool {
 				index := event.all_after(':').int()
 				if index >= 0 && index < app.scalars.result.matches.len {
 					hit := &app.scalars.result.matches[index]
-					if event.starts_with('scalar-info:') {
+					if hit.data_address != '' {
+						app.open_memory_at(hit.address)
+					} else if event.starts_with('scalar-info:') {
 						app.show_instruction_info(hit.address, hit.function_address)
 					} else {
 						app.open_reference_location(app.function_index(hit.function_address), hit.address)

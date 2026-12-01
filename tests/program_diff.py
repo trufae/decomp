@@ -634,4 +634,40 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert same['data'] == empty
     assert {p: p.read_bytes() for directory in (left_types, right_types) for p in directory.iterdir()} == snapshot
 
-print('PASS native bookmarks and program diff of bytes, projects, variable references, instructions, and data')
+    scalar_data = work / 'scalar-data.elf'
+    payload = struct.pack('<hHHhHHIQf4x', -3, 66, 42, -3, 42, 7, 42, 42, 42.0)
+    payload += struct.pack('<300H', *([42] * 300)) + b'\x2a'
+    scalar_data.write_bytes(data_image(0x701000, payload, 0x290, 6))
+    definitions = work / 'scalar-data.fdproj'
+    run_cli('project', 'init', scalar_data, '--dir', definitions)
+    (definitions / 'types.h').write_text(
+        'enum Mode : uint32_t { Selected = 42 };\n'
+        'struct Nested { int16_t delta; uint16_t values[2]; };\n'
+        'struct Sample { struct Nested entries[2]; enum Mode mode; uint64_t *ref; float ignored; };\n')
+    (definitions / 'annotations.jsonl').write_text('\n'.join(map(json.dumps, [
+        {'global': '0x701000', 'name': 'sample', 'type': 'struct Sample'},
+        {'global': '0x701020', 'name': 'values', 'type': 'uint16_t[304]'},
+        {'global': '0x701280', 'name': 'bss', 'type': 'uint32_t'},
+    ])) + '\n')
+    queries = [
+        {'minimum': '42', 'limit': 3}, {'minimum': '0x2a', 'cursor': 300},
+        {'minimum': '-3', 'signed': True}, {'minimum': '42', 'width': 32},
+        {'minimum': '0', 'width': 32},
+    ]
+    requests = (dict(query, op='search_scalars', category='data') for query in queries)
+    first, tail, signed, wide, zero = [json.loads(line)['result'] for line in run_cli(
+        'serve', scalar_data, '--project', definitions, '--read-only',
+        input='\n'.join(map(json.dumps, requests)) + '\n').splitlines()]
+    assert first['total'] == tail['total'] == 303
+    assert [(hit['address'], hit['text']) for hit in first['matches']] == [
+        ('0x701004', 'uint16_t sample.entries[0].values[1]'),
+        ('0x701008', 'uint16_t sample.entries[1].values[0]'),
+        ('0x70100c', 'enum Mode sample.mode'),
+    ]
+    assert [hit['text'] for hit in tail['matches']] == [f'uint16_t values[{i}]' for i in range(297, 300)]
+    assert all(hit['kind'] == 'data' and hit['operand'] == -1 and hit['data_address'] == '0x701020'
+               for hit in tail['matches'])
+    assert [hit['address'] for hit in signed['matches']] == ['0x701000', '0x701006']
+    assert wide['matches'] == first['matches'][2:] and zero['total'] == 0
+
+print('PASS native bookmarks, program diff, and defined data scalar search')

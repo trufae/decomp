@@ -302,12 +302,14 @@ mapped byte, or annotation. **Back** returns to the results.
 
 ### Scalar search
 
-Open **Search Text → Scalars…** to find decoded instruction immediates and
-nonzero register-relative displacements. Enter an exact value or an inclusive
-range in decimal or hexadecimal. Choose **Signed** for negative values, filter
-by bit width, or enable **Current function**. Each result shows its location,
-instruction, value, and operand. Select the row to open it in Code or choose
-**Info** to inspect the operands. **Back** returns to the results.
+Open **Search Text → Scalars…** to find decoded instruction immediates,
+nonzero register-relative displacements, and integers and enums in initialized
+project-defined data. **Defined data** includes nested structure fields and
+array elements. Enter an exact value or an inclusive range in decimal or
+hexadecimal. Choose **Signed** for negative values, filter by bit width, or
+enable **Current function** to search that function's instructions. Select a
+result to open its exact address in Code or Memory. Instruction hits also
+offer **Info** to inspect the operands. **Back** returns to the results.
 
 ### Recovered strings
 
@@ -670,11 +672,13 @@ preview around the match.
 `search_scalars` accepts a decimal or hexadecimal `minimum` string and optional
 `maximum` string for an inclusive range. Use `signed` for two's-complement
 comparison, `width` for an exact width in bits (0 for any), or
-`function_address` for an exact function entry. Results use `cursor` and
-`limit` (1 to 500) and include the zero-based operand index and hexadecimal,
-signed decimal, and unsigned decimal values as strings. Results come from
-decoded instructions. Absolute memory operands and relative branch targets
-are excluded.
+`function_address` for an exact function entry. Set `category` to
+`instructions` or `data` to search one source. The default searches both
+sources, with instruction hits first. Results use `cursor` and `limit`
+(1 to 500) and include hexadecimal, signed decimal, and unsigned decimal values
+as strings. Instruction hits include a zero-based operand index. Data hits
+include the exact field or element address, the root `data_address`, and an
+operand index of `-1`. A function scope searches only instructions.
 
 `comments_page` lists saved function, instruction, and data comments in address
 order. It accepts `cursor`, `limit`, a case-insensitive `grep` filter on text

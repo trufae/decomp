@@ -163,8 +163,10 @@ instruction comments at one address and multiline Unicode text.
 **Scalar Search** in Search Text found the same 108 instruction operands as
 Ghidra 12.2 on a synthetic x86-64 ELF. The addresses, operand indices, widths,
 and signed and unsigned values agreed for immediates and register-relative
-displacements. Decomp's scalar search covers decoded instructions. Ghidra
-also searches defined data and structure fields.
+displacements. On a separate x86-64 ELF with equivalent explicit data
+definitions, the tools matched all 307 integer and enum leaves by address,
+width, and signed and unsigned value. The fixture included nested structures,
+a 300-element array, and a typed zero-fill word that yielded no scalar.
 
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at

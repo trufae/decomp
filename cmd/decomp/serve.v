@@ -322,6 +322,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				maximum:          req.maximum.clone()
 				signed:           req.signed
 				width:            req.width
+				category:         req.category.clone()
 				function_address: entry
 				cursor:           req.cursor
 				limit:            req.limit

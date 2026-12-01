@@ -23,11 +23,20 @@ fn (view &ScalarSearchView) scalar_results(frame ui2.Rect) ui2.Element {
 	}
 	mut rows := []ui2.Element{cap: view.result.matches.len}
 	for index, hit in view.result.matches {
-		location := '${hit.address}  ·  ${hit.function_name}'
+		is_data := hit.data_address != ''
+		location := if is_data {
+			'${hit.address}  ·  Defined data'
+		} else {
+			'${hit.address}  ·  ${hit.function_name}'
+		}
 		decimal := if view.signed { hit.signed } else { hit.unsigned }
-		value := '${hit.hex}  ·  ${decimal}  ·  ${hit.width}-bit ${hit.kind}  ·  Operand ${hit.operand + 1}'
-		body_width := row_width - 59
-		rows << panel(ui2.rect(0, f64(index) * item_height, row_width, item_height), [
+		value := if is_data {
+			'${hit.hex}  ·  ${decimal}  ·  ${hit.width}-bit'
+		} else {
+			'${hit.hex}  ·  ${decimal}  ·  ${hit.width}-bit ${hit.kind}  ·  Operand ${hit.operand + 1}'
+		}
+		body_width := if is_data { row_width } else { row_width - 59 }
+		mut actions := [
 			ui2.Element{
 				...ui2.button_view('scalar-hit:${index}', ui2.rect(0, 0, body_width, item_height),
 					ui2.BoxStyle{ bg: if index % 2 == 0 { workspace_bg } else { panel_bg } }, [
@@ -39,16 +48,19 @@ fn (view &ScalarSearchView) scalar_results(frame ui2.Rect) ui2.Element {
 				accessibility_label: '${hit.address}, ${hit.text}, ${value}'
 				tooltip:             hit.text
 			},
-			workspace_button('scalar-info:${index}', 'Info', ui2.rect(row_width - 53, 15, 46, 27),
-				false, !view.busy),
-		])
+		]
+		if !is_data {
+			actions << workspace_button('scalar-info:${index}', 'Info',
+				ui2.rect(row_width - 53, 15, 46, 27), false, !view.busy)
+		}
+		rows << panel(ui2.rect(0, f64(index) * item_height, row_width, item_height), actions)
 	}
 	return ui2.scroll_persistent(scalar_rows_id, frame, workspace_bg, rows)
 }
 
 fn (app &Workbench) scalar_search_panel(frame ui2.Rect) ui2.Element {
 	narrow := frame.width < 480
-	minimum := if narrow { 358.0 } else { 284.0 }
+	minimum := if narrow { 390.0 } else { 316.0 }
 	if frame.height < minimum {
 		return ui2.scroll_with_mode('scalar-panel-scroll', frame, workspace_bg, .vertical_only, [
 			app.scalar_search_contents(ui2.rect(0, 0, frame.width, minimum), narrow),
@@ -66,18 +78,19 @@ fn (app &Workbench) scalar_search_contents(frame ui2.Rect, narrow bool) ui2.Elem
 	max_y := if narrow { 110.0 } else { 55.0 }
 	option_y := max_y + 39
 	width_y := option_y + 32
-	status_y := width_y + 37
+	category_y := width_y + 32
+	status_y := category_y + 37
 	count := view.result.matches.len
 	paged := view.result.total > scalar_page_size
 	note := if view.busy {
-		'Searching decoded instructions…'
+		'Searching scalars…'
 	} else if view.note != '' {
 		view.note
 	} else if count > 0 {
 		scope := if view.function_address != '' { '  ·  ${view.function_address}' } else { '' }
 		'${view.cursor + 1}–${view.cursor + count} of ${view.result.total}${scope}'
 	} else {
-		'Search instruction constants in decimal or hexadecimal (0x…).'
+		'Enter a decimal or hexadecimal (0x…) value.'
 	}
 	mut children := [
 		label('Scalar Search', 12, 6, frame.width - 24, 27, 15, text_fg, true),
@@ -90,7 +103,13 @@ fn (app &Workbench) scalar_search_contents(frame ui2.Rect, narrow bool) ui2.Elem
 		workspace_button('scalar-unsigned', 'Unsigned', ui2.rect(12, option_y, 76, 26), !view.signed, ready),
 		workspace_button('scalar-signed', 'Signed', ui2.rect(93, option_y, 61, 26), view.signed, ready),
 		diff_option('scalar-function', 'Current function', view.function_only, ui2.rect(164, option_y, 134, 26),
-			ready && (app.selected >= 0 || view.function_only)),
+			ready && view.category != 'data' && (app.selected >= 0 || view.function_only)),
+		workspace_button('scalar-category:', 'All', ui2.rect(12, category_y, 39, 26),
+			view.category == '', ready),
+		workspace_button('scalar-category:instructions', 'Instructions', ui2.rect(56, category_y, 88, 26),
+			view.category == 'instructions', ready),
+		workspace_button('scalar-category:data', 'Defined data', ui2.rect(149, category_y, 90, 26),
+			view.category == 'data', ready),
 	]
 	mut x := 12.0
 	for bits in [0, 8, 16, 32, 64] {
