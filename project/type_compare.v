@@ -86,8 +86,12 @@ fn preserves_types(left &TypeLibrary, right &TypeLibrary) bool {
 }
 
 pub fn same_annotation_type(text &string, left &TypeLibrary, right &TypeLibrary) bool {
-	a := parse_type(text, left) or { return false }
-	b := parse_type(text, right) or { return false }
+	return same_annotation_types(text, text, left, right)
+}
+
+pub fn same_annotation_types(left_text &string, right_text &string, left &TypeLibrary, right &TypeLibrary) bool {
+	a := parse_type(left_text, left) or { return false }
+	b := parse_type(right_text, right) or { return false }
 	mut comparison := TypeComparison{}
 	return comparison.types(&a.types, &b.types, a.type_id, b.type_id, 0)
 }

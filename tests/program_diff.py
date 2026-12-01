@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise native diffs of mappings, loader metadata, projects, references, and instructions."""
+"""Exercise native program diffs, including instruction and data definitions."""
 import json
 import os
 from pathlib import Path
@@ -293,4 +293,44 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert not arm['changes'][0]['after']['decoded']
     assert arm['changes'][0]['after']['hex'] == '00008004'
 
-print('PASS program diff of mapped bytes, metadata, projects, references, and instructions')
+    typed = work / 'typed.elf'
+    typed.write_bytes(data_image(0x501000, bytes(range(8)), 16, 6))
+    left_types, right_types = work / 'left-types.fdproj', work / 'right-types.fdproj'
+    for directory, header in [
+        (left_types, 'typedef int32_t count_t;\nstruct Record { uint64_t value; };\n'),
+        (right_types, 'typedef uint32_t count_t;\nstruct Record { int64_t value; };\n'),
+    ]:
+        run_cli('project', 'init', typed, '--dir', directory)
+        (directory / 'types.h').write_text(header)
+        (directory / 'annotations.jsonl').write_text(
+            '{"global":"0x501000","type":"count_t"}\n{"global":"0x501008","type":"struct Record"}\n')
+    snapshot = {p: p.read_bytes() for directory in (left_types, right_types) for p in directory.iterdir()}
+    empty = {'added': 0, 'removed': 0, 'changed': 0, 'changes': []}
+    assert 'data' not in json.loads(run(typed, typed, '--json'))
+    assert json.loads(run(typed, typed, '--data', '--json'))['data'] == empty
+    projects = ('--source-project', left_types, '--project', right_types)
+    result = json.loads(run(typed, typed, '--data', *projects, '--json'))
+    assert result['changed_bytes'] == 0 and result['project']['annotations'] == []
+    assert result['data']['added'] == result['data']['removed'] == 0
+    assert result['data']['changed'] == 2
+    scalar, record = result['data']['changes']
+    assert scalar['start'] == '0x501000' and scalar['layout_changed']
+    assert scalar['before']['type'] == scalar['after']['type'] == 'count_t'
+    assert scalar['before']['underlying'] == 'int32_t' and scalar['after']['underlying'] == 'uint32_t'
+    assert scalar['before']['size'] == scalar['after']['size'] == 4
+    assert record['start'] == '0x501008' and record['layout_changed']
+    assert record['before'] == record['after'] == {
+        'address': '0x501008', 'kind': 'project', 'size': 8, 'type': 'struct Record',
+        'underlying': 'struct Record', 'alignment': 8,
+    }
+    clipped = json.loads(run(typed, typed, '--data', *projects, '--address', '0x50100f',
+                             '--length', 1, '--json'))
+    assert clipped['data'] == {'added': 0, 'removed': 0, 'changed': 1, 'changes': [record]}
+    assert 'type_header' not in clipped['project']
+    assert 'data_changed\t2\ndata\t{' in run(typed, typed, '--data', *projects)
+    same = json.loads(run(typed, typed, '--data', '--source-project', right_types,
+                          '--project', right_types, '--json'))
+    assert same['data'] == empty
+    assert {p: p.read_bytes() for directory in (left_types, right_types) for p in directory.iterdir()} == snapshot
+
+print('PASS program diff of mapped bytes, metadata, projects, references, instructions, and data')

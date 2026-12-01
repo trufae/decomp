@@ -19,6 +19,13 @@ struct GlobalExtent {
 	conflict bool
 }
 
+fn (extent GlobalExtent) including(size u64) GlobalExtent {
+	return GlobalExtent{
+		size:     if extent.size > 0 { extent.size } else { size }
+		conflict: extent.conflict || (extent.size > 0 && size > 0 && extent.size != size)
+	}
+}
+
 struct GlobalSymbols {
 mut:
 	names   map[string]GlobalChoice
@@ -44,10 +51,7 @@ fn global_symbols(s &Session) GlobalSymbols {
 		choice := result.names[symbol.name] or { GlobalChoice{ address: symbol.address } }
 		result.names[symbol.name] = choice.including(symbol.address)
 		previous := result.extents[symbol.address]
-		result.extents[symbol.address] = GlobalExtent{
-			size:     if previous.size > 0 { previous.size } else { symbol.size }
-			conflict: previous.conflict || (previous.size > 0 && symbol.size > 0 && previous.size != symbol.size)
-		}
+		result.extents[symbol.address] = previous.including(symbol.size)
 	}
 	return result
 }

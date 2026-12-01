@@ -32,7 +32,7 @@ fn parse(argv &[]string) !Args {
 		'source-project', 'max-ranges']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
 		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply',
-		'relative', 'projects', 'references', 'instructions']
+		'relative', 'projects', 'references', 'instructions', 'data']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -99,7 +99,7 @@ fn validate_options(a &Args) ! {
 		'transfer' { ['apply', 'json'] }
 		'diff' {
 			['address', 'length', 'max-ranges', 'relative', 'projects', 'source-project', 'project',
-				'references', 'instructions', 'json']
+				'references', 'instructions', 'data', 'json']
 		}
 		'bytes' { ['address', 'length', 'json'] }
 		'functions', 'imports', 'classes', 'class', 'globals' { ['json', 'name'] }

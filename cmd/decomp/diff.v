@@ -21,7 +21,9 @@ fn run_diff(a &Args) ! {
 	report.before_file = a.positionals[0].clone()
 	report.after_file = a.positionals[1].clone()
 	if a.has('projects') || a.has('source-project') || a.has('project') {
-		report.project = load_diff_projects(a, &before, &after, opts)!
+		attach_diff_projects(a, &before, &after, opts, mut report)!
+	} else if a.has('data') {
+		report.data = pipeline.diff_data(&before, &after, opts)!
 	}
 	if a.has('json') {
 		println(json2.encode(report))
@@ -49,6 +51,10 @@ fn run_diff(a &Args) ! {
 		println('instructions_added\t${instructions.added}\ninstructions_removed\t${instructions.removed}\ninstructions_changed\t${instructions.changed}')
 		for row in instructions.changes { println('instruction\t${json2.encode(row)}') }
 	}
+	if data := report.data {
+		println('data_added\t${data.added}\ndata_removed\t${data.removed}\ndata_changed\t${data.changed}')
+		for row in data.changes { println('data\t${json2.encode(row)}') }
+	}
 	if projects := report.project {
 		println('projects\t${json2.encode(projects.before)}\t${json2.encode(projects.after)}')
 		for row in projects.annotations {
@@ -60,7 +66,7 @@ fn run_diff(a &Args) ! {
 	}
 }
 
-fn load_diff_projects(a &Args, before &image.Image, after &image.Image, opts pipeline.DiffOptions) !pipeline.ProjectDiff {
+fn attach_diff_projects(a &Args, before &image.Image, after &image.Image, opts pipeline.DiffOptions, mut report pipeline.ProgramDiff) ! {
 	source := if a.has('source-project') {
 		a.option('source-project')
 	} else {
@@ -74,5 +80,8 @@ fn load_diff_projects(a &Args, before &image.Image, after &image.Image, opts pip
 	right := project.load(&destination, &after.data, false) or {
 		return error('${destination}: ${err.msg()}')
 	}
-	return pipeline.diff_projects(before, after, &left, &right, opts)
+	report.project = pipeline.diff_projects(before, after, &left, &right, opts)!
+	if a.has('data') {
+		report.data = pipeline.diff_project_data(before, after, &left, &right, opts)!
+	}
 }

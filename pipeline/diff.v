@@ -73,6 +73,7 @@ pub mut:
 	before_file string
 	after_file  string
 	project     ?ProjectDiff
+	data        ?DataUnitDiff
 }
 
 struct DiffSpan {

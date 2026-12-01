@@ -61,6 +61,8 @@ overlay comparison. A range limits annotations to addressed subjects within it.
 source addresses. In relative mode, the source, destination, and slot use offsets.
 --instructions compares recovered instructions at matching starts. A range
 includes any instruction whose bytes intersect it.
+--data compares sized object symbols and loader slots. With --projects, it also
+compares the resolved types and extents of annotated globals.
 Transfer uses verified projects at OLD.fdproj and NEW.fdproj by default.
 Use --source-project DIR and --project DIR to select their directories.
 Review the preview before adding --apply to write eligible properties.

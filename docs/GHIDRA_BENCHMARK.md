@@ -103,10 +103,12 @@ ranges, and loader metadata. `diff --projects` also reports changes in project
 comments, names, signatures, type assertions, and type header text.
 `diff --references` compares recovered code and data references and loader
 pointer and import references. `diff --instructions` compares recovered
-instruction starts, sizes, and encodings. Program Diff gaps include variable
-references, bookmarks, and defined data units. Program-level merging,
-interactive match review, shared type archives, interactive debugging, and
-broader processor and loader coverage also remain open.
+instruction starts, sizes, and encodings. `diff --data` compares sized object
+symbols, loader slots, and optional project-defined global types. Program Diff
+gaps include variable references, bookmarks, and broader defined-data recovery.
+Program-level merging, interactive match review, shared type archives,
+interactive debugging, and broader processor and loader coverage also remain
+open.
 [Program Diff](https://ghidra.re/ghidra_docs/api/ghidra/program/util/ProgramDiffFilter.html),
 [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html),
 [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).

@@ -95,6 +95,7 @@ symbols, imports, exports, libraries, and entry points.
 ./bin/decomp diff build/before build/after --projects --json
 ./bin/decomp diff build/before build/after --references --relative --json
 ./bin/decomp diff build/before build/after --instructions --relative --json
+./bin/decomp diff build/before build/after --data --projects --json
 ```
 
 The default coordinate is the virtual address. With `--relative`, offsets start
@@ -123,6 +124,12 @@ addresses, sizes, and encodings. Each changed row shows the complete instruction
 on both sides, including its raw bytes and disassembly. A range includes
 instructions whose bytes intersect it. Use `--references` in the same command
 to include reference changes from the same discovery pass.
+
+With `--data`, `diff` compares definitions at matching starts. It includes
+sized object symbols and loader pointer and import slots. `--projects` adds
+effective global type assertions, including changes to the underlying type
+layout when the assertion text stays the same. A range includes definitions
+whose extents intersect it. The byte diff reports changes to stored values.
 
 `cfg` exports a recovered function graph as Graphviz DOT or JSON. Edges
 retain branch direction and switch slot indices, including repeated table
