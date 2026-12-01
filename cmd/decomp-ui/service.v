@@ -26,6 +26,7 @@ mut:
 	referenced_only  bool   @[omitempty]
 	match_case       bool   @[omitempty]
 	cursor           int
+	index            int
 	limit            int = 5000
 	offset           int
 	max_bytes        int = 512 * 1024
@@ -188,6 +189,8 @@ enum UpdateKind {
 	relocations_page
 	call_tree
 	memory_map
+	sections_page
+	section_details
 	memory_bytes
 	checksums
 	memory_search
@@ -219,6 +222,8 @@ struct Update {
 	relocations       RelocationPage
 	call_tree         ServiceCallTreePage
 	memory_map        ServiceMemoryMap
+	sections          SectionPage
+	section_details   SectionDetails
 	memory_bytes      ServiceMemoryBytes
 	checksums         ChecksumReport
 	memory_search     ServiceMemorySearch
@@ -371,6 +376,24 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .string_details, string_row: result })
+			continue
+		}
+		if request.op == 'sections_page' {
+			update := Update{ kind: .sections_page, cursor: request.cursor }
+			result := service.call[SectionPage](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, sections: result })
+			continue
+		}
+		if request.op == 'section_details' {
+			update := Update{ kind: .section_details, cursor: request.index }
+			result := service.call[SectionDetails](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, section_details: result })
 			continue
 		}
 		if request.op == 'memory_map' {

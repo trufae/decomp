@@ -49,6 +49,18 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 			}
 			NavigationPoint{ page: app.page, function: function, address: address }
 		}
+		.sections {
+			view := &app.sections
+			selection := if row := app.selected_section() { row.index.str() } else { '' }
+			NavigationPoint{
+				page:      app.page
+				function:  function
+				query:     view.applied_query
+				category:  view.applied_category
+				cursor:    view.cursor
+				selection: selection
+			}
+		}
 		.defined_data {
 			view := &app.defined_data
 			row := app.selected_defined_data() or { DefinedDataRow{} }
@@ -202,6 +214,7 @@ fn (app &Workbench) can_navigate(forward bool) bool {
 	// on its stack until its browser can accept the restored query.
 	return match stack.last().page {
 		.references { !app.references.busy }
+		.sections { !app.sections.busy }
 		.defined_data { !app.defined_data.busy }
 		.relocations { !app.relocations.busy }
 		.comments { !app.comments.busy }
@@ -323,6 +336,20 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 				app.restore_result_selection(.relocations)
 			}
 		}
+		.sections {
+			view := &app.sections
+			reload := !view.loaded || view.applied_query != point.query
+				|| view.applied_category != point.category || view.cursor != point.cursor
+			app.sections.query = point.query
+			app.sections.category = point.category
+			app.history.pending = point
+			if reload {
+				app.request_sections(point.cursor)
+			} else {
+				app.restore_result_selection(.sections)
+				app.request_section_details()
+			}
+		}
 		.defined_data {
 			view := &app.defined_data
 			reload := !view.loaded || view.applied_query != point.query
@@ -415,6 +442,17 @@ fn (mut app Workbench) restore_result_selection(page WorkbenchPage) {
 				if y < app.relocations.scroll || y + relocation_row_height > app.relocations.scroll + app.relocations.viewport {
 					app.relocations.scroll = y
 					ui2.scroll_to_offset(relocations_list_id, y)
+				}
+			}
+		}
+		.sections {
+			index := app.sections.result.rows.map(it.index.str()).index(point.selection)
+			if index >= 0 {
+				app.select_section(index)
+				y := f64(index) * section_row_height
+				if y < app.sections.scroll || y + section_row_height > app.sections.scroll + app.sections.viewport {
+					app.sections.scroll = y
+					ui2.scroll_to_offset(section_list_id, y)
 				}
 			}
 		}

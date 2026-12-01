@@ -257,6 +257,13 @@ hexadecimal and ASCII. **Previous** and **Next** move between pages of mapped
 bytes. Select a byte to see its virtual address and file offset or zero-fill
 status. **Find References** looks up incoming references to the selected byte.
 
+Open **Sections…** in Mapped Ranges to browse named ELF, PE, and Mach-O
+sections. Filter by name, segment, kind, or start address and switch between
+mapped and unmapped sections. The details show header flags, file offsets,
+mapped permissions, backing, and RELRO slices. Jump to the first or last
+mapped byte, look up references to the first byte, or open Checksums with the
+section bounds filled in.
+
 Choose **Defined Data** in Memory to browse sized symbols, loader slots, and
 saved global types. Filter by name, address, or type, and select an entry to
 see its byte preview and the fields or elements of its saved type. Open the
@@ -627,6 +634,12 @@ Read operations include `info`, `memory_map`, `bytes`, `search_memory`, `functio
 `offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes
 signatures/parameters, callers/callees, strings/globals/classes, assertions,
 diagnostics and verification. `callers` and `callees` are directional queries.
+
+`sections_page` lists nonempty named sections in section table order. It
+accepts `cursor`, `limit`, a case-insensitive `grep`, and a `category` of
+`mapped`, `unmapped`, or empty. Pass the row's `index` to `section_details`
+for the mapped slices and exact first and last mapped addresses. Section and
+slice ends are exclusive.
 
 `checksums` accepts optional `address` and exclusive `end` bounds, a `scope` of
 `sum` (default), `carry`, or `xor`, and an optional numeric `complement` of

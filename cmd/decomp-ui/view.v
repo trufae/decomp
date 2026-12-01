@@ -285,6 +285,7 @@ fn build() ui2.Element {
 		.relocations { children << app.relocations_panel(tool_frame) }
 		.memory { children << app.memory_panel(tool_frame) }
 		.checksums { children << app.checksums_panel(tool_frame) }
+		.sections { children << app.sections_panel(tool_frame) }
 		.memory_search { children << app.memory_search_panel(tool_frame) }
 		.program_text { children << app.program_text_panel(tool_frame) }
 		.strings { children << app.string_browser_panel(tool_frame) }

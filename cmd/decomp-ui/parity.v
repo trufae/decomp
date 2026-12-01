@@ -18,6 +18,7 @@ enum WorkbenchPage {
 	call_tree
 	references
 	memory
+	sections
 	checksums
 	defined_data
 	relocations

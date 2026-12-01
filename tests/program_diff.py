@@ -307,6 +307,49 @@ def check_site_references(work):
     assert reply['ok'] and reply['result'] == calls_cfg
 
 
+def check_section_coverage(work):
+    binary = work / 'sections.elf'
+    data = bytearray(reference_image(0x401000))
+    # A partly file-backed data mapping, with the first four bytes in RELRO.
+    struct.pack_into('<H', data, 56, 3)
+    struct.pack_into('<Q', data, 64 + 56 + 40, 16)
+    struct.pack_into('<IIQQQQQQ', data, 64 + 112, 0x6474e552, 4, 0x2000,
+                     0x402000, 0x402000, 4, 4, 1)
+    names = b'\0.cross\0.metadata\0.shstrtab\0'
+    names_offset = len(data)
+    data += names
+    struct.pack_into('<Q', data, 40, len(data))
+    struct.pack_into('<HH', data, 60, 4, 3)
+    data += bytes(64)
+    header = '<IIQQQQIIQQ'
+    data += struct.pack(header, names.index(b'.cross'), 1, 6, 0x401020, 0x1020, 0xfec, 0, 0, 1, 0)
+    data += struct.pack(header, names.index(b'.metadata'), 1, 0, 0x401000, 0, 4, 0, 0, 1, 0)
+    data += struct.pack(header, names.index(b'.shstrtab'), 3, 0, 0, names_offset, len(names), 0, 0, 1, 0)
+    binary.write_bytes(data)
+    requests = [
+        {'op': 'sections_page', 'category': 'mapped', 'grep': '.CROSS'},
+        {'op': 'sections_page', 'category': 'unmapped', 'grep': '.metadata'},
+        {'op': 'section_details', 'index': 1},
+        {'op': 'section_details', 'index': -1},
+    ]
+    mapped, unmapped, details, invalid = map(json.loads, run_cli(
+        'serve', binary, '--read-only', input=''.join(json.dumps(q) + '\n' for q in requests)
+    ).splitlines())
+    row, = mapped['result']['rows']
+    assert row['mapped'] == 34 and row['zero_fill'] == 4 and row['relro'] == 4
+    assert row['permissions'] == 'r-x' and row['mapped_permissions'] == 'mixed'
+    file_only, = unmapped['result']['rows']
+    assert file_only['start'] == '' and file_only['mapped'] == 0 and file_only['available_bytes'] == 4
+    view = details['result']
+    assert view['row'] == row and view['first_mapped'] == '0x401020' and view['last_mapped'] == '0x40200b'
+    assert [(p['start'], p['end'], p['permissions'], p['zero_fill']) for p in view['mappings']] == [
+        ('0x401020', '0x401036', 'r-x', 0),
+        ('0x402000', '0x402004', 'r--', 0),
+        ('0x402004', '0x40200c', 'rw-', 4),
+    ]
+    assert not invalid['ok']
+
+
 with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as temporary:
     work = Path(temporary)
     old, new = work / 'old.elf', work / 'new.elf'
@@ -316,6 +359,7 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     check_stack_references(work)
     check_register_references(work)
     check_site_references(work)
+    check_section_coverage(work)
     before, after = old.read_bytes(), new.read_bytes()
     raw = json.loads(run(old, new, '--json'))
     assert raw['before_file'] == str(old) and raw['after_file'] == str(new)

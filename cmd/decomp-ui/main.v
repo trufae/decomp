@@ -59,6 +59,7 @@ mut:
 	relocations          RelocationsView
 	call_tree            CallTreeView
 	memory               MemoryView
+	sections             SectionsView
 	checksums            ChecksumsView
 	memory_search        MemorySearchView
 	program_text         ProgramTextView
@@ -109,6 +110,7 @@ fn (mut app Workbench) open(path string) {
 	app.relocations = RelocationsView{}
 	app.call_tree = CallTreeView{}
 	app.memory = MemoryView{}
+	app.sections = SectionsView{}
 	app.checksums = ChecksumsView{}
 	app.memory_search = MemorySearchView{}
 	app.program_text = ProgramTextView{}
@@ -228,6 +230,9 @@ fn (mut app Workbench) collect_updates() {
 				if app.page == .relocations {
 					app.show_relocations()
 				}
+				if app.page == .sections {
+					app.show_sections()
+				}
 				if app.page == .memory {
 					app.request_memory_map()
 				}
@@ -325,6 +330,12 @@ fn (mut app Workbench) collect_updates() {
 			}
 			.memory_bytes {
 				app.receive_memory_bytes(update)
+			}
+			.sections_page {
+				app.receive_sections(update)
+			}
+			.section_details {
+				app.receive_section_details(update)
 			}
 			.checksums {
 				app.receive_checksums(update)
@@ -425,7 +436,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		|| app.handle_call_tree_event(event)
 		|| app.handle_instruction_info_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
-		|| app.handle_checksum_event(event)
+		|| app.handle_checksum_event(event) || app.handle_section_event(event)
 		|| app.handle_defined_data_event(event) || app.handle_relocations_event(event)
 		|| app.handle_program_text_event(event) || app.handle_comments_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
@@ -593,6 +604,10 @@ fn on_scroll(id string) {
 	}
 	if id == recovered_strings_list_id {
 		app.scroll_recovered_strings()
+		return
+	}
+	if id == section_list_id {
+		app.scroll_sections()
 		return
 	}
 	if id == memory_ranges_id {

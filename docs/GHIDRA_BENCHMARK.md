@@ -132,6 +132,12 @@ image. On the extended ELF fixture, Decomp and Ghidra agreed at the sampled
 file-backed addresses, the start and end of zero-fill, and the first unmapped
 address at `0x402130`.
 
+The **Memory Sections** browser separates section headers from their mapped
+slices. Decomp and Ghidra agreed on the start, length, file backing, and
+permissions of `.text`, `.data`, and `.bss` in the sampled x86-64 ELF.
+Additional checks covered PE and Mach-O sections, plus a section that crosses
+a mapping gap, a RELRO boundary, and a zero-filled tail.
+
 The **Checksums** generator in Memory matches Ghidra's 13 built-in algorithms
 in the byte-order view on a nine-byte ELF selection. The fixture matched with
 default arithmetic, end-around carry with one's complement, and XOR with

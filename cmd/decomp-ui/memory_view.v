@@ -49,9 +49,11 @@ fn (mut app Workbench) scroll_memory_ranges() {
 fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 	count := app.memory.ranges.len
 	mut children := [
-		label('Mapped Ranges', 12, 5, frame.width - 77, 27, 14, text_fg, true),
-		ui2.label('', count.str(), ui2.rect(frame.width - 56, 5, 44, 27),
+		label('Mapped Ranges', 12, 5, frame.width - 153, 27, 14, text_fg, true),
+		ui2.label('', count.str(), ui2.rect(frame.width - 135, 5, 30, 27),
 			ui2.TextStyle{ size: 12, color: muted, align: .right }),
+		workspace_button('workspace-sections', 'Sections…',
+			ui2.rect(frame.width - 99, 5, 87, 27), false, app.format != ''),
 		workspace_button('workspace-relocations', 'Relocations…',
 			ui2.rect(12, 38, 107, 27), false, app.format != ''),
 		workspace_button('workspace-checksums', 'Checksums…',
