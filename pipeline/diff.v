@@ -5,11 +5,13 @@ import image
 
 pub struct DiffOptions {
 pub:
-	relative   bool
-	window     bool
-	address    u64
-	length     u64
-	max_ranges int = 1000
+	relative     bool
+	window       bool
+	address      u64
+	length       u64
+	max_ranges   int = 1000
+	references   bool
+	instructions bool
 }
 
 pub struct DiffImage {
@@ -65,11 +67,12 @@ pub:
 	byte_ranges         []DiffByteRange
 	mappings            []DiffMappingChange
 	metadata            []DiffMetadataChange
+	references          ?ReferenceDiff
+	instructions        ?InstructionDiff
 pub mut:
 	before_file string
 	after_file  string
 	project     ?ProjectDiff
-	references  ?ReferenceDiff
 }
 
 struct DiffSpan {
@@ -225,7 +228,7 @@ fn diff_window(opts DiffOptions) !(u64, u64) {
 	return opts.address, opts.address + opts.length
 }
 
-// Compare the bytes supplied by the image loader, without discovery or projects.
+// Compare loaded bytes and metadata. Discovery runs when an analysis option is selected.
 pub fn diff_programs(before &image.Image, after &image.Image, opts DiffOptions) !ProgramDiff {
 	if opts.max_ranges < 0 { return error('byte range limit must be nonnegative') }
 	start, end := diff_window(opts)!
@@ -283,6 +286,11 @@ pub fn diff_programs(before &image.Image, after &image.Image, opts DiffOptions) 
 		right_sample := after.bytes_at(b, sample)!
 		ranges << DiffByteRange{ start: diff_address(range.start), length: length, before_address: diff_address(a), after_address: diff_address(b), before_hex: left_sample.hex(), after_hex: right_sample.hex() }
 	}
+	analysis := if opts.references || opts.instructions {
+		diff_analysis(before, after, opts, start, end)!
+	} else {
+		AnalysisDiff{}
+	}
 	return ProgramDiff{
 		before:              diff_image(before, left_origin)
 		after:               diff_image(after, right_origin)
@@ -296,6 +304,8 @@ pub fn diff_programs(before &image.Image, after &image.Image, opts DiffOptions) 
 		omitted_byte_ranges: bytes.count - u64(ranges.len)
 		byte_ranges:         ranges
 		mappings:            mappings
+		references:          analysis.references
+		instructions:        analysis.instructions
 		metadata:            if opts.window {
 			[]DiffMetadataChange{}
 		} else {

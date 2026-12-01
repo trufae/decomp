@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise native diffs of rebased mappings, loader metadata, projects, and references."""
+"""Exercise native diffs of mappings, loader metadata, projects, references, and instructions."""
 import json
 import os
 from pathlib import Path
@@ -185,9 +185,10 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     defaults = json.loads(run(old, new, '--projects', '--json'))['project']
     assert defaults['before'] == str(left) and defaults['after'] == f'{new}.fdproj'
     assert defaults['annotations'] and all(row['status'] == 'removed' for row in defaults['annotations'])
-    both = json.loads(run(old, new, '--projects', '--references', '--json'))
+    both = json.loads(run(old, new, '--projects', '--references', '--instructions', '--json'))
     assert both['project'] == defaults
     assert both['references'] == {'added': 0, 'removed': 0, 'changes': []}
+    assert both['instructions'] == {'added': 0, 'removed': 0, 'changed': 0, 'changes': []}
 
     original = root / 'tests/fixtures/arm64_fixture.elf'
     data = original.read_bytes()
@@ -233,4 +234,63 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert 'references_added\t3\nreferences_removed\t3\nreference\t{' in run(
         old_code, new_code, '--relative', '--references')
 
-print('PASS program diff of mapped bytes, zero-fill, metadata, project annotations, and references')
+    assert 'instructions' not in json.loads(run(old_code, new_code, '--references', '--json'))
+    aligned = json.loads(run(old_code, rebased, '--relative', '--instructions', '--references', '--json'))
+    assert aligned['instructions'] == {'added': 0, 'removed': 0, 'changed': 0, 'changes': []}
+    refs_and_code = json.loads(run(old_code, new_code, '--relative', '--instructions', '--references',
+                                   '--address', 0, '--length', 0x15, '--json'))
+    assert refs_and_code['references'] == diff
+    instructions = refs_and_code['instructions']
+    assert instructions['added'] == instructions['removed'] == 0 and instructions['changed'] == 3
+    assert [row['start'] for row in instructions['changes']] == ['0x6', '0xc', '0x13']
+    load = instructions['changes'][0]
+    assert load['status'] == 'changed'
+    assert load['before']['address'] == '0x401006' and load['after']['address'] == '0x601006'
+    assert load['before']['hex'] == '8b0df40f0000' and load['after']['hex'] == '8b0df80f0000'
+    assert load['before']['decoded'] and load['after']['decoded'] and load['after']['size'] == 6
+    assert load['after']['mnemonic'] == 'mov' and load['after']['text']
+    middle = json.loads(run(old_code, new_code, '--relative', '--instructions', '--address', 8,
+                            '--length', 1, '--json'))['instructions']
+    assert middle == {'added': 0, 'removed': 0, 'changed': 1, 'changes': [load]}
+
+    split = work / 'split.elf'
+    payload = bytearray(old_code.read_bytes())
+    payload[0x1018:0x101a] = b'\x90\x90'
+    split.write_bytes(payload)
+    report = json.loads(run(old_code, split, '--instructions', '--address', '0x401019',
+                            '--length', 1, '--json'))['instructions']
+    assert report['added'] == 1 and report['removed'] == 0 and report['changed'] == 1
+    changed, added = report['changes']
+    assert changed['start'] == '0x401018' and changed['status'] == 'changed'
+    assert changed['before']['size'] == 2 and changed['after']['size'] == 1
+    assert changed['before']['hex'] == '31c0' and changed['after']['hex'] == '90'
+    assert added['start'] == '0x401019' and added['before'] is None and added['after']['hex'] == '90'
+    assert 'instructions_changed\t1\ninstruction\t{' in run(
+        old_code, split, '--instructions', '--address', '0x401019', '--length', 1)
+
+    no_code = work / 'non-executable.elf'
+    payload = bytearray(old_code.read_bytes())
+    struct.pack_into('<Q', payload, 24, 0)
+    struct.pack_into('<I', payload, 68, 4)
+    no_code.write_bytes(payload)
+    reclassified = json.loads(run(old_code, no_code, '--instructions', '--address', '0x401001',
+                                  '--length', 1, '--json'))
+    assert reclassified['changed_bytes'] == 0
+    removed = reclassified['instructions']
+    assert removed['removed'] == 1 and removed['added'] == removed['changed'] == 0
+    assert removed['changes'][0]['start'] == '0x401000' and removed['changes'][0]['after'] is None
+
+    old_arm, new_arm = work / 'old-arm.elf', work / 'unknown-arm.elf'
+    for path, opcode in [(old_arm, 0xd503201f), (new_arm, 0x04800000)]:
+        arm_code = struct.pack('<II', opcode, 0xd65f03c0)
+        payload = bytearray(data_image(0x401000, arm_code, len(arm_code), 5))
+        struct.pack_into('<H', payload, 18, 183)
+        struct.pack_into('<Q', payload, 24, 0x401000)
+        path.write_bytes(payload)
+    arm = json.loads(run(old_arm, new_arm, '--instructions', '--json'))['instructions']
+    assert arm['added'] == arm['removed'] == 0 and arm['changed'] == 1
+    assert arm['changes'][0]['before']['decoded']
+    assert not arm['changes'][0]['after']['decoded']
+    assert arm['changes'][0]['after']['hex'] == '00008004'
+
+print('PASS program diff of mapped bytes, metadata, projects, references, and instructions')

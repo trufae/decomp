@@ -131,8 +131,7 @@ fn (mut scan ReferenceScan) code_references(img &image.Image, function &discover
 	}
 }
 
-fn collect_diff_references(img &image.Image, opts DiffOptions, start u64, end u64) !map[string]DiffReference {
-	program := discover.discover(img, &discover.Options{})!
+fn collect_diff_references(img &image.Image, program &discover.Program, opts DiffOptions, start u64, end u64) map[string]DiffReference {
 	mut scan := ReferenceScan{ origin: diff_origin(img, opts.relative), window: opts.window, start: start, end: end }
 	for function in program.functions { scan.code_references(img, &function) }
 	for pointer in img.pointers {
@@ -149,26 +148,30 @@ fn collect_diff_references(img &image.Image, opts DiffOptions, start u64, end u6
 // Compare explicit references recovered from the two loaded images.
 pub fn diff_references(before &image.Image, after &image.Image, opts DiffOptions) !ReferenceDiff {
 	start, end := diff_window(opts)!
-	left := collect_diff_references(before, opts, start, end)!
-	right := collect_diff_references(after, opts, start, end)!
+	settings := DiffOptions{ ...opts, references: true, instructions: false }
+	result := diff_analysis(before, after, settings, start, end)!
+	return result.references or { ReferenceDiff{} }
+}
+
+fn diff_reference_sets(left &map[string]DiffReference, right &map[string]DiffReference) ReferenceDiff {
 	mut keys := []string{}
 	for key in left.keys() {
-		if key !in right { keys << key.clone() }
+		if key !in *right { keys << key.clone() }
 	}
 	for key in right.keys() {
-		if key !in left { keys << key.clone() }
+		if key !in *left { keys << key.clone() }
 	}
 	keys.sort()
 	mut changes := []DiffReference{cap: keys.len}
 	mut removed := 0
 	for key in keys {
-		if key in left {
-			mut row := left[key].clone()
+		if key in *left {
+			mut row := (*left)[key].clone()
 			row.status = 'removed'
 			changes << row
 			removed++
 		} else {
-			mut row := right[key].clone()
+			mut row := (*right)[key].clone()
 			row.status = 'added'
 			changes << row
 		}

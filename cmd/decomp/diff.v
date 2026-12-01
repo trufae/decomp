@@ -16,15 +16,12 @@ fn run_diff(a &Args) ! {
 	limit := if a.has('max-ranges') { strconv.atoi(a.option('max-ranges'))! } else { 1000 }
 	before := image.open(a.positionals[0].clone())!
 	after := image.open(a.positionals[1].clone())!
-	opts := pipeline.DiffOptions{ relative: a.has('relative'), window: window, address: address, length: length, max_ranges: limit }
+	opts := pipeline.DiffOptions{ relative: a.has('relative'), window: window, address: address, length: length, max_ranges: limit, references: a.has('references'), instructions: a.has('instructions') }
 	mut report := pipeline.diff_programs(&before, &after, opts)!
 	report.before_file = a.positionals[0].clone()
 	report.after_file = a.positionals[1].clone()
 	if a.has('projects') || a.has('source-project') || a.has('project') {
 		report.project = load_diff_projects(a, &before, &after, opts)!
-	}
-	if a.has('references') {
-		report.references = pipeline.diff_references(&before, &after, opts)!
 	}
 	if a.has('json') {
 		println(json2.encode(report))
@@ -47,6 +44,10 @@ fn run_diff(a &Args) ! {
 	if references := report.references {
 		println('references_added\t${references.added}\nreferences_removed\t${references.removed}')
 		for row in references.changes { println('reference\t${json2.encode(row)}') }
+	}
+	if instructions := report.instructions {
+		println('instructions_added\t${instructions.added}\ninstructions_removed\t${instructions.removed}\ninstructions_changed\t${instructions.changed}')
+		for row in instructions.changes { println('instruction\t${json2.encode(row)}') }
 	}
 	if projects := report.project {
 		println('projects\t${json2.encode(projects.before)}\t${json2.encode(projects.after)}')
