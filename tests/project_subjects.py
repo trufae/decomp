@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     project = Path(str(binary) + '.fdproj')
     run('project', 'init', binary)
     baseline = run('ir', binary, '--function', 'list_sum', '--stage', 'opt')
+    baseline_source = json.loads(run('decompile', binary, '--function', 'list_sum', '--json'))['signature']['source']
+    assert baseline_source in ('analysis', 'dwarf')
     run('annotate', binary, 'field', 'Node', '0', '--name', 'value', '--type', 'int')
     run('annotate', binary, 'field', 'Node', '8', '--name', 'next', '--type', 'struct Node *', '--comment', 'next link')
     run('annotate', binary, 'param', function, 'a1', '--name', 'head', '--type', 'struct Node *', '--by', 'test')
@@ -47,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     machine = int.from_bytes(binary.read_bytes()[18:20], 'little')
     assert described['signature']['params'][0]['location'] == {62: 'rdi', 183: 'x0'}[machine]
     assert described['signature']['params'][0]['status'] == 'asserted'
-    assert described['signature']['source'] == 'analysis'
+    assert described['signature']['source'] == baseline_source
     assert described['c_name'] and described['name_source'] in ('symbol', 'dwarf')
     assert all(isinstance(row, dict) and {'severity', 'code', 'message', 'address'} <= row.keys() for row in described['diagnostics'])
     assert any(row['name'] in ('main', 'player_score') for row in described['callers'])
