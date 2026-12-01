@@ -47,9 +47,10 @@ struct ServiceFunctions {
 }
 
 struct ServiceText {
-	text      string
-	signature ServiceSignature
-	truncated bool
+	text        string
+	signature   ServiceSignature
+	frame_slots []ServiceFrameSlot
+	truncated   bool
 }
 
 struct ServiceSignature {
@@ -156,7 +157,7 @@ fn (mut service Service) function_text(op string, address string) !ServiceText {
 		page := service.call[ServiceText](ServiceRequest{ op: op, address: address, offset: out.len })!
 		out.write_string(page.text)
 		if !page.truncated {
-			return ServiceText{ text: out.str(), signature: page.signature }
+			return ServiceText{ text: out.str(), signature: page.signature, frame_slots: page.frame_slots }
 		}
 		if page.text.len == 0 {
 			return error('decomp returned an incomplete ${op} result')
@@ -188,6 +189,7 @@ struct Update {
 	document          CodeDocument
 	signature         string
 	parameters        []ServiceParameter
+	frame_slots       []ServiceFrameSlot
 	references        ServiceReferences
 	flow              ControlFlowGraph
 	memory_map        ServiceMemoryMap
@@ -217,7 +219,7 @@ fn (mut service Service) view(op string, kind UpdateKind, address string) Update
 	result := service.function_text(op, address) or {
 		return Update{ kind: kind, address: address, err: err.msg() }
 	}
-	return Update{ kind: kind, address: address, document: highlight_code(result.text, kind), signature: result.signature.text, parameters: result.signature.params }
+	return Update{ kind: kind, address: address, document: highlight_code(result.text, kind), signature: result.signature.text, parameters: result.signature.params, frame_slots: result.frame_slots }
 }
 
 fn analyze_file(cli string, path string, requests chan ServiceRequest, updates chan Update, cancel chan bool) {

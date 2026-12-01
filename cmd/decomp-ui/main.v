@@ -28,6 +28,7 @@ mut:
 	pseudocode           CodeDocument
 	displayed_signature  string
 	displayed_parameters []ServiceParameter
+	frame_slots          []ServiceFrameSlot
 	listing_note         string
 	code_note            string
 	status               string = 'Open or drop an executable to begin.'
@@ -111,6 +112,7 @@ fn (mut app Workbench) open(path string) {
 	app.pseudocode = CodeDocument{}
 	app.displayed_signature = ''
 	app.displayed_parameters = []
+	app.frame_slots = []
 	app.listing_note = 'Discovering functions…'
 	app.code_note = app.listing_note
 	app.scroll = 0
@@ -140,6 +142,7 @@ fn (mut app Workbench) select_function(index int) {
 	if app.selected >= 0 {
 		app.annotations.instruction = ''
 		app.annotations.parameter = ParameterEditor{}
+		app.annotations.frame = FrameEditor{}
 		app.listing_site = ''
 	}
 	app.selected = index
@@ -148,6 +151,7 @@ fn (mut app Workbench) select_function(index int) {
 	app.pseudocode = CodeDocument{}
 	app.displayed_signature = ''
 	app.displayed_parameters = []
+	app.frame_slots = []
 	app.listing_note = 'Loading disassembly…'
 	app.code_note = 'Decompiling function…'
 	app.status = 'Analyzing ${app.functions[index].name}…'
@@ -245,6 +249,7 @@ fn (mut app Workbench) collect_updates() {
 					app.pseudocode = update.document
 					app.displayed_signature = update.signature
 					app.update_parameter_rows(update.parameters)
+					app.update_frame_rows(update.frame_slots)
 					app.code_note = update.err
 					app.status = '${function.name}  ·  ${function.address}'
 				} else {
@@ -417,6 +422,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == frame_list_id {
+		app.scroll_frame_slots()
+		return
+	}
 	if id == symbol_list_id {
 		app.scroll_symbols()
 		return

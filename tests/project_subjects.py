@@ -71,6 +71,21 @@ with tempfile.TemporaryDirectory(prefix='project-subjects-', dir=root / 'build')
     creator = json.loads(run('decompile', binary, '--function', 'node_new', '--json'))
     assert any(row['name'] == 'g_counter' and 'write' in row['kinds'] for row in creator['globals'])
     main_description = json.loads(run('decompile', binary, '--function', 'main', '--json'))
+    stack_slots = main_description['frame_slots']
+    assert len(stack_slots) == len(main_description['facts']['frame']['slots'])
+    eligible = next(row for row in stack_slots if row['can_rename'])
+    assert eligible['offset'].startswith('-0x') and eligible['base'] == 0 and eligible['area'] == 'local'
+    assert all(not row['can_rename'] for row in stack_slots
+               if row['base'] != 0 or row['kind'] in ('saved', 'canary') or row['outgoing'])
+    main_address = functions['main']['address']
+    run('annotate', binary, 'frame', main_address, eligible['offset'], '--name', 'scratch')
+    named = json.loads(run('decompile', binary, '--address', main_address, '--json'))
+    named_slot = next(row for row in named['frame_slots'] if row.get('name_override') == 'scratch')
+    assert named_slot['offset'] == eligible['offset'] and named_slot['name'] == 'frame_scratch'
+    assert 'uint8_t *const frame_scratch' in named['text']
+    run('annotate', binary, 'frame', main_address, eligible['offset'], '--clear-name')
+    cleared = json.loads(run('decompile', binary, '--address', main_address, '--json'))
+    assert cleared['frame_slots'] == stack_slots and 'frame_scratch' not in cleared['text']
     assert any('%d %d %f' in row['text'] for row in main_description['strings'])
     assert any(row.get('name') == 'node_new' and row['kind'] == 'call' for row in main_description['callees'])
     assert run('ir', binary, '--function', 'list_sum', '--stage', 'opt') == baseline

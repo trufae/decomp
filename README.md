@@ -380,6 +380,11 @@ In **Annotations → Parameters**, select a recovered parameter to edit its
 name and C type independently. Empty fields restore the recovered values.
 The **Function** tab controls parameters when a full C signature is saved.
 
+**Annotations → Stack Frame** shows recovered stack slots, their offsets
+relative to the entry stack pointer or an aligned base, and their sizes.
+Local slots with addresses retained in Code support name overrides. Saving a
+name shows its alias in pseudocode. Clear the field to remove the alias.
+
 Open **Types** to edit the project's `types.h` declarations. **Save Types**
 checks the header and the signatures and types that depend on it, then
 refreshes Code. If another edit changed the header, the editor keeps your

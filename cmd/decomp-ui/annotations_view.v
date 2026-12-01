@@ -3,8 +3,16 @@ module main
 import math
 import ui2
 
-fn (app &Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
-	min_height := if app.annotation_target().instruction { 320.0 } else { 435.0 }
+fn (mut app Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
+	min_height := if frame.width < 222 {
+		515.0
+	} else if frame.width < 410 {
+		470.0
+	} else if app.annotation_target().instruction {
+		320.0
+	} else {
+		435.0
+	}
 	if app.selected >= 0 && frame.height < min_height {
 		content := app.annotation_contents(ui2.rect(0, 0, frame.width, min_height))
 		return ui2.scroll('annotation-controls-scroll', frame, panel_bg, [content])
@@ -12,7 +20,14 @@ fn (app &Workbench) annotation_panel(frame ui2.Rect) ui2.Element {
 	return app.annotation_contents(frame)
 }
 
-fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
+struct AnnotationButton {
+	id     string
+	title  string
+	width  f64
+	active bool
+}
+
+fn (mut app Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 	width := frame.width - 28
 	if app.selected < 0 {
 		return panel(frame, [label('Select a function to edit its annotations.', 14, 12, width,
@@ -21,18 +36,24 @@ fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 	function := app.functions[app.selected]
 	target := app.annotation_target()
 	state := &app.annotations
-	compact := width < 270
-	parameters_frame := if compact { ui2.rect(14, 78, 96, 30) } else { ui2.rect(189, 43, 96, 30) }
-	mut children := [
-		label('${function.name}  ·  ${function.address}', 14, 9, width, 28, 16, text_fg, true),
-		workspace_button('annotation-function', 'Function', ui2.rect(14, 43, 76, 30),
-			!target.instruction && !state.parameter_mode, !state.busy),
-		workspace_button('annotation-instruction', 'Instruction', ui2.rect(96, 43, 87, 30),
-			target.instruction, !state.busy),
-		workspace_button('annotation-parameters', 'Parameters', parameters_frame,
-			state.parameter_mode, !state.busy),
-	]
-	mut y := if compact { 119.0 } else { 84.0 }
+	mut children := [label('${function.name}  ·  ${function.address}', 14, 9, width, 28, 16, text_fg, true)]
+	mut x := 14.0
+	mut y := 43.0
+	for button in [
+		AnnotationButton{ id: 'annotation-function', title: 'Function', width: 76, active: !target.instruction && !state.parameter_mode && !state.frame_mode },
+		AnnotationButton{ id: 'annotation-instruction', title: 'Instruction', width: 87, active: target.instruction },
+		AnnotationButton{ id: 'annotation-parameters', title: 'Parameters', width: 96, active: state.parameter_mode },
+		AnnotationButton{ id: 'annotation-frame', title: 'Stack Frame', width: 99, active: state.frame_mode },
+	] {
+		if x > 14 && x + button.width + 14 > frame.width {
+			x = 14
+			y += 35
+		}
+		children << workspace_button(button.id, button.title, ui2.rect(x, y, button.width, 30),
+			button.active, !state.busy)
+		x += button.width + 6
+	}
+	y += 41
 	if target.instruction {
 		children << label('Instruction at ${target.address}', 14, y, width, 24, 13, text_fg, true)
 		y += 27
@@ -59,6 +80,10 @@ fn (app &Workbench) annotation_contents(frame ui2.Rect) ui2.Element {
 	}
 	if state.parameter_mode {
 		children << app.parameter_controls(frame, y)
+		return panel(frame, children)
+	}
+	if state.frame_mode {
+		children << app.frame_controls(frame, y)
 		return panel(frame, children)
 	}
 	ready := app.annotation_ready()

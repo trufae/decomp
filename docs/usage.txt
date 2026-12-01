@@ -40,7 +40,7 @@ Commands:
                 [--by AUTHOR] [--note PROVENANCE]
                 FILE param FUNCTION N|aN [--name NAME | --clear-name]
                 [--type TYPE | --clear-type]
-                FILE frame FUNCTION OFFSET|local_HEX [--name NAME]
+                FILE frame FUNCTION OFFSET|local_HEX [--name NAME | --clear-name]
                 FILE field STRUCT OFFSET --name NAME --type TYPE [--comment TEXT]
                 FILE types --decl DECLARATION
 

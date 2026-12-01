@@ -154,3 +154,27 @@ fn test_parameter_mode_loads_selected_override_and_obeys_signature_precedence() 
 	app.annotations.current = ServiceAnnotationFields{ has_project: true, sig: 'int f(int value)' }
 	assert !app.parameter_ready(param)
 }
+
+fn test_frame_mode_distinguishes_bases_and_retains_selected_slot_after_refresh() {
+	mut app := Workbench{
+		page:      .annotations
+		selected:  0
+		functions: [Function{ address: '0x401000' }]
+	}
+	app.receive_annotations(Update{
+		annotation_target: app.annotation_target()
+		annotations:       ServiceAnnotationFields{ has_project: true }
+	})
+	local := ServiceFrameSlot{ offset: '-0x18', kind: 'memory', can_rename: true }
+	aligned := ServiceFrameSlot{ offset: '-0x18', base: 1, kind: 'memory' }
+	assert app.handle_annotation_event('annotation-frame')
+	app.update_frame_rows([aligned, local])
+	assert app.annotations.frame.key == local.key()
+	assert app.frame_name_ready(local) && !app.frame_name_ready(aligned)
+	assert app.handle_annotation_event('annotation-frame-row:0')
+	assert app.annotations.frame.key == aligned.key()
+	app.update_frame_rows([local, aligned])
+	assert app.annotations.frame.key == aligned.key()
+	assert app.handle_annotation_event('annotation-function')
+	assert !app.annotations.frame_mode
+}

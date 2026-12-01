@@ -104,7 +104,7 @@ fn (mut app Workbench) collect_project_types() {
 		}
 		mut annotations := app.annotations
 		keep_draft := annotations.loaded && annotations.target == app.annotation_target()
-			&& (annotations.parameter.edited || annotation_changes(annotations.current, annotations.name,
+			&& (annotations.parameter.edited || annotations.frame.edited || annotation_changes(annotations.current, annotations.name,
 				annotations.sig, annotations.comment).len > 0)
 		app.reload_project()
 		if keep_draft {

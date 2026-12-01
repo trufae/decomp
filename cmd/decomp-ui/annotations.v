@@ -25,6 +25,8 @@ mut:
 	instruction    string
 	parameter_mode bool
 	parameter      ParameterEditor
+	frame_mode     bool
+	frame          FrameEditor
 	pending        bool
 	target         AnnotationTarget
 	current        ServiceAnnotationFields
@@ -133,6 +135,7 @@ fn (mut app Workbench) show_annotations(instruction string) {
 	app.page = .annotations
 	app.annotations.instruction = instruction
 	app.annotations.parameter_mode = false
+	app.annotations.frame_mode = false
 	if instruction != '' {
 		app.listing_site = instruction
 	}
@@ -158,12 +161,19 @@ fn (mut app Workbench) handle_annotation_event(event string) bool {
 	if app.annotations.parameter_mode && app.handle_parameter_event(event) {
 		return true
 	}
+	if app.annotations.frame_mode && app.handle_frame_event(event) {
+		return true
+	}
 	match event {
 		'workspace-annotations' { app.request_annotations() }
 		'annotation-function' { app.show_annotations('') }
 		'annotation-parameters' {
 			app.show_annotations('')
 			app.annotations.parameter_mode = true
+		}
+		'annotation-frame' {
+			app.show_annotations('')
+			app.annotations.frame_mode = true
 		}
 		'annotation-instruction' {
 			if app.selected >= 0 {
@@ -267,6 +277,9 @@ fn (mut app Workbench) reload_project() {
 	instruction := app.annotations.instruction
 	parameter_mode := app.annotations.parameter_mode
 	parameter_index := app.annotations.parameter.index
+	frame_mode := app.annotations.frame_mode
+	frame_key := app.annotations.frame.key
+	frame_scroll := app.annotations.frame.scroll
 	listing_site := app.listing_site
 	filter := app.filter
 	types := app.project_types
@@ -276,6 +289,9 @@ fn (mut app Workbench) reload_project() {
 	app.annotations.instruction = instruction
 	app.annotations.parameter_mode = parameter_mode
 	app.annotations.parameter.index = parameter_index
+	app.annotations.frame_mode = frame_mode
+	app.annotations.frame.key = frame_key
+	app.annotations.frame.scroll = frame_scroll
 	app.listing_site = listing_site
 	app.project_types = types
 }
