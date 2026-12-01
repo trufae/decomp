@@ -189,13 +189,13 @@ fn (mut app Workbench) collect_translation() {
 	}
 	mut result := TranslationResult{}
 	if app.translation.updates.try_pop(mut result) == .success {
-		app.translation.worker.wait()
-		app.translation.running = false
+		if result.done {
+			app.translation.worker.wait()
+			app.translation.running = false
+		}
 		app.translation.document = result.document
-		app.translation.note = if result.err == '' {
-			''
-		} else {
-			'Translation failed.\n\n${result.err}'
+		if result.done || result.note != '' {
+			app.translation.note = result.note
 		}
 	}
 }
@@ -219,7 +219,8 @@ fn (app &Workbench) decompiler_panel(id string, frame ui2.Rect) ui2.Element {
 		enabled: enabled
 	}
 	if app.translation.showing {
-		return code_panel('translation-${id}', 'Translation', frame, app.translation.document,
+		title := if app.translation.running { 'Translating…' } else { 'Translation' }
+		return code_panel('translation-${id}', title, frame, app.translation.document,
 			app.translation.note, true, action)
 	}
 	note := if app.code_note != '' {

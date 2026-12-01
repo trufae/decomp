@@ -84,19 +84,41 @@ case "$(cat)" in
   *"return 73;"*) ;;
   *) echo "missing function on stdin" >&2; exit 2 ;;
 esac
+wait_for() {
+  while [ ! -f "$1" ]; do sleep 0.02; done
+}
 '
 		os.write_file(codex, fixture + r'check_model gpt-6.2-sol "$@" || exit 6
+case " $* " in *" --json "*) ;; *) exit 7 ;; esac
+cat <<\EVENTS
+{"type":"item.completed","item":{"type":"reasoning","text":"Checking integer widths."}}
+EVENTS
+wait_for "$0.continue"
+cat <<\EVENTS
+{"type":"item.completed","item":{"type":"agent_message","text":"int answer(void) { return 73; }"}}
+EVENTS
+wait_for "$0.finish"
 while [ "$1" != "--output-last-message" ]; do
   [ "$#" -gt 0 ] || exit 3
   shift
 done
 printf "int answer(void) { return 73; }\n" > "$2"
-echo "provider progress"
 ') or { panic(err) }
 		os.write_file(claude, fixture + r'check_model opus "$@" || exit 6
-cat <<\JSON
-{"result":"```c\nint answer(void) { return 73; }\n```","is_error":false}
-JSON
+case " $* " in *" --output-format stream-json --verbose --include-partial-messages "*) ;; *) exit 7 ;; esac
+cat <<\EVENTS
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"ignored"}}}
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"```c\nint answer(void) {"}}}
+EVENTS
+wait_for "$0.continue"
+cat <<\EVENTS
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":" return 73; }"}}}
+EVENTS
+wait_for "$0.finish"
+printf "%s" "$(cat <<\EVENTS
+{"type":"result","result":"```c\nint answer(void) { return 73; }\n```","is_error":false}
+EVENTS
+)"
 ') or { panic(err) }
 		for executable in [codex, claude] {
 			os.chmod(executable, 0o700) or { panic(err) }
@@ -104,12 +126,33 @@ JSON
 		for provider in [TranslationProvider.codex, .claude] {
 			account := TranslationAccount{ provider: provider }
 			model := if provider == .codex { 'gpt-6.2-sol' } else { 'opus' }
-			cancel := chan bool{}
-			code := run_translation(account, model, 'int FUN(void) { return 73; }', cancel) or {
-				panic(err)
+			mut app := Workbench{
+				pseudocode: CodeDocument{ text: 'int FUN(void) { return 73; }' }
+				accounts:   [account]
+				account_id: account.id()
+				model_ids:  {
+					provider: model
+				}
 			}
-			assert code == 'int answer(void) { return 73; }'
-			cancel.close()
+			app.translation_action()
+			if provider == .codex {
+				wait_for_translation_preview(mut app, '', 'Checking integer widths.')
+			} else {
+				wait_for_translation_preview(mut app, 'int answer(void) {', '')
+			}
+			path := os.join_path(bin, provider.str())
+			os.write_file(path + '.continue', '') or { panic(err) }
+			wait_for_translation_preview(mut app, 'int answer(void) { return 73; }', '')
+			os.write_file(path + '.finish', '') or { panic(err) }
+			mut watchdog := time.new_stopwatch()
+			for app.translation.running && watchdog.elapsed() < 5 * time.second {
+				app.collect_translation()
+				time.sleep(10 * time.millisecond)
+			}
+			assert !app.translation.running
+			assert app.translation.note == ''
+			assert app.translation.document.text == 'int answer(void) { return 73; }'
+			assert app.translation.document.runs.len > 0
 		}
 		os.write_file(claude, '#!/bin/sh\nexec sleep 30\n') or { panic(err) }
 		cancel := chan bool{}
@@ -117,16 +160,33 @@ JSON
 			time.sleep(150 * time.millisecond)
 			cancel.close()
 		}()
-		if _ := run_translation(TranslationAccount{ provider: .claude }, 'sonnet', 'return 73;', cancel) {
+		updates := chan TranslationResult{cap: 1}
+		if _ := run_translation(TranslationAccount{ provider: .claude }, 'sonnet', 'return 73;', updates, cancel) {
 			panic('Expected cancellation')
 		} else {
 			assert err.msg() == 'Translation cancelled.'
 		}
 		worker.wait()
 	}
-	if _ := read_translation(.claude, 1, '', '{"result":"Sign in required","is_error":true}', '') {
+	mut stream := TranslationStream{ provider: .claude }
+	stream.feed('{"type":"result","result":"Sign in required",') or { panic(err) }
+	stream.feed('"is_error":true}\n') or { panic(err) }
+	if _ := stream.final_code(1, '', '') {
 		panic('Expected an authentication error')
 	} else {
 		assert err.msg() == 'Sign in required'
 	}
+}
+
+fn wait_for_translation_preview(mut app Workbench, text string, note string) {
+	mut watchdog := time.new_stopwatch()
+	for app.translation.running && watchdog.elapsed() < 5 * time.second {
+		app.collect_translation()
+		if app.translation.document.text == text && (note == '' || app.translation.note == note) {
+			assert app.translation.running
+			return
+		}
+		time.sleep(10 * time.millisecond)
+	}
+	panic('Expected preview ${text} ${note}, received ${app.translation.document.text} ${app.translation.note}')
 }
