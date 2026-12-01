@@ -574,10 +574,9 @@ fn unknown(mut f ir.Function, block int, ins &x86.Instruction) {
 }
 
 fn callee_name(program &discover.Program, img &image.Image, target u64, slot u64) string {
-	for f in program.functions {
-		if f.address == target {
-			return if f.c_name.len > 0 { f.c_name.clone() } else { discover.identifier(&f.name) }
-		}
+	if index := program.function_at(target) {
+		f := &program.functions[index]
+		return if f.c_name.len > 0 { f.c_name.clone() } else { discover.identifier(&f.name) }
 	}
 	if index := img.import_index(target, slot) {
 		return discover.identifier(&img.imports[index].name)
