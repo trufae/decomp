@@ -114,6 +114,24 @@ CLAUDE_CONFIG_DIR="$HOME/.fusecode/claude-accounts/work" claude auth login
 
 Open the account picker again to see newly added accounts.
 
+Translations use the enabled proxy from FuseCode's settings for both Codex and
+Claude. Decomp reads the settings each time it starts a translation. HTTP,
+HTTPS, SOCKS5, and SOCKS5H URLs are supported. SOCKS5 connections use a local
+HTTP CONNECT bridge that resolves provider hostnames through the SOCKS proxy.
+Loopback addresses bypass the proxy, along with entries in `NO_PROXY` or
+`no_proxy`.
+
+To override the FuseCode setting when launching the workbench, set
+`DECOMP_TRANSLATION_PROXY`:
+
+```sh
+DECOMP_TRANSLATION_PROXY=socks5h://127.0.0.1:1080 ./bin/decomp-ui build/demo
+```
+
+Set `DECOMP_TRANSLATION_PROXY=` to skip the saved FuseCode setting and inherit
+the shell's proxy variables. Decomp also inherits them when FuseCode's proxy is
+disabled or unconfigured.
+
 ## What is implemented
 
 | Area | Current implementation |

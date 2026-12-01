@@ -46,16 +46,28 @@ fn test_discovers_fusecode_accounts_and_uses_the_selected_credentials() {
 fn test_translation_reads_provider_output_and_reports_errors() {
 	$if !windows {
 		bin := os.join_path(os.temp_dir(), 'decomp-provider-test-${rand.uuid_v4()}')
-		path := os.getenv('PATH')
+		inherited := os.environ()
 		os.mkdir(bin, mode: 0o700) or { panic(err) }
 		defer {
-			os.setenv('PATH', path, true)
+			os.setenv('PATH', inherited['PATH'], true)
+			if prior := inherited['DECOMP_TRANSLATION_PROXY'] {
+				os.setenv('DECOMP_TRANSLATION_PROXY', prior, true)
+			} else {
+				os.unsetenv('DECOMP_TRANSLATION_PROXY')
+			}
 			os.rmdir_all(bin) or {}
 		}
-		os.setenv('PATH', bin + os.path_delimiter + path, true)
+		os.setenv('PATH', bin + os.path_delimiter + inherited['PATH'], true)
+		os.setenv('DECOMP_TRANSLATION_PROXY', 'http://proxy.example:8080', true)
 		codex := os.join_path(bin, 'codex')
 		claude := os.join_path(bin, 'claude')
 		fixture := r'#!/bin/sh
+[ "$HTTPS_PROXY" = "http://proxy.example:8080" ] && [ "$https_proxy" = "$HTTPS_PROXY" ] &&
+  [ "$ALL_PROXY" = "$HTTPS_PROXY" ] && [ "$NO_PROXY" = "$no_proxy" ] || exit 4
+case ",$NO_PROXY," in
+  *,localhost,127.0.0.1,::1,*) ;;
+  *) exit 5 ;;
+esac
 case "$(cat)" in
   *"return 73;"*) ;;
   *) echo "missing function on stdin" >&2; exit 2 ;;

@@ -40,8 +40,17 @@ fn (provider TranslationProvider) translation_args(output_path string) []string 
 }
 
 fn run_translation(account TranslationAccount, source string, cancel chan bool) !string {
+	if cancelled(cancel) {
+		return error('Translation cancelled.')
+	}
 	mut env := translation_environment(account, os.environ())
 	executable := find_translation_cli(account.provider, mut env)!
+	mut bridge := configure_translation_proxy(mut env, os.home_dir())!
+	defer {
+		if bridge != unsafe { nil } {
+			bridge.stop()
+		}
+	}
 	work_dir := os.join_path(os.temp_dir(), 'decomp-translation-${rand.uuid_v4()}')
 	os.mkdir(work_dir, mode: 0o700)!
 	defer {
