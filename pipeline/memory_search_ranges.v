@@ -2,6 +2,7 @@
 module pipeline
 
 import math
+import image
 
 struct MemorySearchRegion {
 	mapping int
@@ -9,7 +10,7 @@ struct MemorySearchRegion {
 	end     u64
 }
 
-fn (s &Session) memory_search_regions(selected []MemorySearchRange, lower u64, upper u64) ![]MemorySearchRegion {
+fn memory_search_regions(mappings &[]image.Mapping, selected []MemorySearchRange, lower u64, upper u64) ![]MemorySearchRegion {
 	mut bounds := []MemorySearchRange{cap: selected.len}
 	if selected.len == 0 {
 		bounds << MemorySearchRange{ start: lower, end: upper }
@@ -33,7 +34,7 @@ fn (s &Session) memory_search_regions(selected []MemorySearchRange, lower u64, u
 	}
 	mut regions := []MemorySearchRegion{}
 	mut first := 0
-	for i, mapping in s.img.mappings {
+	for i, mapping in *mappings {
 		end := mapping.va + mapping.size
 		for first < bounds.len && bounds[first].end <= mapping.va {
 			first++

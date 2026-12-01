@@ -3,6 +3,8 @@ module pipeline
 
 import strconv
 import strings
+import image
+import math
 
 pub const memory_read_limit = 65536
 
@@ -47,6 +49,60 @@ pub fn (s &Session) memory_map() []MemoryMapping {
 		}
 	}
 	return rows
+}
+
+// Non-loaded file data is the complement of the file extents used by the
+// loader. Physical extents can overlap even when virtual mappings do not.
+fn (s &Session) unmapped_file_mappings() []image.Mapping {
+	mut mapped := s.img.mappings.filter(it.file_size > 0)
+	mapped.sort(a.file_offset < b.file_offset)
+	size := u64(s.img.data.len)
+	mut regions := []image.Mapping{}
+	mut cursor := u64(0)
+	for range in mapped {
+		start := math.min(range.file_offset, size)
+		if cursor < start { regions << unmapped_file_mapping(cursor, start) }
+		cursor = math.max(cursor, start + math.min(range.file_size, size - start))
+	}
+	if cursor < size { regions << unmapped_file_mapping(cursor, size) }
+	return regions
+}
+
+fn unmapped_file_mapping(start u64, end u64) image.Mapping {
+	return image.Mapping{ va: start, size: end - start, file_offset: start, file_size: end - start, readable: true }
+}
+
+pub fn (s &Session) unmapped_file_ranges() []MemoryMapping {
+	regions := s.unmapped_file_mappings()
+	return regions.map(MemoryMapping{
+		start:       '0x${it.va:x}'
+		end:         '0x${it.va + it.size:x}'
+		permissions: 'r--'
+		file_offset: it.va
+		file_size:   it.size
+	})
+}
+
+pub fn (s &Session) unmapped_file_bytes(offset u64, length int) !MemoryBytes {
+	if length < 1 || length > memory_read_limit {
+		return error('memory read length must be between 1 and ${memory_read_limit} bytes')
+	}
+	for region in s.unmapped_file_mappings() {
+		if offset >= region.va && offset < region.va + region.size
+			&& u64(length) <= region.va + region.size - offset {
+			return MemoryBytes{
+				address: 'file:0x${offset:x}'
+				length:  length
+				hex:     s.img.data[int(offset)..int(offset) + length].hex()
+			}
+		}
+	}
+	return error('The specified bytes are outside one unmapped file range.')
+}
+
+pub fn (s &Session) unmapped_file_bytes_at(address &string, length int) !MemoryBytes {
+	position := memory_search_position(address, true)!
+	return s.unmapped_file_bytes(position.address, length)
 }
 
 fn memory_bound_address(text &string, fallback u64) !u64 {

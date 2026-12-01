@@ -43,9 +43,9 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 		.memory {
 			memory := &app.memory
 			address := if wanted := memory.wanted {
-				'0x${wanted:x}'
+				memory_location(wanted, memory.wanted_file)
 			} else if memory.region >= 0 {
-				'0x${memory.selection:x}'
+				memory_location(memory.selection, memory.file)
 			} else {
 				''
 			}
@@ -262,8 +262,8 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 		.memory {
 			app.memory.selection_anchor = point.memory_anchor
 			app.memory.match_selection = point.memory_ranges
-			if address := parse_memory_address(point.address) {
-				app.inspect_memory(address)
+			if target := parse_memory_location(point.address) {
+				app.inspect_memory_space(target.address, target.file)
 			} else {
 				app.request_memory_map()
 			}

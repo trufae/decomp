@@ -27,7 +27,7 @@ fn add_memory_unit(mut boundaries []MemoryUnitBoundary, address u64, size u64, s
 
 // Partition candidate starting addresses so the scanner can skip entire excluded extents.
 // An instruction takes precedence when a definition overlaps decoded bytes.
-fn (s &Session) memory_search_spans(types &[]string, start u64, stop u64) ![]MemorySearchSpan {
+fn (s &Session) memory_search_spans(types &[]string, start u64, stop u64, file_offsets bool) ![]MemorySearchSpan {
 	for unit in *types {
 		if unit !in ['instruction', 'defined', 'undefined'] {
 			return error('Code types must be instruction, defined, or undefined.')
@@ -36,7 +36,8 @@ fn (s &Session) memory_search_spans(types &[]string, start u64, stop u64) ![]Mem
 	instructions := 'instruction' in *types
 	defined := 'defined' in *types
 	undefined := 'undefined' in *types
-	if types.len == 0 || (instructions && defined && undefined) {
+	if file_offsets && types.len > 0 && !undefined { return []MemorySearchSpan{} }
+	if file_offsets || types.len == 0 || (instructions && defined && undefined) {
 		return [MemorySearchSpan{ start: start, end: stop }]
 	}
 	mut boundaries := []MemoryUnitBoundary{}

@@ -26,6 +26,7 @@ struct Request {
 	escape_sequences bool
 	code_types       []string
 	selection_ranges []pipeline.MemorySearchRange
+	regions          []string
 	include_context  bool
 	dynamic_labels   bool
 	minimum          string
@@ -363,9 +364,14 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			})!)
 		}
 		'section_details' { return json2.encode(s.section_details(req.index)!) }
-		'memory_map' { return '{"mappings":${json2.encode(s.memory_map())}}' }
+		'memory_map' {
+			return '{"mappings":${json2.encode(s.memory_map())},"file_ranges":${json2.encode(s.unmapped_file_ranges())}}'
+		}
 		'bytes' {
 			if req.address.len == 0 { return error('bytes requires an image address') }
+			if req.address.starts_with('file:') {
+				return json2.encode(s.unmapped_file_bytes_at(&req.address, req.length)!)
+			}
 			address := project.parse_address(&req.address)!
 			return json2.encode(s.memory_bytes(address, req.length)!)
 		}
@@ -393,6 +399,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				escape_sequences: req.escape_sequences
 				code_types:       req.code_types.clone()
 				selection_ranges: req.selection_ranges.clone()
+				regions:          req.regions.clone()
 				include_context:  req.include_context
 			}
 			if req.op == 'preview_memory_pattern' {
@@ -402,8 +409,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				if req.scope !in ['forward', 'backward'] {
 					return error('Memory find scope must be forward or backward.')
 				}
-				origin := project.parse_address(&req.origin)!
-				return json2.encode(s.find_memory(&query, origin, req.scope == 'backward')!)
+				return json2.encode(s.find_memory_at(&query, req.origin.clone(), req.scope == 'backward')!)
 			}
 			return json2.encode(s.search_memory(&query)!)
 		}

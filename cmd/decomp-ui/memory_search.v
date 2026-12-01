@@ -86,6 +86,8 @@ mut:
 	instructions     bool   = true
 	defined_data     bool   = true
 	undefined_data   bool   = true
+	loaded_blocks    bool   = true
+	file_bytes       bool
 	selection_scope  []MemorySelection
 }
 
@@ -140,6 +142,10 @@ fn (mut view MemorySearchView) clear_results() {
 
 fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
 	view.selection_scope = selection
+	if selection.len > 0 {
+		view.loaded_blocks = selection.any(!it.file)
+		view.file_bytes = selection.any(it.file)
+	}
 	view.query_edited()
 }
 
@@ -196,10 +202,26 @@ fn (query &MemorySearchQuery) selected_code_types() []string {
 fn (query &MemorySearchQuery) search_bounds() (string, string) {
 	if query.selection_scope.len == 1 {
 		selection := query.selection_scope[0]
-		return '0x${selection.start:x}', '0x${selection.end:x}'
+		return memory_location(selection.start, selection.file), memory_location(selection.end, selection.file)
 	}
 	if query.selection_scope.len > 1 { return '', '' }
 	return query.start, query.end
+}
+
+fn (query &MemorySearchQuery) has_search_scope() bool {
+	return (query.loaded_blocks || query.file_bytes) && query.has_code_types()
+}
+
+fn (query &MemorySearchQuery) search_regions() []string {
+	if !query.file_bytes { return []string{} }
+	return if query.loaded_blocks { ['loaded', 'file'] } else { ['file'] }
+}
+
+fn (query &MemorySearchQuery) navigation_origin(address string) string {
+	if query.file_bytes && !query.loaded_blocks && !address.contains(':') {
+		return 'va:${address}'
+	}
+	return address
 }
 
 fn (query &MemorySearchQuery) search_request() ServiceRequest {
@@ -211,6 +233,7 @@ fn (query &MemorySearchQuery) search_request() ServiceRequest {
 		end:              end.trim_space()
 		alignment:        if alignment == '' { 1 } else { alignment.int() }
 		code_types:       query.selected_code_types()
+		regions:          query.search_regions()
 		selection_ranges: if query.selection_scope.len > 1 {
 			query.selection_scope
 		} else {
@@ -285,7 +308,7 @@ fn (mut app Workbench) request_memory_search(move MemorySearchMove) {
 	view := &app.memory_search
 	origin := view.find_from.trim_space()
 	paging := move in [.previous, .next]
-	if !paging && (view.pattern == '' || !view.has_code_types()) { return }
+	if !paging && (view.pattern == '' || !view.has_search_scope()) { return }
 	if move.directional() && origin == '' { return }
 	resume := match move {
 		.first, .find_previous, .find_next { '' }
@@ -377,7 +400,9 @@ fn (mut app Workbench) open_memory_search() {
 	if app.page != .memory_search && !app.memory_search.busy {
 		origin := app.go_to_origin()
 		address := go_to_start(&origin)
-		if address != '' { app.memory_search.set_find_origin(address) }
+		if address != '' {
+			app.memory_search.set_find_origin(app.memory_search.navigation_origin(address))
+		}
 	}
 	app.page = .memory_search
 }
@@ -482,6 +507,17 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 					app.memory_search.defined_data = !app.memory_search.defined_data
 				}
 				else { app.memory_search.undefined_data = !app.memory_search.undefined_data }
+			}
+			app.memory_search.query_edited()
+		}
+		'memory-search-loaded-blocks', 'memory-search-file-bytes' {
+			if event == 'memory-search-loaded-blocks' {
+				app.memory_search.loaded_blocks = !app.memory_search.loaded_blocks
+			} else {
+				app.memory_search.file_bytes = !app.memory_search.file_bytes
+			}
+			if app.memory_search.find_from.trim_space() != '' {
+				app.memory_search.set_find_origin(app.memory_search.navigation_origin(app.memory_search.find_from))
 			}
 			app.memory_search.query_edited()
 		}

@@ -49,7 +49,7 @@ fn (mut app Workbench) handle_memory_combine(event string) bool {
 
 fn (mut app Workbench) start_memory_merge(operation MemorySearchCombine) {
 	view := &app.memory_search
-	if app.format == '' || view.busy || view.pattern == '' || !view.has_code_types()
+	if app.format == '' || view.busy || view.pattern == '' || !view.has_search_scope()
 		|| !view.can_combine() {
 		return
 	}
@@ -162,6 +162,9 @@ fn (merge &MemorySearchMerge) results() []ServiceMemoryBytes {
 	}
 	// The service emits canonical lowercase hexadecimal addresses.
 	hits.sort_with_compare(fn (a &ServiceMemoryBytes, b &ServiceMemoryBytes) int {
+		file_a := a.address.starts_with('file:')
+		file_b := b.address.starts_with('file:')
+		if file_a != file_b { return if file_a { 1 } else { -1 } }
 		if a.address.len != b.address.len { return a.address.len - b.address.len }
 		return compare_strings(a.address, b.address)
 	})

@@ -46,6 +46,7 @@ mut:
 	max_bytes        int = 512 * 1024
 
 	selection_ranges []MemorySelection @[omitempty]
+	regions          []string          @[omitempty]
 }
 
 struct ServiceReply[T] {
@@ -448,7 +449,7 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			mut update := Update{ kind: .memory_search, memory_search: result }
-			if request.find_in_listing && result.matches.len > 0 {
+			if request.find_in_listing && result.matches.len > 0 && !result.matches[0].address.starts_with('file:') {
 				location := service.call[JumpResults](ServiceRequest{
 					op:   'go_to'
 					name: result.matches[0].address

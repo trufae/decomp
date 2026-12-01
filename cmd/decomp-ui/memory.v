@@ -19,7 +19,8 @@ struct ServiceMemoryMapping {
 }
 
 struct ServiceMemoryMap {
-	mappings []ServiceMemoryMapping
+	mappings    []ServiceMemoryMapping
+	file_ranges []ServiceMemoryMapping
 }
 
 struct ServiceMemoryBytes {
@@ -52,6 +53,7 @@ struct MemoryPage {
 
 struct MemorySelection {
 	start u64
+	file  bool @[omitempty]
 mut:
 	end u64
 }
@@ -59,6 +61,8 @@ mut:
 struct MemoryView {
 mut:
 	ranges           []MemoryRange
+	alternate_ranges []MemoryRange
+	file             bool
 	map_loading      bool
 	map_ready        bool
 	region           int = -1
@@ -71,6 +75,7 @@ mut:
 	bytes            []u8
 	reading          bool
 	wanted           ?u64
+	wanted_file      bool
 	reveal           bool
 	scroll           f64
 	viewport         f64
@@ -90,6 +95,7 @@ fn (memory &MemoryView) selected_range() ?MemorySelection {
 	return MemorySelection{
 		start: math.min(anchor, memory.selection)
 		end:   math.max(anchor, memory.selection) + 1
+		file:  memory.file
 	}
 }
 
@@ -105,6 +111,22 @@ fn parse_memory_address(value string) ?u64 {
 		return none
 	}
 	return strconv.parse_uint(text, 0, 64) or { return none }
+}
+
+struct MemoryLocation {
+	address u64
+	file    bool
+}
+
+fn memory_location(address u64, file bool) string {
+	return if file { 'file:0x${address:x}' } else { '0x${address:x}' }
+}
+
+fn parse_memory_location(value string) ?MemoryLocation {
+	text := value.trim_space()
+	file := text.starts_with('file:')
+	address := parse_memory_address(if file { text[5..] } else { text })?
+	return MemoryLocation{ address: address, file: file }
 }
 
 fn (mapping ServiceMemoryMapping) memory_range() !MemoryRange {
@@ -197,35 +219,63 @@ fn (mut app Workbench) receive_memory_map(update Update) {
 		}
 	}
 	app.memory.ranges = ranges
+	app.memory.alternate_ranges = []
+	for mapping in update.memory_map.file_ranges {
+		region := mapping.memory_range() or {
+			app.memory.note = err.msg()
+			return
+		}
+		if region.end > region.start { app.memory.alternate_ranges << region }
+	}
 	app.memory.map_ready = true
 	app.memory.note = ''
-	if ranges.len == 0 {
-		app.memory.note = 'This image has no mapped ranges.'
-		return
-	}
-	address := app.memory.wanted or {
+	if address := app.memory.wanted {
+		app.memory.wanted = none
+		app.inspect_memory_space(address, app.memory.wanted_file)
+	} else if ranges.len > 0 {
 		selected := parse_memory_address(app.selected_function_address()) or { ranges[0].start }
-		if app.memory.range_at(selected) >= 0 { selected } else { ranges[0].start }
+		app.inspect_memory(if app.memory.range_at(selected) >= 0 {
+			selected
+		} else {
+			ranges[0].start
+		})
+	} else {
+		app.memory.note = 'This image has no mapped ranges.'
 	}
-	app.memory.wanted = none
-	app.inspect_memory(address)
 }
 
 fn (mut app Workbench) open_memory_at(address string) {
-	target := parse_memory_address(address) or { return }
+	target := parse_memory_location(address) or { return }
 	app.page = .memory
 	app.memory.selection_anchor = none
 	app.memory.match_selection = []
-	app.inspect_memory(target)
+	app.inspect_memory_space(target.address, target.file)
 }
 
 fn (mut app Workbench) inspect_memory(address u64) {
+	app.inspect_memory_space(address, app.memory.file)
+}
+
+fn (mut app Workbench) inspect_memory_space(address u64, file bool) {
 	if !app.memory.map_ready || app.memory.reading {
 		app.memory.wanted = address
+		app.memory.wanted_file = file
 		app.request_memory_map()
 		return
 	}
-	app.memory.query = '0x${address:x}'
+	if file != app.memory.file {
+		if !app.memory.alternate_ranges.any(address >= it.start && address < it.end) {
+			app.memory.note = 'No range contains ${memory_location(address, file)}.'
+			return
+		}
+		ranges := app.memory.ranges
+		app.memory.ranges = app.memory.alternate_ranges
+		app.memory.alternate_ranges = ranges
+		app.memory.region = -1
+		app.memory.file = file
+		app.memory.scroll = 0
+	}
+	app.memory.query = memory_location(address, file)
 	index := app.memory.range_at(address)
 	if index < 0 {
 		app.memory.note = 'Address 0x${address:x} is unmapped.'
@@ -251,12 +301,13 @@ fn (mut app Workbench) inspect_memory(address u64) {
 	app.memory.bytes = []
 	app.memory.reading = true
 	app.memory.note = 'Reading mapped bytes…'
-	app.requests <- ServiceRequest{ op: 'bytes', address: '0x${page.start:x}', length: page.length }
+	app.requests <- ServiceRequest{ op: 'bytes', address: memory_location(page.start, file), length: page.length }
 }
 
-fn decode_memory_page(response ServiceMemoryBytes, page MemoryPage) ![]u8 {
-	address := parse_memory_address(response.address) or { return error('Invalid byte reply address') }
-	if address != page.start || response.length != page.length || response.hex.len != page.length * 2 {
+fn decode_memory_space_page(response ServiceMemoryBytes, page MemoryPage, file bool) ![]u8 {
+	address := parse_memory_location(response.address) or { return error('Invalid byte reply address') }
+	if address.address != page.start || address.file != file || response.length != page.length
+		|| response.hex.len != page.length * 2 {
 		return error('Byte reply does not match the requested range')
 	}
 	return hex.decode(response.hex)
@@ -266,7 +317,7 @@ fn (mut app Workbench) receive_memory_bytes(update Update) {
 	app.memory.reading = false
 	app.memory.note = update.err
 	if update.err == '' {
-		bytes := decode_memory_page(update.memory_bytes, app.memory.page) or {
+		bytes := decode_memory_space_page(update.memory_bytes, app.memory.page, app.memory.file) or {
 			app.memory.note = err.msg()
 			[]u8{}
 		}
@@ -274,12 +325,13 @@ fn (mut app Workbench) receive_memory_bytes(update Update) {
 	}
 	if wanted := app.memory.wanted {
 		app.memory.wanted = none
-		app.inspect_memory(wanted)
+		app.inspect_memory_space(wanted, app.memory.wanted_file)
 	}
 }
 
 fn (app &Workbench) memory_data_address() string {
 	memory := &app.memory
+	if memory.file { return '' }
 	if memory.bytes.len > 0 && memory.region >= 0 && memory.region < memory.ranges.len
 		&& !memory.ranges[memory.region].permissions.contains('x') {
 		address := '0x${memory.selection:x}'
@@ -295,6 +347,12 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 			app.request_memory_map()
 		}
 		'memory-retry-map' { app.request_memory_map() }
+		'memory-switch-space' {
+			if !app.memory.reading && app.memory.alternate_ranges.len > 0 {
+				app.memory.selection_anchor = none
+				app.inspect_memory_space(app.memory.alternate_ranges[0].start, !app.memory.file)
+			}
+		}
 		'memory-select-range' {
 			if app.page == .memory && app.memory.bytes.len > 0 && !app.memory.reading {
 				app.memory.selection_anchor = if app.memory.selection_anchor == none
@@ -323,10 +381,11 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 		}
 		'memory-go' {
 			if !app.memory.reading && app.memory.map_ready {
-				if address := parse_memory_address(app.memory.query) {
-					app.inspect_memory(address)
+				if target := parse_memory_location(app.memory.query) {
+					if target.file != app.memory.file { app.memory.selection_anchor = none }
+					app.inspect_memory_space(target.address, target.file)
 				} else {
-					app.memory.note = 'Enter an image address, such as 0x401000.'
+					app.memory.note = 'Enter a virtual address or a file: offset.'
 				}
 			}
 		}
@@ -338,12 +397,12 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 			}
 		}
 		'memory-references' {
-			if app.memory.bytes.len > 0 && !app.references.busy {
+			if !app.memory.file && app.memory.bytes.len > 0 && !app.references.busy {
 				app.show_incoming_references('0x${app.memory.selection:x}')
 			}
 		}
 		'memory-code' {
-			if app.memory.bytes.len > 0 {
+			if !app.memory.file && app.memory.bytes.len > 0 {
 				address := '0x${app.memory.selection:x}'
 				app.open_reference_location(app.function_index(address), address)
 			}
@@ -359,7 +418,7 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 				index := event.all_after(':').int()
 				if index >= 0 && index < app.memory.bytes.len {
 					app.memory.selection = app.memory.page.start + u64(index)
-					app.memory.query = '0x${app.memory.selection:x}'
+					app.memory.query = memory_location(app.memory.selection, app.memory.file)
 					app.memory.note = ''
 				}
 			} else {

@@ -17,7 +17,7 @@ fn (mut app Workbench) request_memory_repeat(backward bool) bool {
 		...query.search_request()
 		op:              'find_memory'
 		scope:           move.scope()
-		origin:          origin.address
+		origin:          query.navigation_origin(origin.address)
 		find_in_listing: origin.page == .code
 	}
 	return true

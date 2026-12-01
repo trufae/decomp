@@ -157,6 +157,17 @@ assert all(response['ok'] is False and 'writable' in response['error']['message'
 assert 'reload' not in read_only[6]['result']['operations']
 assert read_only[7]['result']['mappings'] == mappings
 assert read_only[8]['result'] == elf_bytes
+file_range = read_only[7]['result']['file_ranges'][0]
+file_offset = file_range['file_offset']
+file_length = min(16, file_range['file_size'])
+file_address = 'file:' + file_range['start']
+file_reply = json.loads(run('serve', fixture, '--read-only', input=json.dumps({
+    'op': 'bytes', 'address': file_address, 'length': file_length
+}) + '\n'))
+assert file_reply['result'] == {
+    'address': file_address, 'length': file_length,
+    'hex': fixture.read_bytes()[file_offset:file_offset + file_length].hex(),
+}
 legacy_strings = read_only[9]['result']['strings']
 first_string_page = read_only[10]['result']
 assert legacy_strings and first_string_page['total'] == len(legacy_strings)

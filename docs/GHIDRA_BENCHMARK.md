@@ -30,11 +30,11 @@ coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.042 s | 9/9 · 4.155 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.044 s | 9/9 · 4.040 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.045 s | 8/9 · 3.495 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.046 s | 8/9 · 3.466 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.074 s · 2 marked | 9/9 · 3.920 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.065 s | 9/9 · 7.080 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.078 s | 9/9 · 5.838 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.072 s | 8/9 · 5.535 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.055 s | 8/9 · 4.572 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.111 s · 2 marked | 9/9 · 5.514 s |
 
 ## Initial results
 
@@ -340,6 +340,14 @@ and `0xff`. Both tools returned the same bytes and addresses for the bulk
 results, the same next and previous addresses, and the same two aligned
 hits. Decomp uses PCRE2 syntax, and Ghidra uses Java regular expressions.
 [Ghidra regular-expression format](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Formats.htm#RegularExpressions)
+
+Decomp and Ghidra 12.2 each found one loaded and one non-loaded copy of a
+marker on an ELF fixture. The loaded hit was at virtual address `0x202160`
+and file offset `0x160`. The other hit was at file offset `0x16a`. Ghidra
+reported its loader-created `.search_other` overlay address, and Decomp
+reported `file:0x16a`. Decomp searches the gaps in the file backing of
+loaded mappings, including padding between sections.
+[Ghidra memory regions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/bytesource/ProgramSearchRegion.java)
 
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at

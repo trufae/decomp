@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 module pipeline
 
+import image
 import math
 import strings
 
@@ -85,13 +86,16 @@ fn memory_regex_bytes(subject &[]u8, hit MemoryRegexMatch, base u64, include_con
 	}
 }
 
-fn (s &Session) scan_memory_regex(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
+fn (s &Session) scan_memory_regex(query &MemorySearch, origin ?u64, backward bool, file_offsets bool) !MemorySearchResults {
 	code := compile_memory_regex(&query.pattern)!
 	defer { C.pcre2_code_free_8(code) }
 	bounds := memory_search_bounds(query, origin, backward)!
 	if bounds.first >= bounds.stop { return MemorySearchResults{} }
-	spans := s.memory_search_spans(&query.code_types, bounds.first, bounds.stop)!
-	regions := s.memory_search_regions(query.selection_ranges, bounds.lower, bounds.upper)!
+	spans := s.memory_search_spans(&query.code_types, bounds.first, bounds.stop, file_offsets)!
+	if spans.len == 0 { return MemorySearchResults{} }
+	unmapped := if file_offsets { s.unmapped_file_mappings() } else { []image.Mapping{} }
+	mappings := if file_offsets { &unmapped } else { &s.img.mappings }
+	regions := memory_search_regions(mappings, query.selection_ranges, bounds.lower, bounds.upper)!
 	data := C.pcre2_match_data_create_from_pattern_8(code, unsafe { nil })
 	if data == unsafe { nil } { return error('Could not allocate regular expression match data.') }
 	defer { C.pcre2_match_data_free_8(data) }
@@ -102,7 +106,7 @@ fn (s &Session) scan_memory_regex(query &MemorySearch, origin ?u64, backward boo
 	mut matches := []MemoryBytes{}
 	for i in 0 .. regions.len {
 		region := regions[if backward { regions.len - i - 1 } else { i }]
-		mapping := s.img.mappings[region.mapping]
+		mapping := (*mappings)[region.mapping]
 		end := math.min(region.end, mapping.va + mapping.file_size)
 		first := math.max(region.start, bounds.first)
 		stop := math.min(end, bounds.stop)

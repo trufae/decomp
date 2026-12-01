@@ -78,14 +78,19 @@ fn (view &MemorySearchView) selected_match_ranges() []MemorySelection {
 	mut hits := []MemorySelection{cap: view.selected_matches.len}
 	for hit in view.visible_matches() {
 		if hit.address !in view.selected_matches { continue }
-		start := parse_memory_address(hit.address) or { continue }
+		location := parse_memory_location(hit.address) or { continue }
+		start := location.address
 		if hit.length <= 0 || u64(hit.length) > ~u64(0) - start { continue }
-		hits << MemorySelection{ start: start, end: start + u64(hit.length) }
+		hits << MemorySelection{ start: start, end: start + u64(hit.length), file: location.file }
 	}
-	hits.sort(a.start < b.start)
+	hits.sort_with_compare(fn (a &MemorySelection, b &MemorySelection) int {
+		if a.file != b.file { return if a.file { 1 } else { -1 } }
+		if a.start == b.start { return 0 }
+		return if a.start < b.start { -1 } else { 1 }
+	})
 	mut ranges := []MemorySelection{cap: hits.len}
 	for hit in hits {
-		if ranges.len > 0 && hit.start <= ranges.last().end {
+		if ranges.len > 0 && hit.file == ranges.last().file && hit.start <= ranges.last().end {
 			ranges[ranges.len - 1].end = math.max(ranges.last().end, hit.end)
 		} else {
 			ranges << hit
@@ -101,5 +106,5 @@ fn (mut app Workbench) select_memory_matches() {
 	app.page = .memory
 	app.memory.selection_anchor = none
 	app.memory.match_selection = ranges
-	app.inspect_memory(ranges[0].start)
+	app.inspect_memory_space(ranges[0].start, ranges[0].file)
 }

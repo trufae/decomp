@@ -311,6 +311,13 @@ format options. Each mask bit set to 1 must match the corresponding bit in
 the byte sequence. Scroll the preview horizontally to inspect long patterns.
 Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
+**Loaded blocks** searches virtual addresses. Enable **Unmapped file bytes**
+to include gaps in the executable's file backing, such as unallocated
+sections. File hits use `file:0x…` offsets and open in Memory's file view.
+With both regions enabled, virtual addresses come first. Use `file:0x…`
+for a file bound or find origin, or leave both bounds blank to search both
+regions. With only file bytes enabled, plain numbers also denote offsets.
+Memory can switch between mapped and unmapped ranges.
 To search selected bytes, choose the first byte in **Memory**, turn on
 **Select range**, and choose the other endpoint. **Search selection** opens
 Search Memory with **Selection only** enabled. A manually selected range
@@ -771,6 +778,11 @@ The optional `code_types` array selects `instruction`, `defined`, or
 The optional `selection_ranges` array contains objects with numeric `start`
 and exclusive `end` addresses. A match must fit within the selected bytes
 and the optional address bounds. Overlapping and adjacent ranges merge.
+Use `"file": true` to qualify an individual selection range as file offsets.
+The optional `regions` array selects `loaded` (the default) and `file`.
+With both, loaded addresses sort before `file:0x…` offsets. The
+`memory_map` service returns file ranges alongside virtual mappings,
+and `bytes` accepts `file:0x…` addresses in those ranges.
 Set `include_context` to return the label and containing code unit for each
 match when available. The `context` object includes `kind`, `unit`, and the
 optional `label` and `unit_address` fields.

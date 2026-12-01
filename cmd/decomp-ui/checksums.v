@@ -38,7 +38,7 @@ fn (mut view ChecksumsView) clear_checksums() {
 }
 
 fn (app &Workbench) checksum_has_mapped_range() bool {
-	return app.memory.region >= 0 && app.memory.region < app.memory.ranges.len
+	return !app.memory.file && app.memory.region >= 0 && app.memory.region < app.memory.ranges.len
 }
 
 fn (mut app Workbench) set_checksum_bounds(start string, end string) {

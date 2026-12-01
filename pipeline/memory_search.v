@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 module pipeline
 
+import image
 import math
 
 const memory_pattern_limit = 256
@@ -21,6 +22,7 @@ pub:
 	escape_sequences bool
 	code_types       []string
 	selection_ranges []MemorySearchRange
+	regions          []string
 	include_context  bool
 }
 
@@ -28,6 +30,7 @@ pub struct MemorySearchRange {
 pub:
 	start u64
 	end   u64
+	file  bool @[omitempty]
 }
 
 pub struct MemorySearchResults {
@@ -159,18 +162,20 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	if query.limit < 1 || query.limit > 500 {
 		return error('The memory search limit must be between 1 and 500.')
 	}
-	return s.search_memory_with_context(query, none, false)
+	origin := ''
+	return s.search_memory_regions(query, &origin, false)
 }
 
 // Find the nearest match strictly before or after the origin.
 pub fn (s &Session) find_memory(query &MemorySearch, origin u64, backward bool) !MemorySearchResults {
-	return s.search_memory_with_context(query, origin, backward)
+	return s.find_memory_at(query, '0x${origin:x}', backward)
 }
 
-fn (s &Session) search_memory_with_context(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
-	result := s.scan_memory(query, origin, backward)!
-	if !query.include_context || result.matches.len == 0 { return result }
-	return s.describe_memory_matches(&result)
+fn (s &Session) scan_memory_space(query &MemorySearch, origin ?u64, backward bool, file_offsets bool) !MemorySearchResults {
+	result := s.scan_memory(query, origin, backward, file_offsets)!
+	if file_offsets { return qualify_file_matches(&result, query.include_context) }
+	if query.include_context && result.matches.len > 0 { return s.describe_memory_matches(&result) }
+	return result
 }
 
 struct MemorySearchBounds {
@@ -201,24 +206,28 @@ fn memory_search_bounds(query &MemorySearch, origin ?u64, backward bool) !Memory
 	return MemorySearchBounds{ lower: lower, upper: upper, first: first_address, stop: stop_address }
 }
 
-fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !MemorySearchResults {
+fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool, file_offsets bool) !MemorySearchResults {
 	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
-	if query.encoding == 'regex' { return s.scan_memory_regex(query, origin, backward) }
+	if query.encoding == 'regex' {
+		return s.scan_memory_regex(query, origin, backward, file_offsets)
+	}
 	alignment := u64(query.alignment)
 	pattern := parse_memory_pattern(query)!
 	bounds := memory_search_bounds(query, origin, backward)!
 	first_address := bounds.first
 	stop_address := bounds.stop
 	if first_address >= stop_address { return MemorySearchResults{} }
-	spans := s.memory_search_spans(&query.code_types, first_address, stop_address)!
+	spans := s.memory_search_spans(&query.code_types, first_address, stop_address, file_offsets)!
 	allows_zero := pattern.all(it.value == 0)
 	width := u64(pattern.len)
 	limit := if origin != none { 1 } else { query.limit }
 	mut matches := []MemoryBytes{cap: limit}
-	regions := s.memory_search_regions(query.selection_ranges, bounds.lower, bounds.upper)!
+	unmapped := if file_offsets { s.unmapped_file_mappings() } else { []image.Mapping{} }
+	mappings := if file_offsets { &unmapped } else { &s.img.mappings }
+	regions := memory_search_regions(mappings, query.selection_ranges, bounds.lower, bounds.upper)!
 	for i in 0 .. regions.len {
 		region := regions[if backward { regions.len - i - 1 } else { i }]
-		mapping := s.img.mappings[region.mapping]
+		mapping := (*mappings)[region.mapping]
 		start := math.max(first_address, region.start)
 		end := region.end
 		if start >= end || width > end - start { continue }
@@ -253,7 +262,12 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 				if matches.len == limit {
 					return MemorySearchResults{ matches: matches, next: '0x${address:x}' }
 				}
-				bytes := s.img.bytes_at(address, width)!
+				bytes := if file_offsets {
+					offset := int(address - mapping.va)
+					file[offset..offset + pattern.len].clone()
+				} else {
+					s.img.bytes_at(address, width)!
+				}
 				value := if query.include_context { memory_match_value(query, &bytes)! } else { '' }
 				matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex(), value: value }
 				if origin != none { return MemorySearchResults{ matches: matches } }

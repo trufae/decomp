@@ -281,6 +281,13 @@ fn (query &MemorySearchQuery) history_description() string {
 		}
 	}
 	if query.selection_scope.len > 1 { settings << '${query.selection_scope.len} selected ranges' }
+	if query.file_bytes {
+		settings << if query.loaded_blocks {
+			'Loaded and file bytes'
+		} else {
+			'Unmapped file bytes'
+		}
+	}
 	alignment := query.alignment.trim_space().int()
 	if alignment > 1 { settings << 'Alignment ${alignment}' }
 	return settings.join(' · ')
@@ -384,7 +391,7 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 	menu_height := if show_combine { f64((5 + menu_columns - 1) / menu_columns) * 34 } else { 0.0 }
 	range_y := preview_bottom + menu_height
 	range_width := (width - 31) / 2
-	can_search := ready && view.pattern != '' && view.has_code_types()
+	can_search := ready && view.pattern != '' && view.has_search_scope()
 	selection_only := view.selection_scope.len > 0
 	start, end := view.search_bounds()
 	pattern_hint := match view.encoding {
@@ -432,15 +439,18 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 		children << ui2.Element{
 			...label('${view.selection_scope.len} selected address ranges', 12, range_y,
 				width - 24, 51, 12, muted, false)
-			tooltip: view.selection_scope.map('0x${it.start:x}–0x${it.end - 1:x}').join('\n')
+			tooltip: view.selection_scope.map('${memory_location(it.start, it.file)}–0x${it.end - 1:x}').join('\n')
 		}
 	} else {
+		only_file := view.file_bytes && !view.loaded_blocks
+		hint := if view.file_bytes { 'Optional · file:0x… for offsets' } else { 'Optional' }
 		children << [
-			label('Start address', 12, range_y, range_width, 19, 12, muted, false),
-			label('End address (exclusive)', 19 + range_width, range_y, range_width, 19, 12, muted, false),
-			memory_search_field(memory_search_start_id, 'Optional', 'Start address', start,
+			label(if only_file { 'Start file offset' } else { 'Start address' }, 12, range_y, range_width, 19, 12, muted, false),
+			label(if only_file { 'End file offset (exclusive)' } else { 'End address (exclusive)' },
+				19 + range_width, range_y, range_width, 19, 12, muted, false),
+			memory_search_field(memory_search_start_id, hint, 'Start address', start,
 				ui2.rect(12, range_y + 22, range_width, 29), ready && !selection_only),
-			memory_search_field(memory_search_end_id, 'Optional', 'Exclusive end address', end,
+			memory_search_field(memory_search_end_id, hint, 'Exclusive end address', end,
 				ui2.rect(19 + range_width, range_y + 22, range_width, 29), ready && !selection_only),
 		]
 	}
@@ -474,6 +484,7 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 	options_y := y + 35 + selection_height
 	filter_y := y + 40 + selection_height + memory_search_options_height(view.encoding)
 	filter_height := if narrow { 69.0 } else { 35.0 }
+	regions_y := filter_y + filter_height
 	mut children := [
 		label('Alignment (bytes)', 12, y, 115, 28, 12, muted, false),
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
@@ -487,6 +498,10 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 			ui2.rect(128, filter_y, 119, 28), ready),
 		diff_option('memory-search-undefined', 'Undefined data', view.undefined_data,
 			ui2.rect(if narrow { 12 } else { 252 }, if narrow { filter_y + 34 } else { filter_y }, 133, 28), ready),
+		diff_option('memory-search-loaded-blocks', 'Loaded blocks', view.loaded_blocks,
+			ui2.rect(12, regions_y, 127, 28), ready),
+		diff_option('memory-search-file-bytes', 'Unmapped file bytes', view.file_bytes,
+			ui2.rect(145, regions_y, 166, 28), ready),
 	]
 	if view.encoding.text() {
 		children << [
@@ -522,7 +537,7 @@ fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.E
 		children << diff_option('memory-search-unsigned', 'Unsigned', view.unsigned,
 			ui2.rect(if narrow { 182 } else { 198 }, options_y + 35, 100, 28), ready)
 	}
-	return children, filter_y + filter_height
+	return children, regions_y + 35
 }
 
 fn (view &MemorySearchView) find_controls(width f64, y f64, ready bool) ([]ui2.Element, f64) {
@@ -530,7 +545,7 @@ fn (view &MemorySearchView) find_controls(width f64, y f64, ready bool) ([]ui2.E
 	find_buttons_y := y + if narrow { 34.0 } else { 0.0 }
 	find_buttons_x := if narrow { 12.0 } else { width - 223 }
 	find_width := if narrow { width - 112 } else { width - 329 }
-	can_find := ready && view.pattern != '' && view.has_code_types() && view.find_from.trim_space() != ''
+	can_find := ready && view.pattern != '' && view.has_search_scope() && view.find_from.trim_space() != ''
 	children := [
 		label('Find from', 12, y, 84, 28, 12, muted, false),
 		memory_search_field(memory_search_find_from_id, 'Address', 'Find from address', view.find_from,
@@ -572,6 +587,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		app.status
 	} else if !view.has_code_types() {
 		'Select at least one code type to search.'
+	} else if !view.loaded_blocks && !view.file_bytes {
+		'Select at least one memory region to search.'
 	} else if (has_bulk || view.removed_matches.len > 0) && visible_count == 0 {
 		'No visible matches on this page.'
 	} else if (view.removed_matches.len > 0 || view.find_order.len > 0) && visible_count > 0 {

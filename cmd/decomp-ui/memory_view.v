@@ -49,7 +49,8 @@ fn (mut app Workbench) scroll_memory_ranges() {
 fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 	count := app.memory.ranges.len
 	mut children := [
-		label('Mapped Ranges', 12, 5, frame.width - 153, 27, 14, text_fg, true),
+		label(if app.memory.file { 'File Ranges' } else { 'Mapped Ranges' }, 12, 5,
+			frame.width - 153, 27, 14, text_fg, true),
 		ui2.label('', count.str(), ui2.rect(frame.width - 135, 5, 30, 27),
 			ui2.TextStyle{ size: 12, color: muted, align: .right }),
 		workspace_button('workspace-sections', 'Sections…',
@@ -59,17 +60,29 @@ fn (mut app Workbench) memory_ranges_panel(frame ui2.Rect) ui2.Element {
 		workspace_button('workspace-checksums', 'Checksums…',
 			ui2.rect(125, 38, 104, 27), false, app.format != ''),
 	]
+	list_y := if app.memory.alternate_ranges.len > 0 { 106.0 } else { 73.0 }
+	if app.memory.alternate_ranges.len > 0 {
+		children << workspace_button('memory-switch-space', if app.memory.file {
+			'Show Mapped Ranges'
+		} else {
+			'Show Unmapped File Ranges'
+		}, ui2.rect(12, 71, 192, 27), false, !app.memory.reading)
+	}
 	if count > 0 {
 		layout := ui2.virtual_list_fixed(count, memory_range_height, 0) or { panic(err) }
-		app.memory.viewport = math.max(frame.height - 80, 1)
+		app.memory.viewport = math.max(frame.height - list_y - 7, 1)
 		app.memory.visible = layout.range(app.memory.viewport, app.memory.scroll, 3)
 		children << ui2.virtual_list(
 			id:                  memory_ranges_id
-			frame:               ui2.rect(1, 73, frame.width - 2, app.memory.viewport)
+			frame:               ui2.rect(1, list_y, frame.width - 2, app.memory.viewport)
 			layout:              layout
 			offset:              app.memory.scroll
 			theme:               ui2.ComponentTheme{ background: panel_bg }
-			accessibility_label: 'Mapped memory ranges'
+			accessibility_label: if app.memory.file {
+				'Unmapped file ranges'
+			} else {
+				'Mapped memory ranges'
+			}
 			item:                fn [app] (index int, row ui2.Rect) ui2.Element {
 				return app.memory_range_item(index, row)
 			}
@@ -102,10 +115,14 @@ fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, selection
 	byte := memory.bytes[index]
 	address := memory.page.start + u64(index)
 	active := address == memory.selection
-	in_range := selection.any(address >= it.start && address < it.end)
+	in_range := selection.any(it.file == memory.file && address >= it.start && address < it.end)
 	backed := address - region.start < region.file_size
 	text := '${byte:02x}'
-	caption := '0x${address:x}, ${text}, ${if backed { 'file backed' } else { 'zero-fill' }}'
+	caption := '${memory_location(address, memory.file)}, ${text}, ${if backed {
+		'file backed'
+	} else {
+		'zero-fill'
+	}}'
 	return ui2.Element{
 		...ui2.button_view('memory-byte:${index}', frame, ui2.BoxStyle{
 			bg:     if active || in_range { selected_bg } else { workspace_bg }
@@ -186,7 +203,7 @@ fn memory_selection_status(memory &MemoryView) string {
 		selection := ranges[0]
 		length := selection.end - selection.start
 		unit := if length == 1 { 'byte' } else { 'bytes' }
-		return '${length} ${unit} selected · 0x${selection.start:x}–0x${selection.end - 1:x}'
+		return '${length} ${unit} selected · ${memory_location(selection.start, selection.file)}–0x${selection.end - 1:x}'
 	}
 	if ranges.len > 1 {
 		mut length := u64(0)
@@ -197,6 +214,7 @@ fn memory_selection_status(memory &MemoryView) string {
 	}
 	region := memory.ranges[memory.region]
 	index := int(memory.selection - memory.page.start)
+	if memory.file { return 'File offset 0x${memory.selection:x}  ·  ${memory.bytes[index]:02x}' }
 	delta := memory.selection - region.start
 	backing := if delta < region.file_size {
 		'File offset 0x${region.file_offset + delta:x}'
@@ -213,11 +231,12 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	wide := frame.width >= 390
 	references_width := if wide { 112.0 } else { 89.0 }
 	address := '0x${memory.selection:x}'
+	title_type := if memory.file { 'Unmapped File Bytes' } else { 'Memory Bytes' }
 	title := if has_bytes && frame.width >= 475 {
 		end := memory.page.start + u64(memory.page.length) - 1
-		'Memory Bytes  ·  0x${memory.page.start:x} – 0x${end:x}'
+		'${title_type}  ·  0x${memory.page.start:x} – 0x${end:x}'
 	} else {
-		'Memory Bytes'
+		title_type
 	}
 	mut children := [
 		label(title, 12, 5, frame.width - 132, 27, 14, text_fg, true),
@@ -225,7 +244,7 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 			false, app.format != ''),
 		ui2.Element{
 			...ui2.text_field_with_change_and_submit(memory_address_id, 'memory-go',
-				'Image address, e.g. 0x401000', memory.query,
+				'Virtual address or file: offset', memory.query,
 				ui2.rect(12, 40, frame.width - 90, 30), ui2.BoxStyle{ bg: header_bg, radius: 5 },
 				ui2.TextStyle{ color: text_fg, size: 13 }, ui2.keyboard_default)
 			enabled:             ready
@@ -239,9 +258,9 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 		workspace_button('memory-next', 'Next', ui2.rect(87, 79, 48, 28), false,
 			ready && memory.page_neighbor(true) != none),
 		workspace_button('memory-references', if wide { 'Find References' } else { 'References' },
-			ui2.rect(141, 79, references_width, 28), false, has_bytes && !app.references.busy),
+			ui2.rect(141, 79, references_width, 28), false, !memory.file && has_bytes && !app.references.busy),
 	]
-	if wide && has_bytes && app.function_index(address) >= 0 {
+	if !memory.file && wide && has_bytes && app.function_index(address) >= 0 {
 		children << workspace_button('memory-code', 'Open Code', ui2.rect(259, 79, 84, 28),
 			false, true)
 	}
