@@ -285,12 +285,14 @@ including ranges separated by holes. Choose **Byte Order** to compare the
 numeric checksum bytes directly with Ghidra.
 
 Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
-`48 8? ??`, where each `?` matches one nibble, or select **UTF-8** or
-**UTF-16LE** for case-sensitive literal text. Optional start and exclusive end
-addresses narrow the search. Results include mapped zero-fill and stay within
-one mapped range per match. Use **Previous** and **Next** to browse results,
-and select a result to open its exact first byte in **Memory**. **Back** returns
-to the result list.
+`48 8? ??`, where each `?` matches one nibble. **Binary** accepts up to eight
+bits per byte, with `?` or `.` for any single bit. Short groups have leading
+zeroes. **UTF-8** and **UTF-16LE** search for case-sensitive literal text.
+Use **Alignment (bytes)** to limit matches to addresses divisible by that
+number. Optional start and exclusive end addresses narrow the search.
+Results include mapped zero-fill and stay within one mapped range per match.
+Select a result to open its first byte in **Memory**. **Back** returns to the
+result list.
 
 ### Program text
 
@@ -690,7 +692,8 @@ slice ends are exclusive.
 and the values in hexadecimal, decimal where applicable, and Ghidra byte order.
 
 `search_memory` accepts a `pattern`, an optional `encoding` of `hex` (default),
-`utf8`, or `utf16le`, and optional `address` and `end` bounds. It returns
+`binary`, `utf8`, or `utf16le`, and optional `address` and `end` bounds.
+Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.
 `limit` is the maximum number of matches per response, from 1 to 500.

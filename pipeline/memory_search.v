@@ -2,17 +2,19 @@
 module pipeline
 
 import encoding.utf16
+import math
 
 const memory_pattern_limit = 256
 
 pub struct MemorySearch {
 pub:
-	pattern  string
-	encoding string
-	start    string
-	end      string
-	resume   string
-	limit    int
+	pattern   string
+	encoding  string
+	start     string
+	end       string
+	resume    string
+	limit     int
+	alignment int = 1
 }
 
 pub struct MemorySearchResults {
@@ -59,12 +61,41 @@ fn hex_pattern(input &string) ![]MaskedByte {
 	return result
 }
 
+fn binary_pattern(input &string) ![]MaskedByte {
+	mut result := []MaskedByte{}
+	for group in input.fields() {
+		if group.len > 8 {
+			return error('Use one to eight bits per binary byte, separated by spaces.')
+		}
+		mut value := u8(0)
+		// Bits omitted on the left are literal zeroes.
+		mut mask := u8(0xff)
+		for bit in group.bytes() {
+			value <<= 1
+			mask <<= 1
+			match bit {
+				`0` { mask |= 1 }
+				`1` {
+					value |= 1
+					mask |= 1
+				}
+				`?`, `.` {}
+				else { return error('Binary patterns use 0, 1, ? or . in each byte.') }
+			}
+		}
+		result << MaskedByte{ value: value, mask: mask }
+		if result.len > memory_pattern_limit { break }
+	}
+	return result
+}
+
 fn parse_memory_pattern(input &string, encoding &string) ![]MaskedByte {
 	pattern := match *encoding {
 		'', 'hex' { hex_pattern(input)! }
+		'binary' { binary_pattern(input)! }
 		'utf8' { input.bytes().map(MaskedByte{ value: it, mask: 0xff }) }
 		'utf16le' { utf16.encode_le(input).map(MaskedByte{ value: it, mask: 0xff }) }
-		else { return error('Choose hex, UTF-8 or UTF-16LE.') }
+		else { return error('Choose hex, binary, UTF-8 or UTF-16LE.') }
 	}
 	if pattern.len == 0 || pattern.len > memory_pattern_limit {
 		return error('The search pattern must encode 1 to ${memory_pattern_limit} bytes.')
@@ -87,6 +118,8 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 	if query.limit < 1 || query.limit > 500 {
 		return error('The memory search limit must be between 1 and 500.')
 	}
+	if query.alignment < 1 { return error('Byte alignment must be a positive integer.') }
+	alignment := u64(query.alignment)
 	if query.pattern.len > 4096 { return error('The search pattern is too long.') }
 	pattern := parse_memory_pattern(&query.pattern, &query.encoding)!
 	lower := memory_bound_address(&query.start, 0)!
@@ -108,13 +141,15 @@ pub fn (s &Session) search_memory(query &MemorySearch) !MemorySearchResults {
 		stop := end - width + 1
 		scan_end := if allows_zero || stop < file_end { stop } else { file_end }
 		if start >= scan_end { continue }
+		padding := (alignment - start % alignment) % alignment
+		if padding >= scan_end - start { continue }
 		// Empty mappings may have an arbitrary file offset.
 		file_offset := if mapping.file_size == 0 { u64(0) } else { mapping.file_offset }
 		if file_offset > u64(s.img.data.len) || mapping.file_size > u64(s.img.data.len) - file_offset {
 			return error('Mapped file bytes are truncated.')
 		}
 		file := s.img.data[int(file_offset)..int(file_offset + mapping.file_size)]
-		for address := start; address < scan_end; address++ {
+		for address := start + padding; address < scan_end; address += math.min(alignment, scan_end - address) {
 			if address < file_end && !memory_pattern_matches(&file, address - mapping.va, &pattern) {
 				continue
 			}

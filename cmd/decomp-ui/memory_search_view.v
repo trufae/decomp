@@ -46,7 +46,7 @@ fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
 }
 
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
-	minimum := 290.0
+	minimum := 330.0
 	if frame.height < minimum {
 		return ui2.scroll_with_mode('memory-search-panel-scroll', frame, workspace_bg, .vertical_only, [
 			app.memory_search_contents(ui2.rect(0, 0, frame.width, minimum)),
@@ -58,10 +58,10 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	view := &app.memory_search
 	ready := app.format != '' && !view.busy
-	pattern_hint := if view.encoding == .hex {
-		'Hex pattern, e.g. 48 8? ??'
-	} else {
-		'Literal text'
+	pattern_hint := match view.encoding {
+		.hex { 'Hex pattern, e.g. 48 8? ??' }
+		.binary { 'Binary bytes, e.g. 01111111 01??01.1' }
+		else { 'Literal text' }
 	}
 	range_width := (frame.width - 31) / 2
 	count := view.result.matches.len
@@ -79,8 +79,9 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	mut children := [
 		label('Search Memory', 12, 6, frame.width - 24, 27, 15, text_fg, true),
 		workspace_button('memory-search-hex', 'Hex', ui2.rect(12, 40, 46, 28), view.encoding == .hex, ready),
-		workspace_button('memory-search-utf8', 'UTF-8', ui2.rect(64, 40, 59, 28), view.encoding == .utf8, ready),
-		workspace_button('memory-search-utf16le', 'UTF-16LE', ui2.rect(129, 40, 82, 28), view.encoding == .utf16le, ready),
+		workspace_button('memory-search-binary', 'Binary', ui2.rect(64, 40, 59, 28), view.encoding == .binary, ready),
+		workspace_button('memory-search-utf8', 'UTF-8', ui2.rect(129, 40, 59, 28), view.encoding == .utf8, ready),
+		workspace_button('memory-search-utf16le', 'UTF-16LE', ui2.rect(194, 40, 76, 28), view.encoding == .utf16le, ready),
 		memory_search_field(memory_search_pattern_id, pattern_hint, 'Byte pattern', view.pattern,
 			ui2.rect(12, 76, frame.width - 97, 32), ready),
 		workspace_button('memory-search-run', 'Search', ui2.rect(frame.width - 78, 76, 66, 32), true,
@@ -91,14 +92,17 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 			ui2.rect(12, 134, range_width, 29), ready),
 		memory_search_field(memory_search_end_id, 'Optional', 'Exclusive end address', view.end,
 			ui2.rect(19 + range_width, 134, range_width, 29), ready),
+		label('Alignment (bytes)', 12, 171, 115, 28, 12, muted, false),
+		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
+			ui2.rect(128, 171, 100, 28), ready),
 	]
 	if count > 0 {
-		children << workspace_button('memory-search-prev', 'Previous', ui2.rect(frame.width - 132, 171, 66, 26),
+		children << workspace_button('memory-search-prev', 'Previous', ui2.rect(frame.width - 132, 211, 66, 26),
 			false, ready && view.previous.len > 0)
-		children << workspace_button('memory-search-next', 'Next', ui2.rect(frame.width - 60, 171, 48, 26),
+		children << workspace_button('memory-search-next', 'Next', ui2.rect(frame.width - 60, 211, 48, 26),
 			false, ready && view.result.next != '')
-		children << view.match_list(ui2.rect(12, 203, frame.width - 24, math.max(frame.height - 215, 1)))
+		children << view.match_list(ui2.rect(12, 243, frame.width - 24, math.max(frame.height - 255, 1)))
 	}
-	children << label(note, 12, 171, frame.width - if count > 0 { 152 } else { 24 }, 26, 12, muted, false)
+	children << label(note, 12, 211, frame.width - if count > 0 { 152 } else { 24 }, 26, 12, muted, false)
 	return panel(frame, children)
 }

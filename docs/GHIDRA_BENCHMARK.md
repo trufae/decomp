@@ -195,6 +195,11 @@ x86-64 ELF with an unnamed function, branch target, and referenced data word.
 Ghidra also listed metadata labels in two file overlays. Decomp's dynamic
 labels use the loaded virtual address space.
 
+**Search Memory** matched Ghidra 12.2 on four binary queries against an
+initialized ELF data mapping. The queries covered short binary groups,
+single-bit masks, and alignments of 1, 3, and 8 bytes. All 520 returned
+addresses agreed, including results reached through Decomp's continuation.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

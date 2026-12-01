@@ -42,3 +42,21 @@ fn test_memory_search_zero_fill_and_utf16le() {
 	assert tail.matches.map(it.address) == ['0x200000ffc', '0x200000ffd']
 	assert tail.next == '0x200000ffe'
 }
+
+fn test_binary_search_aligns_by_virtual_address_and_resumes_at_the_next_hit() {
+	s := Session{
+		img: image.Image{
+			data:     [u8(0x83), 0x03, 0x83, 0x03, 0x87, 0x03, 0x8b, 0x03, 0x83, 0x03, 0x81, 0x03]
+			mappings: [image.Mapping{ va: 0x1001, size: 12, file_size: 12 }]
+		}
+	}
+	query := MemorySearch{ pattern: '1000??.1 11', encoding: 'binary', limit: 1, alignment: 3 }
+	first := s.search_memory(&query) or { panic(err) }
+	assert first.matches.map(it.address) == ['0x1005']
+	assert first.matches[0].hex == '8703'
+	assert first.next == '0x100b'
+	next := s.search_memory(&MemorySearch{ ...query, resume: first.next }) or { panic(err) }
+	assert next.matches.map(it.address) == ['0x100b']
+	assert next.matches[0].hex == '8103'
+	assert next.next == ''
+}
