@@ -53,6 +53,7 @@ mkdir -p build
 cc -O2 -g tests/fixtures/project_fixture.c -o build/demo
 
 ./bin/decomp info build/demo
+./bin/decomp memory-map build/demo
 ./bin/decomp functions build/demo --name list
 ./bin/decomp disasm build/demo --function list_sum
 ./bin/decomp ir build/demo --function list_sum --stage lifted
@@ -65,6 +66,11 @@ cc -O2 -g tests/fixtures/project_fixture.c -o build/demo
 not file offsets and are not adjusted for a running process's ASLR slide. Names
 can be original symbols, demangled names, generated C identifiers, or project
 names. Ambiguous names require an address.
+
+`memory-map` shows mapped ranges with exclusive end addresses, permissions,
+file offsets and zero-filled tails. Use `bytes --address VA --length N` to
+inspect the image at a virtual address. Both commands accept `--json`. The
+resident service and MCP expose the same data as `memory_map` and `bytes`.
 
 An export directory contains `functions/*.c`, `fd_prelude.h`, `types.h`, and
 `index.tsv`, `strings.tsv`, `globals.tsv`, `xrefs.tsv`, `vcalls.tsv`, `classes.tsv`,
@@ -161,7 +167,10 @@ The text describes recovered machine operations. It is pseudocode, not the
 original source or a promise that a translation unit recompiles. Integer values
 retain their machine widths. Floating operations use bit patterns and helpers,
 so a scalar floating result can appear as `uint64_t` rather than a guessed C
-return type. Function signatures, incomplete argument lists, and uncertain
+return type. For x86-64 ELF binaries with DWARF, supported scalar result and
+register parameter types can appear in the emitted signature. The JSON
+signature reports `dwarf` when Decomp uses those types. Function signatures,
+incomplete argument lists, and uncertain
 metadata remain marked as likely or asserted.
 
 `__unknown(...)` is an instruction whose semantics are not implemented. Its

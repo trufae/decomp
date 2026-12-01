@@ -4,6 +4,8 @@ Usage: decomp COMMAND FILE [OPTIONS]
 
 Commands:
   info          Image headers, sections, imports and discovery statistics
+  memory-map    List mapped ranges, permissions and file backing (--json)
+  bytes         Read mapped bytes (--address VA, --length N, --json)
   functions     List functions (--name SUBSTRING, --json)
   imports       Imported symbols and library interfaces (--name, --json)
   disasm        Disassemble (--function NAME or --address VA)
@@ -40,6 +42,8 @@ Output: --json where listed, --addresses on decompile/export
 Checks: --verify and --seeds N on decompile/export/bench; selfcheck defaults to 4
 
 Selection addresses are hexadecimal (0x...) or decimal image virtual addresses.
+The memory map reports exclusive end addresses. Byte reads include mapped
+zero-fill and accept lengths from 1 through 65,536 bytes.
 Unknown instructions and unresolved transfers remain explicit. Output is
 pseudocode; C type recovery is incomplete. Execution samples that need external
 models, unavailable memory or unknown semantics are reported as skipped.

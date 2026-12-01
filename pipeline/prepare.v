@@ -321,7 +321,9 @@ fn (s &Session) function_context(index int, prepared &Prepared, f &ir.Function, 
 }
 
 fn (s &Session) analyze_function(index int, prepared &Prepared, presentation bool, verify bool) !Analyzed {
-	mut f := lift.static_function(&s.img, &s.program, &s.program.functions[index])!
+	graph := &s.program.functions[index]
+	result := s.debug_result_register(graph.address)
+	mut f := lift.function_with(&s.img, &s.program, graph, &lift.Options{ immutable_tables: true, result_reg: result })!
 	apply_import_c_names(mut f, &prepared.names)
 	s.annotate_fp_environment(mut f)
 	ir.verify(&f)!

@@ -212,6 +212,8 @@ fn (s &Session) describe_signature(f &ir.Function, iface &analysis.FunctionInter
 		text:        ir.signature(f, shown)
 		source:      if asserted {
 			'project'
+		} else if shown.debug_signature {
+			'dwarf'
 		} else {
 			'analysis'
 		}

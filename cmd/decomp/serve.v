@@ -15,6 +15,7 @@ struct Request {
 	name      string
 	grep      string
 	limit     int = 100
+	length    int
 	cursor    int
 	max_bytes int = 60000
 	offset    int
@@ -39,6 +40,7 @@ struct ToolArgs {
 	address  string
 	name     string
 	grep     string
+	length   int
 }
 
 struct ServerState {
@@ -208,7 +210,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -226,10 +228,16 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'info' {
 			return '{"file":${json2.encode(s.path)},"format":${json2.encode(s.img.format.str())},"architecture":${json2.encode(s.img.arch.str())},"functions":${s.program.functions.len},"text":${json2.encode(s.info())}}'
+		}
+		'memory_map' { return '{"mappings":${json2.encode(s.memory_map())}}' }
+		'bytes' {
+			if req.address.len == 0 { return error('bytes requires an image address') }
+			address := project.parse_address(&req.address)!
+			return json2.encode(s.memory_bytes(address, req.length)!)
 		}
 		'functions' {
 			rows := s.function_rows(&req.name)
@@ -409,11 +417,11 @@ fn mcp_request(state &ServerState, req &Request) !string {
 		}
 		'ping' { return '{}' }
 		'tools/list' {
-			return '{"tools":[{"name":"info","description":"Describe the loaded binary","inputSchema":{"type":"object","properties":{}}},{"name":"functions","description":"List functions by name","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"decompile","description":"Read C-like pseudocode","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"disasm","description":"Read disassembly","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"strings","description":"Search static strings","inputSchema":{"type":"object","properties":{"grep":{"type":"string"}}}},{"name":"xrefs","description":"List references","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"globals","description":"Inspect referenced global objects","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"vcalls","description":"Inspect virtual call sites","inputSchema":{"type":"object","properties":{}}},{"name":"vtables","description":"Inspect possible virtual method tables","inputSchema":{"type":"object","properties":{}}}]}'
+			return '{"tools":[{"name":"info","description":"Describe the loaded binary","inputSchema":{"type":"object","properties":{}}},{"name":"memory_map","description":"List mapped image addresses and permissions","inputSchema":{"type":"object","properties":{}}},{"name":"bytes","description":"Read bytes at an image virtual address","inputSchema":{"type":"object","required":["address","length"],"properties":{"address":{"type":"string"},"length":{"type":"integer","minimum":1,"maximum":${pipeline.memory_read_limit}}}}},{"name":"functions","description":"List functions by name","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"decompile","description":"Read C-like pseudocode","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"disasm","description":"Read disassembly","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"strings","description":"Search static strings","inputSchema":{"type":"object","properties":{"grep":{"type":"string"}}}},{"name":"xrefs","description":"List references","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"globals","description":"Inspect referenced global objects","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"vcalls","description":"Inspect virtual call sites","inputSchema":{"type":"object","properties":{}}},{"name":"vtables","description":"Inspect possible virtual method tables","inputSchema":{"type":"object","properties":{}}}]}'
 		}
 		'tools/call' {
 			args := &req.params.arguments
-			operation := Request{ op: req.params.name.clone(), function: args.function.clone(), address: args.address.clone(), name: args.name.clone(), grep: args.grep.clone() }
+			operation := Request{ op: req.params.name.clone(), function: args.function.clone(), address: args.address.clone(), name: args.name.clone(), grep: args.grep.clone(), length: args.length }
 			result := session_request(&state.session, &state.prepared, &operation) or { return '{"content":[{"type":"text","text":${json2.encode(err.msg())}}],"isError":true}' }
 			return '{"content":[{"type":"text","text":${json2.encode(result)}}],"isError":false}'
 		}

@@ -8,21 +8,32 @@ import ir
 import x86
 
 pub fn function(img &image.Image, program &discover.Program, graph &discover.Function) !ir.Function {
-	return lift_function(img, program, graph, false)
+	return function_with(img, program, graph, &Options{})
 }
 
-// The static pipeline can use the same immutable-image premise as load folding.
 pub fn static_function(img &image.Image, program &discover.Program, graph &discover.Function) !ir.Function {
-	return lift_function(img, program, graph, true)
+	return function_with(img, program, graph, &Options{ immutable_tables: true })
 }
 
-fn lift_function(img &image.Image, program &discover.Program, graph &discover.Function, static_tables bool) !ir.Function {
+pub struct Options {
+pub:
+	// The static pipeline can use the same immutable-image premise as load folding.
+	immutable_tables bool
+	// A matching debug signature can identify the ABI result register.
+	result_reg int = -1
+}
+
+pub fn function_with(img &image.Image, program &discover.Program, graph &discover.Function, options &Options) !ir.Function {
 	mut f := ir.new_function(if graph.c_name.len > 0 {
 		graph.c_name.clone()
 	} else {
 		discover.identifier(&graph.name)
 	}, graph.address, if img.abi == .win64 { ir.Abi.win64 } else { ir.Abi.sysv })
-	result_root := result_register(graph)
+	result_root := if options.result_reg in [0, 70] {
+		options.result_reg
+	} else {
+		result_register(graph)
+	}
 	mut recovered_calls := map[u64]u64{}
 	for call in graph.calls { if call.target != 0 { recovered_calls[call.address] = call.target } }
 	mut blocks := map[u64]int{}
@@ -40,7 +51,7 @@ fn lift_function(img &image.Image, program &discover.Program, graph &discover.Fu
 	for bi in 0 .. graph.blocks.len {
 		block := &graph.blocks[bi]
 		mut current := bi
-		plan := if static_tables {
+		plan := if options.immutable_tables {
 			plan_switch(img, graph, block, &blocks)
 		} else {
 			SwitchLoad{}

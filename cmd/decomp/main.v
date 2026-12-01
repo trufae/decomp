@@ -28,7 +28,7 @@ fn parse(argv &[]string) !Args {
 	if argv.len == 0 { return Args{ command: 'help' } }
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
-		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb']
+		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
 		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only']
 	mut i := 1
@@ -85,7 +85,8 @@ fn validate_options(a &Args) ! {
 	common := ['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help', 'libsig', 'no-libsig',
 		'libsig-only', 'pdb', 'no-debug', 'no-strnames']
 	extra := match a.command {
-		'info' { ['json'] }
+		'info', 'memory-map' { ['json'] }
+		'bytes' { ['address', 'length', 'json'] }
 		'functions', 'imports', 'classes', 'class', 'globals' { ['json', 'name'] }
 		'disasm' { ['function', 'address'] }
 		'ir' { ['function', 'address', 'stage', 'addresses'] }
@@ -160,7 +161,7 @@ fn run(a &Args) ! {
 	}
 	valid := ['info', 'functions', 'imports', 'disasm', 'ir', 'decompile', 'export', 'strings',
 		'globals', 'vcalls', 'xrefs', 'callers', 'callees', 'vtables', 'classes', 'class', 'bench',
-		'selfcheck', 'serve', 'mcp']
+		'selfcheck', 'serve', 'mcp', 'memory-map', 'bytes']
 	if a.command !in valid { return error('unknown command ${a.command}; use --help') }
 	mut timer := time.new_stopwatch()
 	jobs := if a.has('jobs') { strconv.atoi(a.option('jobs'))! } else { 0 }
@@ -187,6 +188,28 @@ fn run(a &Args) ! {
 				println(json2.encode(Info{ file: s.path.clone(), format: s.img.format.str(), architecture: s.img.arch.str(), abi: s.img.abi.str(), entry: '0x${s.img.entry:x}', image_base: '0x${s.img.image_base:x}', file_size: s.img.data.len, functions: s.program.functions.len, sections: s.img.sections.len, imports: s.img.imports.len, warnings: s.img.warnings.clone() }))
 			} else {
 				print(s.info())
+			}
+		}
+		'memory-map' {
+			rows := s.memory_map()
+			if a.has('json') {
+				println(json2.encode(rows))
+			} else {
+				println('start\tend\tpermissions\tfile_offset\tfile_size\tzero_fill\trelro')
+				for row in rows {
+					println('${row.start}\t${row.end}\t${row.permissions}\t0x${row.file_offset:x}\t${row.file_size}\t${row.zero_fill}\t${row.relro}')
+				}
+			}
+		}
+		'bytes' {
+			if !a.has('address') || !a.has('length') {
+				return error('bytes requires --address VA and --length N')
+			}
+			length := strconv.atoi(a.option('length'))!
+			if a.has('json') {
+				println(json2.encode(s.memory_bytes(address, length)!))
+			} else {
+				print(s.memory_dump(address, length)!)
 			}
 		}
 		'functions' {

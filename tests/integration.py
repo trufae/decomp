@@ -30,6 +30,18 @@ assert run('--version').strip() == 'decomp 0.1.0'
 assert 'decompile' in run('--help')
 info = json.loads(run('info', fixture, '--json'))
 assert info['format'] == 'elf' and info['architecture'] == 'x86_64'
+mappings = json.loads(run('memory-map', fixture, '--json'))
+assert any('x' in mapping['permissions'] for mapping in mappings)
+header_address = next(mapping['start'] for mapping in mappings
+                      if mapping['file_offset'] == 0 and mapping['file_size'] >= 4)
+elf_bytes = {'address': header_address, 'length': 4, 'hex': '7f454c46'}
+assert json.loads(run('bytes', fixture, '--address', header_address, '--length', 4, '--json')) == elf_bytes
+assert '7f 45 4c 46' in run('bytes', fixture, '--address', header_address, '--length', 4)
+zero_fill = next(mapping for mapping in mappings if mapping['zero_fill'])
+zero_address = hex(int(zero_fill['end'], 16) - 1)
+assert json.loads(run('bytes', fixture, '--address', zero_address, '--length', 1, '--json'))['hex'] == '00'
+run('bytes', fixture, '--address', mappings[-1]['end'], '--length', 1, expect=2)
+run('bytes', fixture, '--address', header_address, '--length', 65537, expect=2)
 functions = json.loads(run('functions', fixture, '--json'))
 named = {row['name']: row for row in functions}
 imports = json.loads(run('imports', fixture, '--json'))
@@ -44,6 +56,14 @@ text = run('decompile', fixture, '--function', 'list_sum')
 assert 'list_sum' in text and 'return' in text
 assert '__unknown(' not in text
 assert run('decompile', fixture, '--address', sum_address) == text
+typed = json.loads(run('decompile', fixture, '--function', 'list_weight', '--json'))
+assert typed['signature']['source'] == 'dwarf'
+assert typed['signature']['params'][0]['type'] == 'struct node *'
+assert typed['signature']['result']['type'] == 'double'
+assert typed['signature']['result']['location'] == 'xmm0_lo64'
+assert 'return fd_float64(' in typed['text']
+untyped = json.loads(run('decompile', fixture, '--function', 'list_weight', '--json', '--no-debug'))
+assert untyped['signature']['source'] == 'analysis'
 checked = run('selfcheck', fixture)
 assert 'IR execution samples matched:' in checked and 'IR execution samples skipped:' in checked
 verified = json.loads(run('decompile', fixture, '--function', 'list_sum', '--verify', '--seeds', 3, '--json'))
@@ -107,6 +127,8 @@ read_only_requests = [
     {'id': 'reload', 'op': 'reload'},
     {'id': 'project-init', 'op': 'project_init', 'force': True},
     {'id': 'help', 'op': 'help'},
+    {'id': 'memory', 'op': 'memory_map'},
+    {'id': 'bytes', 'op': 'bytes', 'address': header_address, 'length': 4},
 ]
 read_only = [json.loads(line) for line in run(
     'serve', fixture, '--read-only', input='\n'.join(map(json.dumps, read_only_requests)) + '\n'
@@ -118,11 +140,19 @@ assert read_only[2]['result']['text'] == read_only[3]['result']['text'] == text
 assert all(response['ok'] is False and 'writable' in response['error']['message']
            for response in read_only[4:6])
 assert 'reload' not in read_only[6]['result']['operations']
+assert read_only[7]['result']['mappings'] == mappings
+assert read_only[8]['result'] == elf_bytes
 assert not project_dir.exists()
-mcp = run('mcp', fixture, input=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}}) + '\n' + json.dumps({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}) + '\n')
+mcp = run('mcp', fixture, input='\n'.join(map(json.dumps, [
+    {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},
+    {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
+    {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+     'params': {'name': 'bytes', 'arguments': {'address': header_address, 'length': 4}}},
+])) + '\n')
 responses = [json.loads(line) for line in mcp.splitlines()]
 assert responses[0]['result']['serverInfo']['name'] == 'decomp'
-assert any(t['name'] == 'decompile' for t in responses[1]['result']['tools'])
+assert {'decompile', 'bytes', 'memory_map'} <= {tool['name'] for tool in responses[1]['result']['tools']}
+assert json.loads(responses[2]['result']['content'][0]['text']) == elf_bytes
 
 run('project', 'init', fixture, '--dir', project_dir)
 run('annotate', fixture, 'types', '--project', project_dir, '--decl', 'struct node { int32_t key; int32_t flags; struct node *next; };')
