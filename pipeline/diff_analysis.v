@@ -21,7 +21,7 @@ fn collect_diff_analysis(img &image.Image, opts DiffOptions, start u64, end u64)
 		collect_diff_instructions(img, &program, diff_origin(img, opts.relative), end, mut instructions)
 	}
 	return AnalyzedImage{
-		references:   if opts.references || opts.stack_references {
+		references:   if opts.references || opts.stack_references || opts.register_references {
 			collect_diff_references(img, &program, opts, start, end)!
 		} else {
 			map[string]DiffReference{}
@@ -34,7 +34,7 @@ fn diff_analysis(before &image.Image, after &image.Image, opts DiffOptions, star
 	left := collect_diff_analysis(before, opts, start, end)!
 	right := collect_diff_analysis(after, opts, start, end)!
 	return AnalysisDiff{
-		references:   if opts.references || opts.stack_references {
+		references:   if opts.references || opts.stack_references || opts.register_references {
 			diff_reference_sets(&left.references, &right.references)
 		} else {
 			none

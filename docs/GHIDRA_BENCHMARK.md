@@ -106,8 +106,10 @@ pointer and import references. `diff --instructions` compares recovered
 instruction starts, sizes, and encodings. `diff --data` compares sized object
 symbols, loader slots, and optional project-defined global types. Program Diff
 compares project bookmarks by address, type, and category. `diff --stack-references`
-compares explicit reads and writes with proven entry-stack offsets. Other
-variable references and broader defined-data recovery remain open.
+compares explicit reads and writes with proven entry-stack offsets.
+`diff --register-references` compares explicit register reads traced to incoming
+ABI argument registers. Other variable references and broader defined-data
+recovery remain open.
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

@@ -17,14 +17,15 @@ fn run_diff(a &Args) ! {
 	before := image.open(a.positionals[0].clone())!
 	after := image.open(a.positionals[1].clone())!
 	opts := pipeline.DiffOptions{
-		relative:         a.has('relative')
-		window:           window
-		address:          address
-		length:           length
-		max_ranges:       limit
-		references:       a.has('references')
-		stack_references: a.has('stack-references')
-		instructions:     a.has('instructions')
+		relative:            a.has('relative')
+		window:              window
+		address:             address
+		length:              length
+		max_ranges:          limit
+		references:          a.has('references')
+		stack_references:    a.has('stack-references')
+		register_references: a.has('register-references')
+		instructions:        a.has('instructions')
 	}
 	mut report := pipeline.diff_programs(&before, &after, opts)!
 	report.before_file = a.positionals[0].clone()

@@ -64,6 +64,8 @@ bookmarks to addressed subjects within it.
 source addresses. In relative mode, the source, destination, and slot use offsets.
 --stack-references compares explicit stack reads and writes with proven offsets
 from the stack pointer at function entry. It can be combined with --references.
+--register-references compares explicit register operands with proven origins
+in ABI argument registers. Both variable reference options use source ranges.
 --instructions compares recovered instructions at matching starts. A range
 includes any instruction whose bytes intersect it.
 --data compares sized object symbols and loader slots. With --projects, it also

@@ -128,19 +128,20 @@ def check_bookmarks(work, old, new):
     assert path.read_bytes() == saved + saved.splitlines(keepends=True)[0]
 
 
-def check_stack_references(work):
-    def executable(name, code, address=0x401000, machine=62):
-        path = work / f'{name}.elf'
-        path.write_bytes(data_image(address, code, len(code), 5, entry=address, machine=machine))
-        return path
+def executable(work, name, code, address=0x401000, machine=62):
+    path = work / f'{name}.elf'
+    path.write_bytes(data_image(address, code, len(code), 5, entry=address, machine=machine))
+    return path
 
+
+def check_stack_references(work):
     # Frame-pointer prologue, a local store/load, and a read of the first
     # stack-passed argument at entry SP + 8.
     original = bytes.fromhex('554889e5897df88b45f80345105dc3')
     changed = bytes.fromhex('554889e5897dfc8b45fc0345105dc3')
-    old = executable('old-stack', original)
-    new = executable('new-stack', changed, 0x601000)
-    rebased = executable('rebased-stack', original, 0x601000)
+    old = executable(work, 'old-stack', original)
+    new = executable(work, 'new-stack', changed, 0x601000)
+    rebased = executable(work, 'rebased-stack', original, 0x601000)
     flags = ('--stack-references', '--relative', '--json')
     assert json.loads(run(old, new, '--references', '--relative', '--json'))['references']['changes'] == []
     assert json.loads(run(old, rebased, *flags))['references']['changes'] == []
@@ -168,25 +169,88 @@ def check_stack_references(work):
     assert incoming['stack_offset'] == '0x8'
 
     # The load keeps its encoding and uses a register assigned by LEA.
-    before = executable('old-stack-alias', bytes.fromhex('554889e5488d4df88b015dc3'))
-    after = executable('new-stack-alias', bytes.fromhex('554889e5488d4dfc8b015dc3'))
+    before = executable(work, 'old-stack-alias', bytes.fromhex('554889e5488d4df88b015dc3'))
+    after = executable(work, 'new-stack-alias', bytes.fromhex('554889e5488d4dfc8b015dc3'))
     alias = json.loads(run(before, after, *flags))['references']['changes']
     assert {(r['source'], r['stack_offset']) for r in alias} == {('0x8', '-0x10'), ('0x8', '-0xc')}
 
     # The rounded stack pointer has no fixed offset from entry.
-    before = executable('old-aligned-stack', bytes.fromhex('554889e54883e4e08b4424084889ec5dc3'))
-    after = executable('new-aligned-stack', bytes.fromhex('554889e54883e4e08b4424104889ec5dc3'))
+    before = executable(work, 'old-aligned-stack', bytes.fromhex('554889e54883e4e08b4424084889ec5dc3'))
+    after = executable(work, 'new-aligned-stack', bytes.fromhex('554889e54883e4e08b4424104889ec5dc3'))
     assert json.loads(run(before, after, *flags))['references']['changes'] == []
 
     first = [0xa9be7bfd, 0x910003fd, 0xb90013e0, 0xb94013a0, 0xa8c27bfd, 0xd65f03c0]
     second = first[:2] + [0xb90017e0, 0xb94017a0] + first[4:]
-    before = executable('old-arm-stack', struct.pack('<6I', *first), machine=183)
-    after = executable('new-arm-stack', struct.pack('<6I', *second), machine=183)
+    before = executable(work, 'old-arm-stack', struct.pack('<6I', *first), machine=183)
+    after = executable(work, 'new-arm-stack', struct.pack('<6I', *second), machine=183)
     arm = json.loads(run(before, after, *flags))['references']
     assert arm['added'] == arm['removed'] == 2
     assert {(r['source'], r['kind'], r['stack_offset']) for r in arm['changes']} == {
         ('0x8', 'stack-write', '-0x10'), ('0x8', 'stack-write', '-0xc'),
         ('0xc', 'stack-read', '-0x10'), ('0xc', 'stack-read', '-0xc'),
+    }
+
+
+def check_register_references(work):
+    def fixture(name, code, address=0x401000):
+        return executable(work, name, bytes.fromhex(code), address)
+
+    original = '89f989c8c3'  # mov ecx, edi; mov eax, ecx; ret
+    old = fixture('old-register', original)
+    new = fixture('new-register', '89f189c8c3', 0x601000)
+    rebased = fixture('rebased-register', original, 0x601000)
+    flags = ('--register-references', '--relative', '--json')
+    assert 'references' not in json.loads(run(old, new, '--json'))
+    assert json.loads(run(old, rebased, *flags))['references']['changes'] == []
+    delta = json.loads(run(old, new, *flags, '--references', '--stack-references'))['references']
+    assert delta['added'] == delta['removed'] == 2
+    rows = {(row['source'], row['status']): row for row in delta['changes']}
+    assert set(rows) == {(address, status) for address in ('0x0', '0x2') for status in ('added', 'removed')}
+    assert rows['0x0', 'removed']['register'] == 'edi' and rows['0x0', 'added']['register'] == 'esi'
+    for status, register, slot, address in [('removed', 'rdi', 0, '0x401000'), ('added', 'rsi', 1, '0x601000')]:
+        row = rows['0x2', status]
+        assert row['kind'] == 'register-read' and row['register'] == 'ecx' and row['operand'] == 1
+        assert row['entry_register'] == register and row['argument_slot'] == slot
+        assert row['width'] == 32 and row['entry_bit'] == 0 and row['function_address'] == address
+    window = json.loads(run(old, new, *flags, '--address', 2, '--length', 1))['references']
+    assert window['added'] == window['removed'] == 1
+    assert window['changes'] == [row for row in delta['changes'] if row['source'] == '0x2']
+
+    # A high-byte write leaves DL intact. A read of DH now takes the constant.
+    before = fixture('old-register-slice', 'b60188d0c3')
+    after = fixture('new-register-slice', 'b60188f0c3')
+    row, = json.loads(run(before, after, *flags))['references']['changes']
+    assert (row['status'], row['register'], row['entry_register'], row['width']) == ('removed', 'dl', 'rdx', 8)
+    unchanged = fixture('entry-register-slice', '909088f0c3')
+    row, = json.loads(run(after, unchanged, *flags))['references']['changes']
+    assert row['status'] == 'added' and row['register'] == 'dh' and row['entry_bit'] == 8
+
+    # EDI reaches the read unchanged along only one predecessor.
+    before = fixture('mixed-register-merge', '85c0740289f789f8c3')
+    after = fixture('entry-register-merge', '85c07402669089f8c3')
+    row, = json.loads(run(before, after, *flags, '--address', 6, '--length', 1))['references']['changes']
+    assert row['status'] == 'added' and row['entry_register'] == 'rdi'
+
+    before = fixture('call-clobbered-register', 'e80500000089f8c39090c3')
+    after = fixture('unclobbered-register', '0f1f44000089f8c39090c3')
+    row, = json.loads(run(before, after, *flags, '--address', 5, '--length', 1))['references']['changes']
+    assert row['status'] == 'added' and row['entry_register'] == 'rdi'
+    zero = fixture('zeroed-register', '31ffc3')
+    nop = fixture('nop-register', '6690c3')
+    assert json.loads(run(zero, nop, *flags))['references']['changes'] == []
+
+    before = fixture('old-vector-register', 'f30f58c1c3')
+    after = fixture('new-vector-register', 'f30f58c2c3')
+    vectors = json.loads(run(before, after, *flags))['references']['changes']
+    assert {(r['register'], r['entry_register'], r['width']) for r in vectors} == {
+        ('xmm1', 'xmm1_lo64', 32), ('xmm2', 'xmm2_lo64', 32),
+    }
+
+    before = executable(work, 'old-arm-register', struct.pack('<3I', 0x2a0003e2, 0x2a0203e0, 0xd65f03c0), machine=183)
+    after = executable(work, 'new-arm-register', struct.pack('<3I', 0x2a0103e2, 0x2a0203e0, 0xd65f03c0), machine=183)
+    arm = json.loads(run(before, after, *flags, '--address', 4, '--length', 4))['references']['changes']
+    assert {(r['register'], r['entry_register'], r['width']) for r in arm} == {
+        ('w2', 'x0', 32), ('w2', 'x1', 32),
     }
 
 
@@ -197,6 +261,7 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     new.write_bytes(data_image(0x601000, bytes([1, 9, 9, 4, 0, 6, 7, 0]), 13, 6))
     check_bookmarks(work, old, new)
     check_stack_references(work)
+    check_register_references(work)
     before, after = old.read_bytes(), new.read_bytes()
     raw = json.loads(run(old, new, '--json'))
     assert raw['before_file'] == str(old) and raw['after_file'] == str(new)
@@ -471,4 +536,4 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     assert same['data'] == empty
     assert {p: p.read_bytes() for directory in (left_types, right_types) for p in directory.iterdir()} == snapshot
 
-print('PASS native bookmarks and program diff of bytes, projects, references, stack, instructions, and data')
+print('PASS native bookmarks and program diff of bytes, projects, variable references, instructions, and data')

@@ -95,6 +95,7 @@ symbols, imports, exports, libraries, and entry points.
 ./bin/decomp diff build/before build/after --projects --json
 ./bin/decomp diff build/before build/after --references --relative --json
 ./bin/decomp diff build/before build/after --references --stack-references --json
+./bin/decomp diff build/before build/after --register-references --relative --json
 ./bin/decomp diff build/before build/after --instructions --relative --json
 ./bin/decomp diff build/before build/after --data --projects --json
 ```
@@ -126,6 +127,12 @@ addresses. A range filters by source address.
 accesses to the incoming argument area. Each row identifies the instruction,
 owning function, operand index, access width, and signed offset from the stack
 pointer at function entry. The comparison uses proven, fixed stack offsets.
+
+`--register-references` compares explicit integer and scalar vector register
+reads with proven origins in ABI argument registers. It follows unchanged bit
+slices through register copies and reports the operand, input register, bit
+offset, and zero-based ABI register slot. An address range filters instruction
+addresses.
 
 With `--instructions`, `diff` compares recovered instructions by their starting
 addresses, sizes, and encodings. Each changed row shows the complete instruction

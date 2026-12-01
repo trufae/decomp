@@ -5,14 +5,15 @@ import image
 
 pub struct DiffOptions {
 pub:
-	relative         bool
-	window           bool
-	address          u64
-	length           u64
-	max_ranges       int = 1000
-	references       bool
-	stack_references bool
-	instructions     bool
+	relative            bool
+	window              bool
+	address             u64
+	length              u64
+	max_ranges          int = 1000
+	references          bool
+	stack_references    bool
+	register_references bool
+	instructions        bool
 }
 
 pub struct DiffImage {
@@ -288,7 +289,7 @@ pub fn diff_programs(before &image.Image, after &image.Image, opts DiffOptions) 
 		right_sample := after.bytes_at(b, sample)!
 		ranges << DiffByteRange{ start: diff_address(range.start), length: length, before_address: diff_address(a), after_address: diff_address(b), before_hex: left_sample.hex(), after_hex: right_sample.hex() }
 	}
-	analysis := if opts.references || opts.stack_references || opts.instructions {
+	analysis := if opts.references || opts.stack_references || opts.register_references || opts.instructions {
 		diff_analysis(before, after, opts, start, end)!
 	} else {
 		AnalysisDiff{}

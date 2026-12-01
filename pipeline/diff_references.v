@@ -24,6 +24,10 @@ pub:
 	function_address string @[omitempty]
 	stack_offset     string @[omitempty]
 	stack_area       string @[omitempty]
+	register         string @[omitempty]
+	entry_register   string @[omitempty]
+	entry_bit        ?int
+	argument_slot    ?int
 	operand          ?int
 pub mut:
 	status string
@@ -155,6 +159,7 @@ fn collect_diff_references(img &image.Image, program &discover.Program, opts Dif
 	mut scan := ReferenceScan{ origin: diff_origin(img, opts.relative), window: opts.window, start: start, end: end }
 	if opts.references { scan.image_references(img, program) }
 	if opts.stack_references { scan.stack_references(img, program)! }
+	if opts.register_references { scan.register_references(img, program)! }
 	return scan.rows
 }
 
