@@ -166,6 +166,29 @@ assert read_only[14]['result'] == {'name': '', 'sig': '', 'comment': '', 'has_pr
 assert read_only[15]['ok'] is False
 assert read_only[16]['result'] == {'comment': '', 'has_project': False}
 assert read_only[17]['ok'] is False
+assert 'search_memory' in read_only[6]['result']['operations']
+memory_search_requests = [
+    {'id': 'exact', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'wildcard', 'pattern': '7? ?? 4c 46', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'literal', 'pattern': 'ELF', 'encoding': 'utf8', 'end': hex(int(header_address, 16) + 4)},
+    {'id': 'too-short', 'pattern': '7f454c46', 'end': hex(int(header_address, 16) + 3)},
+    {'id': 'zero', 'pattern': '00', 'address': zero_address, 'end': zero_fill['end']},
+    {'id': 'bad-hex', 'pattern': '123'},
+    {'id': 'bad-encoding', 'pattern': 'ab', 'encoding': 'ascii'},
+    {'id': 'bad-bound', 'pattern': 'ab', 'address': '0xgarbage'},
+]
+search_replies = {reply['id']: reply for reply in map(json.loads, run(
+    'serve', fixture, '--read-only', input='\n'.join(json.dumps({'op': 'search_memory', **request})
+                                                 for request in memory_search_requests) + '\n'
+).splitlines())}
+assert search_replies['exact']['result']['matches'] == [elf_bytes]
+assert search_replies['wildcard']['result'] == search_replies['exact']['result']
+assert search_replies['literal']['result']['matches'] == [
+    {'address': hex(int(header_address, 16) + 1), 'length': 3, 'hex': '454c46'}
+]
+assert search_replies['too-short']['result']['matches'] == []
+assert search_replies['zero']['result']['matches'] == [{'address': zero_address, 'hex': '00', 'length': 1}]
+assert all(not search_replies[key]['ok'] for key in ('bad-hex', 'bad-encoding', 'bad-bound'))
 instruction_rows = re.findall(r'^  (0x[0-9a-f]+)  ([0-9a-f]+) ', disasm, re.M)
 instruction, _ = next((address, encoded) for address, encoded in instruction_rows if len(encoded) > 2)
 interior = hex(int(instruction, 16) + 1)

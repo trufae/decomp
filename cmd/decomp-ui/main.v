@@ -53,6 +53,7 @@ mut:
 	references           ReferencesView
 	flow                 ControlFlowView
 	memory               MemoryView
+	memory_search        MemorySearchView
 	string_browser       StringBrowser
 	symbol_browser       SymbolBrowser
 	annotations          AnnotationView
@@ -94,6 +95,7 @@ fn (mut app Workbench) open(path string) {
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
 	app.memory = MemoryView{}
+	app.memory_search = MemorySearchView{}
 	app.string_browser = StringBrowser{}
 	app.symbol_browser = SymbolBrowser{}
 	app.annotations = AnnotationView{}
@@ -273,6 +275,9 @@ fn (mut app Workbench) collect_updates() {
 			.memory_bytes {
 				app.receive_memory_bytes(update)
 			}
+			.memory_search {
+				app.receive_memory_search(update)
+			}
 			.strings_page {
 				app.receive_strings_page(update)
 			}
@@ -348,7 +353,8 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		}
 	}
 	if app.handle_parity_event(event) || app.handle_reference_event(event) || app.handle_control_flow_event(event)
-		|| app.handle_memory_event(event) || app.handle_string_event(event) || app.handle_symbol_event(event)
+		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
+		|| app.handle_string_event(event) || app.handle_symbol_event(event)
 		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
 		return true
 	}

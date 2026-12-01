@@ -253,6 +253,7 @@ fn build() ui2.Element {
 		}
 		.references { children << app.references_panel(tool_frame) }
 		.memory { children << app.memory_panel(tool_frame) }
+		.memory_search { children << app.memory_search_panel(tool_frame) }
 		.strings { children << app.string_browser_panel(tool_frame) }
 		.symbols { children << app.symbol_browser_panel(tool_frame) }
 		.program_diff { children << app.program_diff_panel(tool_frame) }

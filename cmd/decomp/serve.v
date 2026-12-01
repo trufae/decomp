@@ -15,6 +15,9 @@ struct Request {
 	name            string
 	grep            string
 	encoding        string
+	pattern         string
+	end             string
+	resume          string
 	referenced_only bool
 	limit           int = 100
 	length          int
@@ -215,7 +218,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","bytes","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","search_memory","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'strings_page', 'string_details', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -233,7 +236,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","bytes","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","search_memory","functions","function_annotations","line_annotations","global_annotations","go_to","imports","symbols_page","decompile","disasm","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'function_annotations' {
 			address := project.parse_address(&req.address)!
@@ -256,6 +259,16 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			if req.address.len == 0 { return error('bytes requires an image address') }
 			address := project.parse_address(&req.address)!
 			return json2.encode(s.memory_bytes(address, req.length)!)
+		}
+		'search_memory' {
+			return json2.encode(s.search_memory(&pipeline.MemorySearch{
+				pattern:  req.pattern.clone()
+				encoding: req.encoding.clone()
+				start:    req.address.clone()
+				end:      req.end.clone()
+				resume:   req.resume.clone()
+				limit:    req.limit
+			})!)
 		}
 		'cfg' {
 			if req.address.len > 0 && req.function.len > 0 {

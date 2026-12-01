@@ -18,6 +18,9 @@ mut:
 	name            string @[omitempty]
 	category        string @[omitempty]
 	encoding        string @[omitempty]
+	pattern         string @[omitempty]
+	end             string @[omitempty]
+	resume          string @[omitempty]
 	referenced_only bool   @[omitempty]
 	cursor          int
 	limit           int = 5000
@@ -174,6 +177,7 @@ enum UpdateKind {
 	control_flow
 	memory_map
 	memory_bytes
+	memory_search
 	strings_page
 	string_details
 	symbols_page
@@ -195,6 +199,7 @@ struct Update {
 	flow              ControlFlowGraph
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
+	memory_search     ServiceMemorySearch
 	string_results    ServiceStrings
 	string_row        RecoveredString
 	symbol_results    ServiceSymbols
@@ -310,6 +315,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .memory_bytes, memory_bytes: result })
+			continue
+		}
+		if request.op == 'search_memory' {
+			result := service.call[ServiceMemorySearch](request) or {
+				publish(cancel, updates, Update{ kind: .memory_search, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .memory_search, memory_search: result })
 			continue
 		}
 		if request.op == 'cfg' {

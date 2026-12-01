@@ -14,6 +14,7 @@ enum WorkbenchPage {
 	control_flow
 	references
 	memory
+	memory_search
 	strings
 	symbols
 	program_diff

@@ -215,6 +215,14 @@ hexadecimal and ASCII. **Previous** and **Next** move between pages of mapped
 bytes. Select a byte to see its virtual address and file offset or zero-fill
 status. **Find References** looks up incoming references to the selected byte.
 
+Open **Search Memory** to find raw bytes. Select **Hex** for a pattern such as
+`48 8? ??`, where each `?` matches one nibble, or select **UTF-8** or
+**UTF-16LE** for case-sensitive literal text. Optional start and exclusive end
+addresses narrow the search. Results include mapped zero-fill and stay within
+one mapped range per match. Use **Previous** and **Next** to browse results,
+and select a result to open its exact first byte in **Memory**. **Back** returns
+to the result list.
+
 ### Recovered strings
 
 Open **Strings** to browse recovered UTF-8 and UTF-16LE values. Search by text,
@@ -522,12 +530,18 @@ printf '%s\n' \
   | ./bin/decomp serve build/demo
 ```
 
-Read operations include `info`, `memory_map`, `bytes`, `functions`, `disasm`, `cfg`, `ir`, `decompile`,
+Read operations include `info`, `memory_map`, `bytes`, `search_memory`, `functions`, `disasm`, `cfg`, `ir`, `decompile`,
 `imports`, `strings`, `globals`, `vcalls`, `xrefs`, `callers`, `callees`, `classes`, `class`, and `vtables`.
 `functions` supports `cursor`/`limit`; text operations support
 `offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes
 signatures/parameters, callers/callees, strings/globals/classes, assertions,
 diagnostics and verification. `callers` and `callees` are directional queries.
+
+`search_memory` accepts a `pattern`, an optional `encoding` of `hex` (default),
+`utf8`, or `utf16le`, and optional `address` and `end` bounds. It returns
+matching addresses and bytes in ascending address order. Pass the response's
+`next` address as `resume` with the same search parameters to continue.
+`limit` is the maximum number of matches per response, from 1 to 500.
 
 The `references` operation takes `address` and a `scope` of `to`, `from`, or
 `function`. It returns individual recovered reference sites, including their
