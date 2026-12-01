@@ -251,6 +251,14 @@ fn build() ui2.Element {
 				children << app.control_flow_panel(tool_frame)
 			}
 		}
+		.call_tree {
+			if width >= 660 {
+				children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+				children << app.call_tree_panel(ui2.rect(main_x, body_y, main_width, body_height))
+			} else {
+				children << app.call_tree_panel(tool_frame)
+			}
+		}
 		.references { children << app.references_panel(tool_frame) }
 		.memory { children << app.memory_panel(tool_frame) }
 		.memory_search { children << app.memory_search_panel(tool_frame) }

@@ -195,6 +195,15 @@ instruction in Disassembly. Use the zoom controls to inspect larger graphs and
 **Entry** to return to the function entry. Enable **Calls** to include resolved
 call targets. The CLI offers the same edge selection with `cfg --calls`.
 
+### Call tree
+
+Open **Call Tree** to see incoming and outgoing calls for the function selected
+in the function list. Expand rows to follow callers or callees through other
+functions. Each call instruction has its own row. Recursive paths end at the
+repeated function, and imports and unresolved indirect targets remain visible.
+Select a row and choose **Open Site** to inspect its instruction or **Open
+Function** to inspect the related function. **Back** returns to the tree.
+
 ### Cross-references
 
 Open **References** and enter an image address. **Incoming** finds references
@@ -547,6 +556,10 @@ The `references` operation takes `address` and a `scope` of `to`, `from`, or
 `function`. It returns individual recovered reference sites, including their
 source instruction and owning function when available. Results support
 `cursor` and `limit`.
+
+`call_tree` takes an exact function entry `address` and a `scope` of
+`incoming` or `outgoing`. It returns call links in instruction address
+order, including tail calls, with `cursor` and `limit` pagination.
 
 `strings_page` accepts `cursor`, `limit`, case-insensitive `grep`, an optional
 `encoding` of `utf8` or `utf16`, and the `referenced_only` boolean. A row's

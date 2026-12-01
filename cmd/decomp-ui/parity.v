@@ -12,6 +12,7 @@ enum WorkbenchPage {
 	annotations
 	types
 	control_flow
+	call_tree
 	references
 	memory
 	memory_search

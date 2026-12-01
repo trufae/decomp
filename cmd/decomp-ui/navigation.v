@@ -230,6 +230,7 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 				app.request_control_flow()
 			}
 		}
+		.call_tree { app.ensure_call_tree() }
 		.annotations {
 			if point.address != '' && !point.instruction {
 				app.show_data_annotations(point.address)

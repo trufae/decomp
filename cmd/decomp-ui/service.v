@@ -175,6 +175,7 @@ enum UpdateKind {
 	pseudocode
 	reference_sites
 	control_flow
+	call_tree
 	memory_map
 	memory_bytes
 	memory_search
@@ -197,6 +198,7 @@ struct Update {
 	frame_slots       []ServiceFrameSlot
 	references        ServiceReferences
 	flow              ControlFlowGraph
+	call_tree         ServiceCallTreePage
 	memory_map        ServiceMemoryMap
 	memory_bytes      ServiceMemoryBytes
 	memory_search     ServiceMemorySearch
@@ -207,6 +209,7 @@ struct Update {
 	annotation_target AnnotationTarget
 	jump_results      JumpResults
 	query             string
+	scope             string
 	cursor            int
 	err               string
 }
@@ -331,6 +334,15 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 				continue
 			}
 			publish(cancel, updates, Update{ kind: .control_flow, address: request.address, flow: flow })
+			continue
+		}
+		if request.op == 'call_tree' {
+			update := Update{ kind: .call_tree, address: request.address, scope: request.scope }
+			page := service.call[ServiceCallTreePage](request) or {
+				publish(cancel, updates, Update{ ...update, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ ...update, call_tree: page })
 			continue
 		}
 		if request.op == 'references' {

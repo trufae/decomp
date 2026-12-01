@@ -52,6 +52,7 @@ mut:
 	bookmarks            BookmarksView
 	references           ReferencesView
 	flow                 ControlFlowView
+	call_tree            CallTreeView
 	memory               MemoryView
 	memory_search        MemorySearchView
 	string_browser       StringBrowser
@@ -94,6 +95,7 @@ fn (mut app Workbench) open(path string) {
 	app.reset_parity_views()
 	app.references = ReferencesView{}
 	app.flow = ControlFlowView{}
+	app.call_tree = CallTreeView{}
 	app.memory = MemoryView{}
 	app.memory_search = MemorySearchView{}
 	app.string_browser = StringBrowser{}
@@ -163,6 +165,9 @@ fn (mut app Workbench) select_function(index int) {
 	app.status = 'Analyzing ${app.functions[index].name}…'
 	if app.page == .control_flow {
 		app.request_control_flow()
+	}
+	if app.page == .call_tree {
+		app.ensure_call_tree()
 	}
 	app.request_annotations()
 	app.request_selection()
@@ -269,6 +274,9 @@ fn (mut app Workbench) collect_updates() {
 			.control_flow {
 				app.receive_control_flow(update)
 			}
+			.call_tree {
+				app.receive_call_tree(update)
+			}
 			.memory_map {
 				app.receive_memory_map(update)
 			}
@@ -353,6 +361,7 @@ fn (mut app Workbench) dispatch_event(event string) bool {
 		}
 	}
 	if app.handle_parity_event(event) || app.handle_reference_event(event) || app.handle_control_flow_event(event)
+		|| app.handle_call_tree_event(event)
 		|| app.handle_memory_event(event) || app.handle_memory_search_event(event)
 		|| app.handle_string_event(event) || app.handle_symbol_event(event)
 		|| app.handle_annotation_event(event) || app.handle_project_types_event(event) {
@@ -445,6 +454,12 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	for side in 0 .. 2 {
+		if id == call_tree_list_id(side) {
+			app.scroll_call_tree(side)
+			return
+		}
+	}
 	if id == frame_list_id {
 		app.scroll_frame_slots()
 		return
