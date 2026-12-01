@@ -21,6 +21,7 @@ struct Request {
 	offset    int
 	stage     string
 	scope     string
+	calls     bool
 	method    string
 	params    McpParams
 	record    json2.Any = json2.Null{}
@@ -250,7 +251,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 				u64(0)
 			}
 			index := s.select(&req.function, address, req.address.len > 0)!
-			return json2.encode(s.control_flow(index)!)
+			return json2.encode(s.control_flow_with_calls(index, req.calls)!)
 		}
 		'functions' {
 			rows := s.function_rows(&req.name)

@@ -186,6 +186,15 @@ an executable onto the window. The app defaults to `main` when discovered.
 Keep `decomp-ui` and `decomp` in the same directory. The **Code** tab gets
 disassembly and pseudocode from the CLI over a read-only stdio session.
 
+### Control flow
+
+Select a function and open **Control Flow** to see its basic blocks and recovered
+edges. Select a block to read all of its instructions and follow incoming or
+outgoing edges, including switch cases. **Open Code** selects the block’s first
+instruction in Disassembly. Use the zoom controls to inspect larger graphs and
+**Entry** to return to the function entry. Enable **Calls** to include resolved
+call targets. The CLI offers the same edge selection with `cfg --calls`.
+
 ### Cross-references
 
 Open **References** and enter an image address. **Incoming** finds references

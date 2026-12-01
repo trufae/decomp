@@ -208,6 +208,14 @@ fn build() ui2.Element {
 			app.schedule_listing_reveal('listing-${selection}')
 			children << app.decompiler_panel(selection, second)
 		}
+		.control_flow {
+			if width >= 600 {
+				children << app.function_panel(ui2.rect(13, body_y, side, body_height))
+				children << app.control_flow_panel(ui2.rect(main_x, body_y, main_width, body_height))
+			} else {
+				children << app.control_flow_panel(tool_frame)
+			}
+		}
 		.references { children << app.references_panel(tool_frame) }
 		.program_diff { children << app.program_diff_panel(tool_frame) }
 		.bookmarks { children << app.bookmarks_panel(tool_frame) }

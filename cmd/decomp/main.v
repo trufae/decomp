@@ -33,7 +33,7 @@ fn parse(argv &[]string) !Args {
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
 		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply',
 		'relative', 'projects', 'references', 'stack-references', 'register-references', 'instructions',
-		'data']
+		'data', 'calls']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -110,7 +110,7 @@ fn validate_options(a &Args) ! {
 		'disasm' { ['function', 'address'] }
 		'ir' { ['function', 'address', 'stage', 'addresses'] }
 		'decompile' { ['function', 'address', 'json', 'verify', 'seeds', 'addresses'] }
-		'cfg' { ['function', 'address', 'json'] }
+		'cfg' { ['function', 'address', 'json', 'calls'] }
 		'export' { ['out', 'name', 'single-file', 'verify', 'seeds', 'addresses'] }
 		'strings' { ['grep', 'json'] }
 		'xrefs', 'callers', 'callees' { ['function', 'address', 'json'] }
@@ -228,7 +228,7 @@ fn run(a &Args) ! {
 	match a.command {
 		'cfg' {
 			index := s.select(&name, address, a.has('address'))!
-			graph := s.control_flow(index)!
+			graph := s.control_flow_with_calls(index, a.has('calls'))!
 			if a.has('json') {
 				println(json2.encode(graph))
 			} else {

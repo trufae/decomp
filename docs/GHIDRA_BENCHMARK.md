@@ -116,6 +116,11 @@ resident service. On the sectionless x86-64 test fixture, both tools identified
 the reads at `0x401000` and `0x401006` of `0x402000`. Ghidra also showed a
 reference from its ELF program-header overlay.
 
+The desktop Control Flow tab uses the resident CFG export. On that fixture,
+Decomp and Ghidra recovered the taken destination `0x401018`, fall-through
+`0x401015`, and call target `0x401020`. Enable **Calls** or use `cfg --calls`
+to include resolved call targets in the graph.
+
 Program-level merging, interactive match review, shared type archives,
 interactive debugging, and broader processor and loader coverage also remain
 open.

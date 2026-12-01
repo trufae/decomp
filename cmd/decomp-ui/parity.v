@@ -9,6 +9,7 @@ import ui2
 
 enum WorkbenchPage {
 	code
+	control_flow
 	references
 	program_diff
 	bookmarks

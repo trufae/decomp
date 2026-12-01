@@ -12,6 +12,7 @@ mut:
 	op        string
 	address   string
 	scope     string
+	calls     bool @[omitempty]
 	cursor    int
 	limit     int = 5000
 	offset    int
@@ -148,6 +149,7 @@ enum UpdateKind {
 	disassembly
 	pseudocode
 	reference_sites
+	control_flow
 }
 
 struct Update {
@@ -158,6 +160,7 @@ struct Update {
 	address      string
 	document     CodeDocument
 	references   ServiceReferences
+	flow         ControlFlowGraph
 	cursor       int
 	err          string
 }
@@ -211,6 +214,14 @@ fn analyze_file(cli string, path string, requests chan ServiceRequest, updates c
 	})
 	for !cancelled(cancel) {
 		request := <-requests or { break }
+		if request.op == 'cfg' {
+			flow := service.call[ControlFlowGraph](request) or {
+				publish(cancel, updates, Update{ kind: .control_flow, address: request.address, err: err.msg() })
+				continue
+			}
+			publish(cancel, updates, Update{ kind: .control_flow, address: request.address, flow: flow })
+			continue
+		}
 		if request.op == 'references' {
 			references := service.call[ServiceReferences](request) or {
 				publish(cancel, updates, Update{ kind: .reference_sites, err: err.msg() })

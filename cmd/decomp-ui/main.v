@@ -33,7 +33,7 @@ mut:
 	function_list_frame ui2.Rect
 	list_refresh_queued bool
 	generation          int
-	requests            chan ServiceRequest = chan ServiceRequest{cap: 2}
+	requests            chan ServiceRequest = chan ServiceRequest{cap: 3}
 	updates             chan Update         = chan Update{cap: 4}
 	cancel              chan bool           = chan bool{}
 	accounts            []TranslationAccount
@@ -47,6 +47,7 @@ mut:
 	program_diff        ProgramDiffView
 	bookmarks           BookmarksView
 	references          ReferencesView
+	flow                ControlFlowView
 }
 
 const workbench = &Workbench{}
@@ -74,12 +75,13 @@ fn (mut app Workbench) open(path string) {
 	app.clear_translation()
 	app.cancel.close()
 	app.requests.close()
-	app.requests = chan ServiceRequest{cap: 2}
+	app.requests = chan ServiceRequest{cap: 3}
 	app.updates = chan Update{cap: 4}
 	app.cancel = chan bool{}
 	app.path = os.abs_path(path)
 	app.reset_parity_views()
 	app.references = ReferencesView{}
+	app.flow = ControlFlowView{}
 	app.generation++
 	app.format = ''
 	app.architecture = ''
@@ -127,6 +129,9 @@ fn (mut app Workbench) select_function(index int) {
 	app.listing_note = 'Loading disassembly…'
 	app.code_note = 'Decompiling function…'
 	app.status = 'Analyzing ${app.functions[index].name}…'
+	if app.page == .control_flow {
+		app.request_control_flow()
+	}
 	app.request_selection()
 }
 
@@ -203,6 +208,9 @@ fn (mut app Workbench) collect_updates() {
 			.reference_sites {
 				app.receive_reference_sites(update)
 			}
+			.control_flow {
+				app.receive_control_flow(update)
+			}
 		}
 	}
 }
@@ -245,6 +253,10 @@ fn on_event(event string) {
 		return
 	}
 	if app.handle_reference_event(event) {
+		ui2.refresh()
+		return
+	}
+	if app.handle_control_flow_event(event) {
 		ui2.refresh()
 		return
 	}
@@ -321,6 +333,10 @@ fn on_drop(event ui2.DropEvent) {
 
 fn on_scroll(id string) {
 	mut app := unsafe { workbench }
+	if id == flow_scroll_id {
+		app.scroll_control_flow()
+		return
+	}
 	if id == reference_list_id {
 		app.scroll_reference_sites()
 		return

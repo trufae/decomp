@@ -295,6 +295,17 @@ def check_site_references(work):
     assert empty == {'references': [], 'total': 0}
     assert all(reply['ok'] is False for reply in replies[6:])
 
+    normal_cfg = json.loads(run_cli('cfg', image, '--address', '0x401000', '--json'))
+    calls_cfg = json.loads(run_cli('cfg', image, '--address', '0x401000', '--json', '--calls'))
+    assert normal_cfg['blocks'] == calls_cfg['blocks']
+    assert calls_cfg['edges'][:-1] == normal_cfg['edges']
+    assert calls_cfg['edges'][-1] == {
+        'from': '0x401000', 'to': '0x401020', 'kind': 'call', 'outside': True, 'case_index': None,
+    }
+    config = {'id': 1, 'op': 'cfg', 'address': '0x401000', 'calls': True}
+    reply = json.loads(run_cli('serve', image, '--read-only', input=json.dumps(config) + '\n'))
+    assert reply['ok'] and reply['result'] == calls_cfg
+
 
 with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as temporary:
     work = Path(temporary)

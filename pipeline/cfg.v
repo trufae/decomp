@@ -37,11 +37,17 @@ pub:
 }
 
 pub fn (s &Session) control_flow(index int) !FlowGraph {
+	return s.control_flow_with_calls(index, false)
+}
+
+pub fn (s &Session) control_flow_with_calls(index int, include_calls bool) !FlowGraph {
 	if index < 0 || index >= s.program.functions.len { return error('function index out of range') }
 	f := &s.program.functions[index]
 	mut tails := map[u64]u64{}
-	for call in f.calls {
+	mut calls := map[u64][]int{}
+	for i, call in f.calls {
 		if call.tail && !call.indirect { tails[call.address] = call.target }
+		if include_calls && !call.tail && call.target != 0 { calls[call.address] << i }
 	}
 	mut blocks := []GraphBlock{cap: f.blocks.len}
 	mut edges := []GraphEdge{}
@@ -81,6 +87,21 @@ pub fn (s &Session) control_flow(index int) !FlowGraph {
 				}
 			}
 			unresolved = unresolved || block.end == .indirect_jump
+		}
+		if include_calls {
+			for id in block.instructions {
+				site := f.instructions[id].address
+				if site !in calls { continue }
+				for call_index in calls[site] {
+					call := &f.calls[call_index]
+					edges << GraphEdge{
+						from:    address.clone()
+						to:      '0x${call.target:x}'
+						kind:    if call.indirect { 'indirect_call' } else { 'call' }
+						outside: f.block_at(call.target) == none
+					}
+				}
+			}
 		}
 		blocks << GraphBlock{
 			address:      address

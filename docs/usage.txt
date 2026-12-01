@@ -12,7 +12,7 @@ Commands:
   functions     List functions (--name SUBSTRING, --json)
   imports       Imported symbols and library interfaces (--name, --json)
   disasm        Disassemble (--function NAME or --address VA)
-  cfg           Export a function's control-flow graph as DOT or --json
+  cfg           Export a function's control-flow graph as DOT or --json (--calls includes resolved calls)
   ir            Print the IR (--stage lifted|opt); source addresses are retained
   decompile     Print C-like pseudocode (--function NAME or --address VA, --json)
   export        Write all functions (--out PATH, --single-file, --name FILTER)
