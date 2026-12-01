@@ -1,6 +1,7 @@
 module main
 
 import encoding.hex
+import math
 import strconv
 import ui2
 
@@ -49,23 +50,45 @@ struct MemoryPage {
 	length int
 }
 
+struct MemorySelection {
+	start u64
+	end   u64
+}
+
 struct MemoryView {
 mut:
-	ranges      []MemoryRange
-	map_loading bool
-	map_ready   bool
-	region      int = -1
-	query       string
-	note        string
-	page        MemoryPage
-	selection   u64
-	bytes       []u8
-	reading     bool
-	wanted      ?u64
-	reveal      bool
-	scroll      f64
-	viewport    f64
-	visible     ui2.VirtualListRange
+	ranges           []MemoryRange
+	map_loading      bool
+	map_ready        bool
+	region           int = -1
+	query            string
+	note             string
+	page             MemoryPage
+	selection        u64
+	selection_anchor ?u64
+	bytes            []u8
+	reading          bool
+	wanted           ?u64
+	reveal           bool
+	scroll           f64
+	viewport         f64
+	visible          ui2.VirtualListRange
+}
+
+fn (memory &MemoryView) selected_range() ?MemorySelection {
+	anchor := memory.selection_anchor?
+	if memory.region < 0 || memory.region >= memory.ranges.len || memory.wanted != none {
+		return none
+	}
+	region := &memory.ranges[memory.region]
+	if anchor < region.start || anchor >= region.end || memory.selection < region.start
+		|| memory.selection >= region.end {
+		return none
+	}
+	return MemorySelection{
+		start: math.min(anchor, memory.selection)
+		end:   math.max(anchor, memory.selection) + 1
+	}
 }
 
 fn parse_memory_address(value string) ?u64 {
@@ -183,6 +206,7 @@ fn (mut app Workbench) receive_memory_map(update Update) {
 fn (mut app Workbench) open_memory_at(address string) {
 	target := parse_memory_address(address) or { return }
 	app.page = .memory
+	app.memory.selection_anchor = none
 	app.inspect_memory(target)
 }
 
@@ -198,7 +222,13 @@ fn (mut app Workbench) inspect_memory(address u64) {
 		app.memory.note = 'Address 0x${address:x} is unmapped.'
 		return
 	}
-	page := app.memory.ranges[index].page_at(address)
+	region := &app.memory.ranges[index]
+	if anchor := app.memory.selection_anchor {
+		if anchor < region.start || anchor >= region.end {
+			app.memory.selection_anchor = none
+		}
+	}
+	page := region.page_at(address)
 	cached := index == app.memory.region && page == app.memory.page
 		&& app.memory.bytes.len == page.length
 	app.memory.region = index
@@ -256,6 +286,23 @@ fn (mut app Workbench) handle_memory_event(event string) bool {
 			app.request_memory_map()
 		}
 		'memory-retry-map' { app.request_memory_map() }
+		'memory-select-range' {
+			if app.page == .memory && app.memory.bytes.len > 0 && !app.memory.reading {
+				app.memory.selection_anchor = if app.memory.selection_anchor == none {
+					?u64(app.memory.selection)
+				} else {
+					none
+				}
+			}
+		}
+		'memory-search-selection' {
+			if app.page == .memory && !app.memory.reading && !app.memory_search.busy {
+				if selection := app.memory.selected_range() {
+					app.open_memory_search()
+					app.memory_search.use_selection(selection)
+				}
+			}
+		}
 		memory_address_id {
 			if !app.memory.reading {
 				app.memory.query = ui2.text(memory_address_id)

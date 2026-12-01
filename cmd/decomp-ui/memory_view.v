@@ -102,12 +102,17 @@ fn (memory &MemoryView) memory_hex_cell(index int, region MemoryRange, frame ui2
 	byte := memory.bytes[index]
 	address := memory.page.start + u64(index)
 	active := address == memory.selection
+	in_range := if selection := memory.selected_range() {
+		address >= selection.start && address < selection.end
+	} else {
+		false
+	}
 	backed := address - region.start < region.file_size
 	text := '${byte:02x}'
 	caption := '0x${address:x}, ${text}, ${if backed { 'file backed' } else { 'zero-fill' }}'
 	return ui2.Element{
 		...ui2.button_view('memory-byte:${index}', frame, ui2.BoxStyle{
-			bg:     if active { selected_bg } else { workspace_bg }
+			bg:     if active || in_range { selected_bg } else { workspace_bg }
 			radius: 4
 		}, [
 			memory_mono(text, ui2.rect(0, 0, frame.width, frame.height),
@@ -179,6 +184,11 @@ fn (mut app Workbench) schedule_memory_reveal() {
 }
 
 fn memory_selection_status(memory &MemoryView) string {
+	if selection := memory.selected_range() {
+		length := selection.end - selection.start
+		unit := if length == 1 { 'byte' } else { 'bytes' }
+		return '${length} ${unit} selected · 0x${selection.start:x}–0x${selection.end - 1:x}'
+	}
 	region := memory.ranges[memory.region]
 	index := int(memory.selection - memory.page.start)
 	delta := memory.selection - region.start
@@ -236,6 +246,16 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 			ui2.rect(if stacked { 12 } else { 259 }, if stacked { 113 } else { 79 }, 117,
 				28), false, !app.annotations.busy)
 	}
+	range_y := if stacked { 146.0 } else { 113.0 }
+	children << [
+		ui2.Element{
+			...workspace_button('memory-select-range', 'Select range', ui2.rect(12, range_y, 110, 28),
+				memory.selection_anchor != none, ready && has_bytes)
+			tooltip: 'Anchor the current byte, then choose the other end of the range.'
+		},
+		workspace_button('memory-search-selection', 'Search selection', ui2.rect(128, range_y, 134, 28),
+			false, ready && memory.selected_range() != none && !app.memory_search.busy),
+	]
 	note := if app.path == '' {
 		'Open an executable to inspect mapped bytes.'
 	} else if memory.note != '' {
@@ -247,7 +267,7 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 	} else {
 		'Select a mapped range or enter an address.'
 	}
-	note_y := if stacked { 145.0 } else { 109.0 }
+	note_y := range_y + 31
 	children << label(note, 12, note_y, frame.width - 24, 25, 12, muted, false)
 	if has_bytes {
 		children << memory.memory_dump(ui2.rect(11, note_y + 30, frame.width - 22, math.max(frame.height - note_y - 41, 1)))
@@ -258,7 +278,7 @@ fn (mut app Workbench) memory_bytes_panel(frame ui2.Rect) ui2.Element {
 
 fn (mut app Workbench) memory_panel(frame ui2.Rect) ui2.Element {
 	wide := frame.width >= 890
-	minimum := if wide { 365.0 } else { 530.0 }
+	minimum := if wide { 400.0 } else { 565.0 }
 	if frame.height < minimum {
 		return ui2.scroll_with_mode('memory-panel-scroll', frame, workspace_bg, .vertical_only, [
 			app.memory_contents(ui2.rect(0, 0, frame.width, minimum), wide),

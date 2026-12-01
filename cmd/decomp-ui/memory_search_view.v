@@ -220,12 +220,17 @@ fn (query &MemorySearchQuery) history_description() string {
 		if query.defined_data { settings << 'Defined data' }
 		if query.undefined_data { settings << 'Undefined data' }
 	}
-	start := query.start.trim_space()
-	end := query.end.trim_space()
+	start_bound, end_bound := query.search_bounds()
+	start := start_bound.trim_space()
+	end := end_bound.trim_space()
 	if start != '' || end != '' {
 		lower := if start == '' { 'Start' } else { start }
 		upper := if end == '' { 'End' } else { end }
-		settings << '${lower}–${upper}'
+		settings << if query.selection_scope != none {
+			'Selection ${lower}–${upper}'
+		} else {
+			'${lower}–${upper}'
+		}
 	}
 	alignment := query.alignment.trim_space().int()
 	if alignment > 1 { settings << 'Alignment ${alignment}' }
@@ -252,7 +257,7 @@ fn (view &MemorySearchView) recent_searches(frame ui2.Rect) ui2.Element {
 }
 
 fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
-	narrow_height := if frame.width < memory_search_narrow_width { 102.0 } else { 0.0 }
+	narrow_height := if frame.width < memory_search_narrow_width { 136.0 } else { 0.0 }
 	minimum := 400.0 + memory_search_preview_height + narrow_height +
 		memory_search_options_height(app.memory_search.encoding)
 	if frame.height < minimum {
@@ -286,8 +291,9 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	offset := if narrow { 34.0 } else { 0.0 }
 	range_y := 112 + offset + memory_search_preview_height
 	alignment_y := range_y + 59
-	options_y := alignment_y + 35
-	filter_y := range_y + 99 + memory_search_options_height(view.encoding)
+	selection_height := if narrow { 34.0 } else { 0.0 }
+	options_y := alignment_y + 35 + selection_height
+	filter_y := range_y + 99 + selection_height + memory_search_options_height(view.encoding)
 	filter_height := if narrow { 69.0 } else { 35.0 }
 	find_y := filter_y + filter_height
 	find_buttons_y := find_y + if narrow { 34.0 } else { 0.0 }
@@ -296,6 +302,8 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 	find_width := if narrow { frame.width - 112 } else { frame.width - 329 }
 	can_search := ready && view.pattern != '' && view.has_code_types()
 	can_find := can_search && view.find_from.trim_space() != ''
+	selection_only := view.selection_scope != none
+	start, end := view.search_bounds()
 	count := view.result.matches.len
 	note := if view.busy {
 		'Searching mapped bytes…'
@@ -309,6 +317,8 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		'Select at least one code type to search.'
 	} else if count > 0 {
 		'${view.previous.len * memory_search_page_size + 1}–${view.previous.len * memory_search_page_size + count} matches'
+	} else if selection_only {
+		''
 	} else {
 		'Leave addresses blank to search all mapped ranges.'
 	}
@@ -326,13 +336,16 @@ fn (app &Workbench) memory_search_contents(frame ui2.Rect) ui2.Element {
 		view.pattern_preview(ui2.rect(12, 112 + offset, frame.width - 24, memory_search_preview_height - 4)),
 		label('Start address', 12, range_y, range_width, 19, 12, muted, false),
 		label('End address (exclusive)', 19 + range_width, range_y, range_width, 19, 12, muted, false),
-		memory_search_field(memory_search_start_id, 'Optional', 'Start address', view.start,
-			ui2.rect(12, range_y + 22, range_width, 29), ready),
-		memory_search_field(memory_search_end_id, 'Optional', 'Exclusive end address', view.end,
-			ui2.rect(19 + range_width, range_y + 22, range_width, 29), ready),
+		memory_search_field(memory_search_start_id, 'Optional', 'Start address', start,
+			ui2.rect(12, range_y + 22, range_width, 29), ready && !selection_only),
+		memory_search_field(memory_search_end_id, 'Optional', 'Exclusive end address', end,
+			ui2.rect(19 + range_width, range_y + 22, range_width, 29), ready && !selection_only),
 		label('Alignment (bytes)', 12, alignment_y, 115, 28, 12, muted, false),
 		memory_search_field(memory_search_alignment_id, '1', 'Byte alignment', view.alignment,
 			ui2.rect(128, alignment_y, 100, 28), ready),
+		diff_option('memory-search-selection-only', 'Selection only', selection_only,
+			ui2.rect(if narrow { 12 } else { 241 }, alignment_y + selection_height, 145, 28),
+			ready && (selection_only || app.memory.selected_range() != none)),
 		diff_option('memory-search-instructions', 'Instructions', view.instructions,
 			ui2.rect(12, filter_y, 111, 28), ready),
 		diff_option('memory-search-defined', 'Defined data', view.defined_data,

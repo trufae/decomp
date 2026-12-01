@@ -52,6 +52,34 @@ fn test_memory_pages_preserve_an_exact_address_across_async_reads() {
 	assert app.memory.page_neighbor(false)? == 0x402000
 }
 
+fn test_memory_range_selection_is_inclusive_in_both_directions() {
+	mut app := Workbench{
+		format: 'elf'
+		page:   .memory
+		memory: MemoryView{
+			ranges:    [MemoryRange{ start: 0x4000, end: 0x4200 },
+				MemoryRange{ start: 0x5000, end: 0x5008 }]
+			map_ready: true
+			region:    0
+			page:      MemoryPage{ start: 0x4100, length: 256 }
+			selection: 0x4102
+			bytes:     []u8{len: 256}
+		}
+	}
+	assert app.handle_memory_event('memory-select-range')
+	assert app.handle_memory_event('memory-byte:0')
+	assert app.memory.selected_range()? == MemorySelection{ start: 0x4100, end: 0x4103 }
+	assert app.handle_memory_event('memory-byte:7')
+	assert app.memory.selected_range()? == MemorySelection{ start: 0x4102, end: 0x4108 }
+	point := app.navigation_point()
+	app.open_memory_at('0x4108')
+	assert app.memory.selected_range() == none
+	app.restore_navigation(point)
+	assert app.memory.selected_range()? == MemorySelection{ start: 0x4102, end: 0x4108 }
+	app.inspect_memory(0x5001)
+	assert app.memory.selection_anchor == none
+}
+
 fn test_memory_page_navigation_skips_unmapped_gaps() {
 	mut app := Workbench{ format: 'elf' }
 	app.receive_memory_map(Update{

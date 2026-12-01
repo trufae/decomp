@@ -286,6 +286,12 @@ and parsed floating-point values back to their search precision.
 For the sampled binary32 value, Decomp displays `3.14` and Ghidra displays
 `3.140000104904175`. Both strings round back to the same 32-bit value.
 
+**Selection only** matched Ghidra 12.2 on five selected ranges in one
+mapped data block. The tools returned the same four hits across the
+queries and skipped patterns with a byte outside the selection. Decomp's
+Memory view selects one contiguous range within a mapping.
+[Ghidra selection-only search](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L120)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

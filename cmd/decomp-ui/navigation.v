@@ -5,20 +5,21 @@ import ui2
 const navigation_limit = 100
 
 struct NavigationPoint {
-	page        WorkbenchPage
-	function    string
-	address     string
-	selection   string
-	query       string
-	category    string
-	cursor      int
-	direction   ReferenceDirection
-	encoding    StringEncodingFilter
-	referenced  bool
-	calls       bool
-	parameter   int = -1
-	frame       bool
-	instruction bool
+	page          WorkbenchPage
+	function      string
+	address       string
+	selection     string
+	query         string
+	category      string
+	cursor        int
+	direction     ReferenceDirection
+	encoding      StringEncodingFilter
+	referenced    bool
+	calls         bool
+	parameter     int = -1
+	frame         bool
+	instruction   bool
+	memory_anchor ?u64
 }
 
 struct NavigationHistory {
@@ -47,7 +48,7 @@ fn (app &Workbench) navigation_point() NavigationPoint {
 			} else {
 				''
 			}
-			NavigationPoint{ page: app.page, function: function, address: address }
+			NavigationPoint{ page: app.page, function: function, address: address, memory_anchor: memory.selection_anchor }
 		}
 		.sections {
 			view := &app.sections
@@ -252,6 +253,7 @@ fn (mut app Workbench) restore_navigation(point NavigationPoint) {
 		}
 		.instruction_info { app.show_instruction_info(point.address, point.selection) }
 		.memory {
+			app.memory.selection_anchor = point.memory_anchor
 			if address := parse_memory_address(point.address) {
 				app.inspect_memory(address)
 			} else {

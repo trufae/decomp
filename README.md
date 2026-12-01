@@ -304,6 +304,11 @@ format options. Each mask bit set to 1 must match the corresponding bit in
 the byte sequence. Scroll the preview horizontally to inspect long patterns.
 Use **Alignment (bytes)** to limit matches to addresses divisible by that
 number. Optional start and exclusive end addresses narrow the search.
+To search selected bytes, choose the first byte in **Memory**, turn on
+**Select range**, and choose the other endpoint. **Search selection** opens
+Search Memory with **Selection only** enabled. Both endpoints are included
+and the selection stays inside its mapped range. Turn off **Selection only**
+to reuse your manually entered address bounds.
 Toggle **Instructions**, **Defined data**, and **Undefined data** to filter
 matches by their starting byte. Defined data uses the same object symbols,
 pointer and import slots, and saved types as **Defined Data**.

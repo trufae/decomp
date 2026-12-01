@@ -98,6 +98,38 @@ fn test_memory_search_history_records_successful_first_pages() {
 	assert app.memory_search.recent.len == 1
 }
 
+fn test_selection_only_retains_manual_bounds_and_saves_the_selected_range() {
+	mut app := Workbench{
+		format: 'ELF'
+		page:   .memory
+		memory: MemoryView{
+			ranges:           [MemoryRange{ start: 0x4000, end: 0x4010 }]
+			region:           0
+			selection:        0x4009
+			selection_anchor: u64(0x4002)
+		}
+	}
+	app.memory_search.pattern = '90'
+	app.memory_search.start = '0x4000'
+	app.memory_search.end = '0x4010'
+	assert app.handle_memory_event('memory-search-selection')
+	assert app.page == .memory_search
+	app.request_memory_search(.first)
+	mut request := ServiceRequest{}
+	assert app.requests.try_pop(mut request) == .success
+	assert request.address == '0x4002' && request.end == '0x400a'
+	app.receive_memory_search(Update{})
+	assert app.handle_memory_search_event('memory-search-selection-only')
+	assert app.memory_search.selection_scope == none
+	manual := app.memory_search.search_request()
+	assert manual.address == '0x4000' && manual.end == '0x4010'
+	app.memory.selection_anchor = none
+	app.memory_search.show_recent = true
+	assert app.memory_search.recall_search(0)
+	recalled := app.memory_search.search_request()
+	assert recalled.address == '0x4002' && recalled.end == '0x400a'
+}
+
 fn test_repeat_memory_search_uses_applied_settings_and_drops_a_stale_reply() {
 	mut app := Workbench{
 		format: 'ELF'
