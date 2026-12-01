@@ -23,16 +23,20 @@ pub:
 	hex     string
 }
 
+fn memory_permissions(readable bool, writable bool, executable bool) string {
+	read := if readable { 'r' } else { '-' }
+	write := if writable { 'w' } else { '-' }
+	execute := if executable { 'x' } else { '-' }
+	return read + write + execute
+}
+
 pub fn (s &Session) memory_map() []MemoryMapping {
 	mut rows := []MemoryMapping{cap: s.img.mappings.len}
 	for mapping in s.img.mappings {
-		read := if mapping.readable { 'r' } else { '-' }
-		write := if mapping.writable { 'w' } else { '-' }
-		execute := if mapping.executable { 'x' } else { '-' }
 		rows << MemoryMapping{
 			start:       '0x${mapping.va:x}'
 			end:         '0x${mapping.va + mapping.size:x}'
-			permissions: read + write + execute
+			permissions: memory_permissions(mapping.readable, mapping.writable, mapping.executable)
 			file_offset: mapping.file_offset
 			file_size:   mapping.file_size
 			zero_fill:   mapping.size - mapping.file_size

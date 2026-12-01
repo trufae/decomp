@@ -85,6 +85,22 @@ file offsets and zero-filled tails. Use `bytes --address VA --length N` to
 inspect the image at a virtual address. Both commands accept `--json`. The
 resident service and MCP expose the same data as `memory_map` and `bytes`.
 
+`diff` compares two loaded images and reports changed bytes, added and removed
+memory, changes to permissions and file backing, and differences in sections,
+symbols, imports, exports, libraries, and entry points.
+
+```sh
+./bin/decomp diff build/before build/after --json
+./bin/decomp diff build/before build/after --relative --address 0x1000 --length 256
+```
+
+The default coordinate is the virtual address. With `--relative`, offsets start
+at each image's first mapped address. Rebased images can still differ in the
+bytes that encode absolute addresses. A window selected by `--address` and
+`--length` reports only mapped memory in that range. Each changed range shows
+its full length and the first 16 bytes from each image. `--max-ranges` limits
+the number of displayed byte ranges while preserving exact totals.
+
 `cfg` exports a recovered function graph as Graphviz DOT or JSON. Edges
 retain branch direction and switch slot indices, including repeated table
 targets. The graph marks edges that leave the function and blocks with

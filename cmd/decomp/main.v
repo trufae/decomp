@@ -29,9 +29,10 @@ fn parse(argv &[]string) !Args {
 	mut a := Args{ command: (*argv)[0].clone() }
 	value_flags := ['function', 'address', 'name', 'out', 'grep', 'stage', 'project', 'dir', 'comment',
 		'sig', 'type', 'decl', 'seeds', 'jobs', 'by', 'note', 'libsig', 'pdb', 'length',
-		'source-project']
+		'source-project', 'max-ranges']
 	bool_flags := ['json', 'single-file', 'verify', 'no-project', 'force', 'no-gap-scan', 'addresses',
-		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply']
+		'delete', 'help', 'no-libsig', 'libsig-only', 'no-debug', 'no-strnames', 'read-only', 'apply',
+		'relative']
 	mut i := 1
 	mut positional_only := false
 	for i < argv.len {
@@ -87,6 +88,8 @@ fn validate_options(a &Args) ! {
 		['no-project', 'no-gap-scan', 'no-debug', 'help']
 	} else if a.command == 'transfer' {
 		['project', 'source-project', 'no-gap-scan', 'no-debug', 'help']
+	} else if a.command == 'diff' {
+		['help']
 	} else {
 		['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help', 'libsig', 'no-libsig',
 			'libsig-only', 'pdb', 'no-debug', 'no-strnames']
@@ -94,6 +97,7 @@ fn validate_options(a &Args) ! {
 	extra := match a.command {
 		'info', 'memory-map', 'compare' { ['json'] }
 		'transfer' { ['apply', 'json'] }
+		'diff' { ['address', 'length', 'max-ranges', 'relative', 'json'] }
 		'bytes' { ['address', 'length', 'json'] }
 		'functions', 'imports', 'classes', 'class', 'globals' { ['json', 'name'] }
 		'disasm' { ['function', 'address'] }
@@ -121,10 +125,10 @@ fn validate_options(a &Args) ! {
 	if a.command == 'project' && a.positionals.len != 2 {
 		return error('project requires exactly ACTION FILE')
 	}
-	if a.command in ['compare', 'transfer'] && a.positionals.len != 2 {
+	if a.command in ['compare', 'transfer', 'diff'] && a.positionals.len != 2 {
 		return error('${a.command} requires exactly OLD NEW')
 	}
-	if a.command !in ['project', 'annotate', 'compare', 'transfer'] && a.positionals.len != 1 {
+	if a.command !in ['project', 'annotate', 'compare', 'transfer', 'diff'] && a.positionals.len != 1 {
 		return error('${a.command} requires exactly one FILE')
 	}
 }
@@ -169,6 +173,10 @@ fn run(a &Args) ! {
 	}
 	if a.command == 'transfer' {
 		run_transfer(a)!
+		return
+	}
+	if a.command == 'diff' {
+		run_diff(a)!
 		return
 	}
 	if a.command == 'project' {

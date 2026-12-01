@@ -23,17 +23,18 @@ Semantic correctness and readability require separate checks.
 ## Current results
 
 One fresh process per tool and input on the same Apple M5 Max. Decomp used
-`v -ownership -prod -cc cc -cflags -fno-lto`. Each cell reports exact-entry
-responses and startup-to-output wall time. Marked responses count toward
-exact-entry coverage.
+`-ownership -no-parallel -prod -cc cc -cflags -fno-lto` with an ownership
+compiler built with `-no-prealloc`. Each cell reports exact-entry responses
+and startup-to-output wall time. Marked responses count toward exact-entry
+coverage.
 
 | ELF input | Decomp `-prod` | Ghidra 12.2 |
 | --- | ---: | ---: |
-| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.550 s | 9/9 · 40.240 s |
-| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.680 s | 9/9 · 44.690 s |
-| x86-64 `-O2`, stripped | 9/9 · 0.472 s | 8/9 · 42.119 s |
-| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.340 s | 8/9 · 39.688 s |
-| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.766 s · 2 marked | 9/9 · 40.304 s |
+| x86-64 `-O0`, symbols and DWARF | 9/9 · 0.143 s | 9/9 · 8.430 s |
+| x86-64 `-O2`, symbols and DWARF | 9/9 · 0.089 s | 9/9 · 8.948 s |
+| x86-64 `-O2`, stripped | 9/9 · 0.095 s | 8/9 · 16.138 s |
+| x86-64 `-O2`, stripped and no unwind | 9/9 · 0.115 s | 8/9 · 18.854 s |
+| AArch64 `-O2`, symbols and DWARF | 9/9 · 0.228 s · 2 marked | 9/9 · 19.496 s |
 
 ## Initial results
 
@@ -97,9 +98,14 @@ function graphs with block instructions, branch directions, and switch
 slots as DOT or JSON. `transfer` previews and applies eligible function and
 instruction annotations using the same matches, and matches global annotations
 by object symbol. It also merges compatible type declarations and field
-assertions between projects. Remaining gaps include program-level difference
-merging, interactive match review, shared type archives, interactive debugging, and
-broader processor and loader coverage. [Program Diff](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/ProgramDiff/src/main/help/help/topics/Diff/Diff.htm), [Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html), [Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).
+assertions between projects. `diff` reports changes in mapped bytes, address
+ranges, and loader metadata. Program Diff categories for project comments,
+bookmarks, references, and analyzed code units remain open. Other gaps
+include program-level merging, interactive match review, shared type archives,
+interactive debugging, and broader processor and loader coverage.
+[Program Diff](https://ghidra.re/ghidra_docs/api/ghidra/program/util/ProgramDiffFilter.html),
+[Version Tracking](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/VersionTracking/src/main/help/help/topics/VersionTrackingPlugin/Version_Tracking_Intro.html),
+[Debugger](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/README.html).
 
 ## Reproduce
 
