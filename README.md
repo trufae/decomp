@@ -339,10 +339,15 @@ and combined hits. **Filter Options** offers **Contains**, **Starts with**,
 **Exact**, and **Regex**, plus case sensitivity and inversion. Regex uses
 PCRE2 on the text of individual result cells. For text modes, **All terms**
 and **Any term** accept comma-separated terms. Quote a term that contains a
-comma. Click a column header to sort results across all pages.
+comma. Use **Column Filters** to add rules for individual columns. **Apply
+Rules** combines them with the text filter across all result pages. AND
+binds before OR, and a column regex must match the entire cell. **Clear
+Rules** clears the column rules.
+Click a column header to sort results across all pages.
 Click it again for descending order and a third time to restore search order.
 **Match value** sorts the displayed text. **Clear Filter** keeps the current
-sort. Clearing both the filter and the sort returns to the original page.
+sort and column rules. Clearing all filters and the sort returns to the
+original page.
 Open **Columns…** beside the filter to show, hide, or reorder the result
 columns. Decomp saves the layout across launches. **Reset Columns** restores
 the five default columns and their order. Hiding the sorted column restores

@@ -7,6 +7,8 @@ enum MemoryResultFilterMode {
 	starts_with
 	exact
 	regex
+	ends_with
+	empty
 }
 
 fn (mode MemoryResultFilterMode) title() string {
@@ -15,6 +17,8 @@ fn (mode MemoryResultFilterMode) title() string {
 		.starts_with { 'Starts with' }
 		.exact { 'Exact' }
 		.regex { 'Regex' }
+		.ends_with { 'Ends with' }
+		.empty { 'Is empty' }
 	}
 }
 
@@ -66,7 +70,7 @@ fn (options MemoryResultFilterOptions) compile(text string) !MemoryResultFilter 
 	if options.mode == .regex {
 		return MemoryResultFilter{
 			options: options
-			regex:   compile_memory_result_regex(needle, options.case_sensitive)!
+			regex:   compile_memory_result_regex(needle, options.case_sensitive, false)!
 		}
 	}
 	mut terms := []MemoryResultFilterTerm{}
@@ -87,6 +91,8 @@ fn (mode MemoryResultFilterMode) matches_text(text string, needle string) bool {
 		.starts_with { text.starts_with(needle) }
 		.exact { text == needle }
 		.regex { false }
+		.ends_with { text.ends_with(needle) }
+		.empty { text == '' }
 	}
 }
 

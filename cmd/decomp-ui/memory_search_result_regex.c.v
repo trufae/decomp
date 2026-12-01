@@ -20,12 +20,13 @@ struct MemoryResultRegex {
 	context voidptr
 }
 
-fn compile_memory_result_regex(pattern string, case_sensitive bool) !MemoryResultRegex {
+fn compile_memory_result_regex(pattern string, case_sensitive bool, whole_cell bool) !MemoryResultRegex {
 	if pattern.len > 4096 { return error('The filter expression is too long.') }
 	mut code := 0
 	mut offset := uint(0)
-	flags := u32(C.PCRE2_UTF | C.PCRE2_UCP | C.PCRE2_DOTALL) |
+	mut flags := u32(C.PCRE2_UTF | C.PCRE2_UCP | C.PCRE2_DOTALL) |
 		if case_sensitive { u32(0) } else { u32(C.PCRE2_CASELESS) }
+	if whole_cell { flags |= u32(C.PCRE2_ANCHORED | C.PCRE2_ENDANCHORED) }
 	compiled := C.pcre2_compile_8(pattern.str, uint(pattern.len), flags, &code, &offset, unsafe { nil })
 	if compiled == unsafe { nil } {
 		mut buffer := [256]u8{}

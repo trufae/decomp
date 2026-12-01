@@ -8,6 +8,7 @@ struct MemorySearchTable {
 mut:
 	text         string
 	filter_error string
+	rules        []MemoryColumnRule
 	column       MemorySearchColumn
 	descending   bool
 	loading      bool
@@ -22,7 +23,11 @@ fn (table &MemorySearchTable) active() bool {
 }
 
 fn (table &MemorySearchTable) customized() bool {
-	return table.column != .search_order || table.text.trim_space() != ''
+	return table.column != .search_order || table.has_filter()
+}
+
+fn (table &MemorySearchTable) has_filter() bool {
+	return table.text.trim_space() != '' || table.rules.len > 0
 }
 
 fn (table &MemorySearchTable) load_requested() bool {
@@ -40,7 +45,7 @@ fn (view &MemorySearchView) show_match_table() bool {
 
 fn (mut view MemorySearchView) refresh_match_table() {
 	if !view.table.active() { return }
-	filter := view.filter_options.compile(view.table.text) or {
+	filter := view.compile_match_filters() or {
 		view.fail_match_filter(err.msg())
 		return
 	}
@@ -48,7 +53,7 @@ fn (mut view MemorySearchView) refresh_match_table() {
 	view.project_match_table(&filter)
 }
 
-fn (mut view MemorySearchView) project_match_table(filter &MemoryResultFilter) {
+fn (mut view MemorySearchView) project_match_table(filter &MemorySearchFilters) {
 	mut rows := []ServiceMemoryBytes{}
 	for row in view.matches_with_directions(view.all_bulk_matches()) {
 		matched := filter.row_is_match(row) or {
@@ -107,7 +112,7 @@ fn (mut app Workbench) update_memory_match_table() {
 		view.keep_visible_match_selection()
 		return
 	}
-	filter := view.filter_options.compile(view.table.text) or {
+	filter := view.compile_match_filters() or {
 		view.fail_match_filter(err.msg())
 		return
 	}

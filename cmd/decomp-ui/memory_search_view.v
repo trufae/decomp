@@ -12,7 +12,7 @@ const memory_search_actions_width = 884.0
 const memory_search_output_width = 620.0
 const memory_search_pager_width = 424.0
 const memory_search_filter_height = 34.0
-const memory_search_filter_settings_width = 440.0
+const memory_search_filter_settings_width = 560.0
 const memory_search_column_option_height = 32.0
 
 fn memory_search_field(id string, hint string, title string, value string, frame ui2.Rect, enabled bool) ui2.Element {
@@ -386,7 +386,7 @@ fn (app &Workbench) memory_search_panel(frame ui2.Rect) ui2.Element {
 	results_height := if view.show_match_table() {
 		columns := memory_search_column_frames(view.columns.visible(), width - 24 - memory_search_select_width)
 		memory_result_filter_controls_height(width) + view.match_filter_settings_height(width) +
-			view.match_column_options_height(width) + 2 * columns.last().frame.y +
+			view.column_filter_height(width) + view.match_column_options_height(width) + 2 * columns.last().frame.y +
 			if width < memory_search_output_width { 31.0 } else { 0.0 }
 	} else {
 		0.0
@@ -632,7 +632,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		'${view.selected_matches.len} selected'
 	} else if view.note != '' {
 		view.note
-	} else if view.table.active() && view.table.text.trim_space() != '' {
+	} else if view.table.active() && view.table.has_filter() {
 		'${visible_count} filtered ${if visible_count == 1 { 'match' } else { 'matches' }}'
 	} else if view.table.active() {
 		'${visible_count} sorted ${if visible_count == 1 { 'match' } else { 'matches' }}'
@@ -661,7 +661,8 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	} else {
 		0.0
 	}
-	columns_y := settings_y + view.match_filter_settings_height(width)
+	rules_y := settings_y + view.match_filter_settings_height(width)
+	columns_y := rules_y + view.column_filter_height(width)
 	list_y := columns_y + view.match_column_options_height(width)
 	list_frame := ui2.rect(12, list_y, width - 24, math.max(height - list_y - 12, 1))
 	if view.show_recent {
@@ -701,6 +702,9 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		if view.show_filter_menu {
 			children << view.match_filter_settings(width, settings_y, ready)
 		}
+		if view.column_filter.open {
+			children << view.memory_column_filter_panel(width, rules_y, ready)
+		}
 		if view.show_columns {
 			children << view.match_column_options(width, columns_y, ready)
 		}
@@ -736,7 +740,7 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 	title := if view.table.loading { 'Cancel Loading' } else { 'Clear Filter' }
 	button_x := width - button_width - 102
 	stack := width < memory_search_filter_settings_width
-	settings_x := if stack { 12.0 } else { button_x - 116 }
+	settings_x := if stack { 12.0 } else { button_x - 232 }
 	settings_y := if stack { y + 34 } else { y }
 	text_end := if stack { button_x } else { settings_x }
 	hint := if view.filter_options.mode == .regex {
@@ -766,6 +770,8 @@ fn (view &MemorySearchView) match_filter_controls(width f64, y f64, enabled bool
 			view.show_columns, enabled && !view.busy),
 		workspace_button('memory-search-filter-options', 'Filter Options', ui2.rect(settings_x, settings_y,
 			110, 28), view.show_filter_menu, enabled && !view.busy),
+		workspace_button('memory-search-rule-panel', 'Column Filters', ui2.rect(settings_x + 116, settings_y,
+			110, 28), view.column_filter.open || view.table.rules.len > 0, enabled && !view.busy),
 	]
 }
 

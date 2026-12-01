@@ -124,6 +124,7 @@ mut:
 	table             MemorySearchTable
 	filter_options    MemoryResultFilterOptions
 	show_filter_menu  bool
+	column_filter     MemoryColumnFilterView
 	columns           MemorySearchColumnPreferences
 	show_columns      bool
 	show_highlights   bool = true
@@ -149,6 +150,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.selected_matches.clear()
 	view.removed_matches.clear()
 	view.table = MemorySearchTable{}
+	view.column_filter = MemoryColumnFilterView{ open: view.column_filter.open }
 	view.highlighted_bulk.clear()
 	view.highlight_ranges.clear()
 	view.highlights_dirty = false
@@ -475,10 +477,12 @@ fn (mut app Workbench) handle_memory_search_event(event string) bool {
 			app.memory_search.table.column = .search_order
 			app.memory_search.table.descending = false
 			app.memory_search.table.export_path = ''
+			app.memory_search.table.rules = []
 		}
 		return true
 	}
 	if app.memory_search.busy { return true }
+	if app.handle_memory_column_filter(event) { return true }
 	if app.handle_memory_result_filter_options(event) { return true }
 	if app.handle_memory_result_export(event) { return true }
 	if event.starts_with(memory_search_sort_prefix) {

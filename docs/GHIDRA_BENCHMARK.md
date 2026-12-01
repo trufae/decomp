@@ -399,6 +399,13 @@ and a regular expression with a lookbehind. Decomp also reported an invalid
 expression and restored the original result page after clearing the filter.
 [Ghidra table filter options](https://ghidra.re/ghidra_docs/GhidraClass/Beginner/Introduction_to_Ghidra_Student_Guide.html)
 
+**Column Filters** in Decomp's native `-prod` UI and Ghidra 12.2's table
+returned the same rows for an address-prefix rule and a mixed AND/OR
+expression across 602 ELF matches. Decomp also verified that applying
+rules preserves the original page, that column rules combine with the
+general text filter, and that draft edits leave the applied rules in use.
+[Ghidra column filter model](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Framework/Docking/src/main/java/docking/widgets/table/columnfilter/ColumnBasedTableFilter.java)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at
