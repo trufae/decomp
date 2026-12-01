@@ -292,6 +292,12 @@ queries and skipped patterns with a byte outside the selection. Decomp's
 Memory view selects one contiguous range within a mapping.
 [Ghidra selection-only search](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L120)
 
+**Remove selected** was verified in Decomp's native `-prod` UI and against
+Ghidra 12.2's memory search results model on a 103-match ELF fixture. Both
+started with 103 matches, left 101 after removing the first two, and restored
+all 103 on a fresh search. Decomp also kept removed rows hidden when paging.
+[Ghidra result deletion](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L364)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

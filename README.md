@@ -319,7 +319,10 @@ For text and numeric formats, **Match value** decodes the bytes found using
 the selected encoding, width, signedness, and byte order. Text values show
 control characters and backslashes as escapes.
 Select a result to open its first byte in **Memory**. **Back** returns to the
-result list. **Recent** recalls up to eight searches from the current binary
+result list. Use the row checkboxes and **Remove selected** to trim the
+current result set. Removals stay in effect while paging. **Search** rebuilds
+the results, and **Find Next** or **Find Previous** can add a hit back.
+**Recent** recalls up to eight searches from the current binary
 session. Select an entry to restore its pattern, format options, range, and
 alignment, then select **Search** to run it again.
 

@@ -98,6 +98,52 @@ fn test_memory_search_history_records_successful_first_pages() {
 	assert app.memory_search.recent.len == 1
 }
 
+fn test_removing_memory_matches_preserves_pages_and_resets_on_new_search() {
+	mut app := Workbench{ format: 'ELF', page: .memory_search }
+	page := ServiceMemorySearch{
+		matches: [ServiceMemoryBytes{ address: '0x1000' }, ServiceMemoryBytes{ address: '0x1001' }]
+		next:    '0x1002'
+	}
+	app.memory_search.pattern = '90'
+	app.memory_search.result = page
+	app.memory_search.find_match = page.matches[0]
+	assert app.memory_search.visible_match_addresses() == ['0x1000', '0x1001']
+	assert app.handle_memory_search_event('memory-search-select-all')
+	assert app.memory_search.selected_matches.len == 2
+	assert app.handle_memory_search_event('memory-search-select:0x1001')
+	assert app.handle_memory_search_event('memory-search-remove-selected')
+	assert app.memory_search.visible_match_addresses() == ['0x1001']
+	assert app.memory_search.find_match.address == ''
+	assert app.memory_search.result.next == '0x1002'
+
+	assert app.handle_memory_search_event('memory-search-select:0x1000')
+	assert app.memory_search.selected_matches.len == 0
+	assert app.handle_memory_search_event('memory-search-select:0x1001')
+	app.request_memory_search(.next)
+	app.receive_memory_search(Update{
+		memory_search: ServiceMemorySearch{ matches: [ServiceMemoryBytes{ address: '0x1002' }] }
+	})
+	assert app.memory_search.selected_matches.len == 0
+	assert app.handle_memory_search_event('memory-search-select-all')
+	assert app.handle_memory_search_event('memory-search-remove-selected')
+	assert app.memory_search.visible_match_addresses().len == 0
+	assert app.memory_search.previous.len == 1
+	app.request_memory_search(.previous)
+	app.receive_memory_search(Update{ memory_search: page })
+	assert app.memory_search.visible_match_addresses() == ['0x1001']
+
+	app.memory_search.find_from = '0x0fff'
+	app.request_memory_search(.find_next)
+	app.receive_memory_search(Update{
+		memory_search: ServiceMemorySearch{ matches: [page.matches[0]] }
+	})
+	assert app.memory_search.visible_match_addresses() == ['0x1000', '0x1001']
+	assert app.memory_search.removed_matches.len == 1
+	app.request_memory_search(.first)
+	app.receive_memory_search(Update{ memory_search: page })
+	assert app.memory_search.removed_matches.len == 0
+}
+
 fn test_selection_only_retains_manual_bounds_and_saves_the_selected_range() {
 	mut app := Workbench{
 		format: 'ELF'
