@@ -85,7 +85,8 @@ fn finish_exploration(img &image.Image, ctx &DiscoveryContext, mut f Function, w
 	for i in 0 .. f.calls.len {
 		origin := f.calls[i].argument_origin
 		if origin == 0 { continue }
-		for b in f.blocks {
+		for bi in 0 .. f.blocks.len {
+			b := &f.blocks[bi]
 			if b.address <= f.calls[i].address && f.calls[i].address < b.end_address && origin < b.address {
 				f.calls[i].heuristic = true
 				f.diagnostics << '0x${f.calls[i].address:x}: argument-dependent noreturn cut crosses a join; retained as a heuristic'
@@ -99,12 +100,14 @@ fn finish_exploration(img &image.Image, ctx &DiscoveryContext, mut f Function, w
 	}
 	f.calls.sort(a.address < b.address)
 	mut live_calls := []Call{}
-	for call in f.calls {
-		for block in f.blocks {
-			if call.address >= block.address && call.address < block.end_address {
-				live_calls << call.clone()
-				break
-			}
+	mut bi := 0
+	for i in 0 .. f.calls.len {
+		call := &f.calls[i]
+		// Calls and blocks are sorted by address. Skip blocks ending before the call.
+		for bi < f.blocks.len && f.blocks[bi].end_address <= call.address { bi++ }
+		if bi == f.blocks.len { break }
+		if f.blocks[bi].address <= call.address {
+			live_calls << call.clone()
 		}
 	}
 	f.calls = live_calls

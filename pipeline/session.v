@@ -216,7 +216,8 @@ pub fn (s &Session) select(name &string, address u64, has_address bool) !int {
 
 pub fn (s &Session) function_rows(filter &string) []FunctionRow {
 	mut rows := []FunctionRow{}
-	for f in s.program.functions {
+	for i in 0 .. s.program.functions.len {
+		f := &s.program.functions[i]
 		if filter.len > 0 && !f.name.to_lower().contains(filter.to_lower()) && !f.demangled.to_lower().contains(filter.to_lower()) && !f.c_name.to_lower().contains(filter.to_lower()) {
 			continue
 		}
@@ -224,7 +225,8 @@ pub fn (s &Session) function_rows(filter &string) []FunctionRow {
 		if f.noreturn { flags << 'noreturn' }
 		if f.import_thunk { flags << 'import-thunk' }
 		if f.diagnostics.len > 0 { flags << 'diagnostics' }
-		for b in f.blocks {
+		for bi in 0 .. f.blocks.len {
+			b := &f.blocks[bi]
 			if b.end == .indirect_jump && 'unresolved-jump' !in flags { flags << 'unresolved-jump' }
 			if b.end == .invalid && 'invalid-code' !in flags { flags << 'invalid-code' }
 		}

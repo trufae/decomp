@@ -133,6 +133,35 @@ fn test_macho_metadata() {
 	assert img.mappings.len == 1
 }
 
+fn test_macho_constants_in_executable_segment_are_data() {
+	header := macho_fixture()
+	mut bytes := header[..104].clone()
+	bytes << []u8{len: 280}
+	put32(mut bytes, 20, 256)
+	put32(mut bytes, 36, 232)
+	put64(mut bytes, 64, u64(bytes.len))
+	put64(mut bytes, 80, u64(bytes.len))
+	put32(mut bytes, 96, 2)
+	for i, c in '__text'.bytes() { bytes[104 + i] = c }
+	put64(mut bytes, 136, 0x100000120)
+	put64(mut bytes, 144, 4)
+	put32(mut bytes, 152, 0x120)
+	put32(mut bytes, 168, 0x80000400)
+	for i, c in '__const'.bytes() { bytes[184 + i] = c }
+	put64(mut bytes, 216, 0x100000124)
+	put64(mut bytes, 224, 4)
+	put32(mut bytes, 232, 0x124)
+	put32(mut bytes, 264, 0x80000028)
+	put32(mut bytes, 268, 24)
+	put64(mut bytes, 272, 0x120)
+	put32(mut bytes, 0x120, 0xd65f03c0)
+	put32(mut bytes, 0x124, 0xd65f03c0)
+	img := parse(bytes)!
+	assert img.is_executable(img.entry)
+	assert !img.is_executable(img.entry + 4)
+	assert img.read_u32(img.entry + 4)? == 0xd65f03c0
+}
+
 fn test_truncated_headers_do_not_panic() {
 	elf := elf_fixture()
 	pe := pe_fixture()

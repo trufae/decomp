@@ -130,7 +130,7 @@ fn (mut app Workbench) request_selection() {
 }
 
 fn (app &Workbench) unsupported_architecture() bool {
-	return app.architecture != '' && app.architecture != 'x86_64'
+	return app.architecture != '' && app.architecture !in ['x86_64', 'aarch64']
 }
 
 fn (mut app Workbench) collect_updates() {
@@ -144,9 +144,9 @@ fn (mut app Workbench) collect_updates() {
 				app.filter_functions(app.filter)
 				if app.functions.len == 0 {
 					if app.unsupported_architecture() {
-						app.status = 'Open an x86-64 binary to analyze functions.'
-						app.listing_note = 'Disassembly requires an x86-64 binary.'
-						app.code_note = 'Decompilation requires an x86-64 binary.'
+						app.status = 'Open an x86-64 or ARM64 binary to analyze functions.'
+						app.listing_note = 'Disassembly requires an x86-64 or ARM64 binary.'
+						app.code_note = 'Decompilation requires an x86-64 or ARM64 binary.'
 					} else {
 						app.status = 'No functions discovered for ${app.architecture}.'
 						app.listing_note = app.status
