@@ -357,6 +357,13 @@ Memory pages. Turning highlighting off and on preserved the results.
 Removing the match spanning the page boundary cleared its exclusive byte.
 [Ghidra Highlight Search Options](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm)
 
+In **Code**, Decomp's native `-prod` disassembly highlighted the same two
+instruction bytes returned by Ghidra 12.2 when searching for `c0 c3`. The
+match starts at the second byte of `xor eax, eax` and continues into `ret`.
+The native check read the rendered byte styles and verified that toggling
+highlights and removing the match cleared the styling.
+[Ghidra listing byte highlighter](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemoryMatchHighlighter.java)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

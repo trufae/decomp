@@ -1,6 +1,7 @@
 module main
 
 import ui2
+import math
 
 const code_font_size = 12.0
 
@@ -25,9 +26,10 @@ fn code_theme() ui2.CodeEditorTheme {
 }
 
 struct CodeHighlighter {
-	text  string
-	theme ui2.CodeEditorTheme
-	base  ui2.TextStyle
+	text    string
+	theme   ui2.CodeEditorTheme
+	base    ui2.TextStyle
+	matches []MemorySelection
 mut:
 	runs  []ui2.TextRun
 	kind  ui2.CodeTokenKind
@@ -58,11 +60,16 @@ fn (mut out CodeHighlighter) flush() {
 }
 
 fn highlight_code(text string, kind UpdateKind) CodeDocument {
+	return highlight_code_with_matches(text, kind, [])
+}
+
+fn highlight_code_with_matches(text string, kind UpdateKind, matches []MemorySelection) CodeDocument {
 	theme := code_theme()
 	mut out := CodeHighlighter{
-		text:  text
-		theme: theme
-		base:  ui2.TextStyle{
+		text:    text
+		theme:   theme
+		matches: matches
+		base:    ui2.TextStyle{
 			...ui2.code_editor_text_style(ui2.CodeEditorConfig{ font_size: code_font_size, theme: theme })
 			valign: .middle
 			lines:  1
@@ -112,10 +119,14 @@ fn highlight_assembly_line(text string, start int, end int, mut out CodeHighligh
 	address_end := code_word_end(text, i, end)
 	instruction := address_end > i + 2 && text[i..i + 2] == '0x'
 	if instruction {
+		address_start := i
 		out.emit(address_end, .attribute)
 		bytes_start := skip_code_space(text, address_end, end)
 		out.emit(bytes_start, .plain)
 		i = code_word_end(text, bytes_start, end)
+		if out.matches.len > 0 {
+			out.mark_instruction_matches(text[address_start..address_end], bytes_start, i)
+		}
 		out.emit(i, .comment)
 		// The listing puts the address and encoded bytes before the Intel instruction.
 		for i < end {
@@ -156,6 +167,32 @@ fn highlight_assembly_line(text string, start int, end int, mut out CodeHighligh
 		}
 		out.emit(word_end, kind)
 		i = word_end
+	}
+}
+
+fn (mut out CodeHighlighter) mark_instruction_matches(address_text string, bytes_start int, bytes_end int) {
+	address := parse_memory_address(address_text) or { return }
+	length := bytes_end - bytes_start
+	if length == 0 || length % 2 != 0 || u64(length / 2) > ~u64(0) - address { return }
+	end := address + u64(length / 2)
+	first := first_memory_overlap(out.matches, address, false)
+	for i in first .. out.matches.len {
+		range := out.matches[i]
+		if range.file || range.start >= end { break }
+		start_offset := bytes_start + 2 * int(math.max(address, range.start) - address)
+		end_offset := bytes_start + 2 * int(math.min(end, range.end) - address)
+		out.emit(start_offset, .comment)
+		out.flush()
+		out.runs << ui2.TextRun{
+			text:  out.text[start_offset..end_offset]
+			style: ui2.TextStyle{
+				...out.base
+				color:            memory_match_fg
+				background_color: memory_match_bg
+			}
+		}
+		out.start = end_offset
+		out.end = end_offset
 	}
 }
 

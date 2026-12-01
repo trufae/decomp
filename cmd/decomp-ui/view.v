@@ -233,8 +233,9 @@ fn build() ui2.Element {
 				actions << workspace_button('references-selection', 'Find References',
 					ui2.rect(first_width - 117, 3, 109, 27), false, !app.references.busy)
 			}
+			listing := app.memory_search.highlight_listing(app.listing)
 			children << code_panel('listing-${selection}', 'Disassembly',
-				ui2.rect(main_x, body_y, first_width, first_height), app.listing,
+				ui2.rect(main_x, body_y, first_width, first_height), listing,
 				if app.listing.text != '' {
 					''
 				} else if app.listing_note != '' {

@@ -125,6 +125,7 @@ mut:
 	highlighted_bulk  map[string]MemorySelection
 	highlight_ranges  []MemorySelection
 	highlights_dirty  bool
+	listing_highlight CodeDocument
 }
 
 fn (mut view MemorySearchView) clear_results() {
@@ -145,6 +146,7 @@ fn (mut view MemorySearchView) clear_results() {
 	view.highlighted_bulk.clear()
 	view.highlight_ranges.clear()
 	view.highlights_dirty = false
+	view.listing_highlight = CodeDocument{}
 }
 
 fn (mut view MemorySearchView) use_selection(selection []MemorySelection) {
