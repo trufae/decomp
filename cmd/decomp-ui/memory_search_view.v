@@ -185,7 +185,7 @@ fn (view &MemorySearchView) selectable_match_row(hit &ServiceMemoryBytes, id str
 
 fn (view &MemorySearchView) match_list(frame ui2.Rect, matches []ServiceMemoryBytes) ui2.Element {
 	width := frame.width - memory_search_select_width
-	columns := memory_search_columns(width, view.encoding.numeric() || view.encoding.text())
+	columns := memory_search_columns(width, matches.any(it.value != ''))
 	header_height := 25.0
 	mut header := [
 		label('Address', 10, 0, columns.bytes_x - 20, header_height, 12, muted, true),
@@ -366,7 +366,12 @@ fn memory_search_options_height(encoding MemorySearchEncoding) f64 {
 fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2.Element, f64) {
 	narrow := width < memory_search_narrow_width
 	offset := if narrow { 34.0 } else { 0.0 }
-	range_y := y + 72 + offset + memory_search_preview_height
+	preview_bottom := y + 72 + offset + memory_search_preview_height
+	can_combine := view.can_combine()
+	show_combine := can_combine && view.combine_menu
+	menu_columns := if width >= 624 { 5 } else { 2 }
+	menu_height := if show_combine { f64((5 + menu_columns - 1) / menu_columns) * 34 } else { 0.0 }
+	range_y := preview_bottom + menu_height
 	range_width := (width - 31) / 2
 	can_search := ready && view.pattern != '' && view.has_code_types()
 	selection_only := view.selection_scope.len > 0
@@ -397,11 +402,18 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 	]
 	children << [
 		memory_search_field(memory_search_pattern_id, pattern_hint, 'Byte pattern', view.pattern,
-			ui2.rect(12, y + 36 + offset, width - 97, 32), ready),
+			ui2.rect(12, y + 36 + offset, width - if can_combine { 199 } else { 97 }, 32), ready),
 		workspace_button('memory-search-run', 'Search', ui2.rect(width - 78, y + 36 + offset, 66, 32), true,
 			can_search),
 		view.pattern_preview(ui2.rect(12, y + 72 + offset, width - 24, memory_search_preview_height - 4)),
 	]
+	if can_combine {
+		children << workspace_button('memory-search-combine', 'Combine…',
+			ui2.rect(width - 180, y + 36 + offset, 96, 32), show_combine, ready)
+	}
+	if show_combine {
+		children << memory_search_combine_actions(width, preview_bottom, menu_columns, can_search)
+	}
 	if view.selection_scope.len > 1 {
 		children << ui2.Element{
 			...label('${view.selection_scope.len} selected address ranges', 12, range_y,
@@ -419,6 +431,25 @@ fn (view &MemorySearchView) search_controls(width f64, y f64, ready bool) ([]ui2
 		]
 	}
 	return children, range_y + 59
+}
+
+fn memory_search_combine_actions(width f64, y f64, columns int, enabled bool) []ui2.Element {
+	button_width := math.min(114, (width - 24 - f64(columns - 1) * 6) / f64(columns))
+	titles := ['Union', 'Intersection', 'Symmetric Diff', 'Current Only', 'New Only']
+	actions := ['add', 'intersect', 'xor', 'current', 'new']
+	hints := ['Keep matches from either search.', 'Keep only addresses found by both searches.',
+		'Keep addresses found by exactly one search.', 'Keep current matches the new search missed.',
+		'Keep new matches that are absent from the current results.']
+	mut buttons := []ui2.Element{cap: titles.len}
+	for i, title in titles {
+		buttons << ui2.Element{
+			...workspace_button('memory-search-combine:${actions[i]}', title,
+				ui2.rect(12 + f64(i % columns) * (button_width + 6), y + f64(i / columns) * 34,
+					button_width, 28), false, enabled)
+			tooltip: hints[i]
+		}
+	}
+	return buttons
 }
 
 fn (app &Workbench) memory_search_options(width f64, y f64, ready bool) ([]ui2.Element, f64) {
@@ -509,7 +540,13 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 	action_y := status_y + if stack_actions { 31.0 } else { 0.0 }
 	stack_pager := show_results && has_bulk && width < memory_search_pager_width
 	pager_y := action_y + if stack_pager { 31.0 } else { 0.0 }
-	note := if view.busy {
+	note := if view.merge.operation != .replace {
+		if view.merge.cancelled {
+			'Cancelling search combination…'
+		} else {
+			'Combining searches…'
+		}
+	} else if view.busy {
 		'Searching mapped bytes…'
 	} else if view.show_recent {
 		'Recent searches'
@@ -542,8 +579,13 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 		remove_x := width - if has_bulk && !stack_pager { 268 } else { 144 }
 		children << workspace_button('memory-search-make-selection', 'Select in Memory',
 			ui2.rect(remove_x - 130, action_y, 124, 26), false, ready && view.selected_matches.len > 0)
-		children << workspace_button('memory-search-remove-selected', 'Remove selected', ui2.rect(remove_x, action_y, 132, 26),
-			false, ready && view.selected_matches.len > 0)
+		if view.merge.operation != .replace {
+			children << workspace_button('memory-search-combine-cancel', 'Cancel Combine',
+				ui2.rect(remove_x, action_y, 132, 26), false, !view.merge.cancelled)
+		} else {
+			children << workspace_button('memory-search-remove-selected', 'Remove selected',
+				ui2.rect(remove_x, action_y, 132, 26), false, ready && view.selected_matches.len > 0)
+		}
 		if has_bulk {
 			children << workspace_button('memory-search-prev', 'Previous', ui2.rect(width - 132, pager_y, 66, 26),
 				false, ready && view.previous.len > 0)

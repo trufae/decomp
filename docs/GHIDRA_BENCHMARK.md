@@ -316,6 +316,23 @@ UI kept the query and checked rows when hiding the controls. Paging,
 directional find, and recent searches remained available in the compact layout.
 [Ghidra Search Memory actions](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm)
 
+The native `-prod` UI and Ghidra 12.2's memory search combiner returned
+identical addresses and match lengths for five set operations on an ELF
+fixture. The two queries produced 600 one-byte matches and 599 two-byte
+matches, including 300 shared addresses. Both inputs spanned multiple
+Decomp requests. Decomp replayed the applied query across pages while the
+new query was being edited and paged the completed result separately.
+
+| Combine action | Matching result rows |
+| --- | ---: |
+| Union | 899 |
+| Intersection | 300 |
+| Symmetric difference | 599 |
+| Current only | 300 |
+| New only | 299 |
+
+[Ghidra memory search combiner](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/combiner/Combiner.java)
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

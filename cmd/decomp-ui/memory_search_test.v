@@ -112,8 +112,8 @@ fn test_recent_memory_searches_keep_distinct_settings_and_reload_the_query() {
 	assert view.preview.bytes == ''
 	assert view.preview_revision == 1
 	assert !view.show_recent
-	assert view.result.matches.len == 0
-	assert view.previous.len == 0
+	assert view.result.matches.len == 1
+	assert view.previous == ['0x9999']
 	view.remember_search()
 	assert view.recent.first().hex_byte_order == 'little'
 	view.pattern = '5678'

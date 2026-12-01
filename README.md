@@ -338,8 +338,16 @@ or before **Find from**. Opening Search Memory starts from the current
 workbench location. Found addresses accumulate above the bulk results, with
 the latest hit highlighted at the top. Revisiting a match or paging through
 bulk results keeps one row per address. Select any hit to inspect it in
-**Memory**. A fresh search or changed query clears the accumulated hits.
+**Memory**. A fresh search replaces the accumulated hits.
 Searches stop at the range boundaries.
+
+To combine searches, run the first query, edit the query, then open
+**Combine…** next to **Search**. Choose **Union**, **Intersection**,
+**Symmetric Diff**, **Current Only**, or **New Only**. These actions use
+every page and compare matches by their starting address. The current set
+includes directional hits and reflects any rows you removed. Union and
+intersection retain the longer match at a shared address. **Cancel Combine**
+keeps the current results, and **Search** replaces them with the new query.
 
 From **Code** or **Memory**, press **F3** or **Shift+F3** to repeat the last
 completed memory search forward or backward from the current location.
