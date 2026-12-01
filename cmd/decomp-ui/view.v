@@ -106,7 +106,13 @@ fn (mut app Workbench) function_panel(frame ui2.Rect) ui2.Element {
 			}
 		) or { panic(err) }
 	} else {
-		message := if app.functions.len > 0 { 'No matching functions' } else { 'No functions' }
+		message := if app.functions.len > 0 {
+			'No matching functions'
+		} else if app.unsupported_architecture() {
+			'Unsupported architecture'
+		} else {
+			'No functions'
+		}
 		children << label(message, 12, 81, frame.width - 24, 25, 13, muted, false)
 	}
 	return panel(frame, children)

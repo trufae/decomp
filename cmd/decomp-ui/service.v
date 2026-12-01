@@ -205,6 +205,9 @@ fn analyze_file(cli string, path string, requests chan string, updates chan Upda
 		architecture: info.architecture
 		functions:    functions
 	})
+	if functions.len == 0 {
+		return
+	}
 	for !cancelled(cancel) {
 		address := <-requests or { break }
 		listing := service.view('disasm', .disassembly, address)

@@ -45,6 +45,9 @@ revisions and regeneration instructions.
 
 ## Try it
 
+The demo needs to be an x86-64 binary. On Apple Silicon, add `-arch x86_64`
+to the `cc` command below.
+
 ```sh
 mkdir -p build
 cc -O2 -g tests/fixtures/project_fixture.c -o build/demo
@@ -74,7 +77,8 @@ text; the writer emits results in address order in bounded batches.
 
 The optional desktop workbench shows a searchable function browser next to the
 disassembly and C-like pseudocode. Type a name or virtual address to filter the
-list. Press Enter to open the first match.
+list. Press Enter to open the first match. The workbench runs on Apple Silicon
+and analyzes x86-64 binaries, including the demo built above.
 
 Install ui2 as a V module before building the workbench. [ui2 installation instructions](https://github.com/vlang/ui2#requirements)
 
