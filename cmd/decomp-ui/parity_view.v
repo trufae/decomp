@@ -80,7 +80,7 @@ fn workspace_tabs(page WorkbenchPage, y f64, width f64) ui2.Element {
 		buttons << if tab.page == .memory_search {
 			ui2.Element{
 				...button
-				tooltip: 'From Code or Memory, press F3 or Shift+F3 to repeat the last memory search.'
+				tooltip: 'From Code or Memory, press S to open Search Memory. Press F3 or Shift+F3 to repeat the last search.'
 			}
 		} else {
 			button

@@ -757,7 +757,7 @@ fn (app &Workbench) memory_search_results(width f64, height f64, status_y f64, r
 				label(if address == '' {
 					'Double-click a result to open it'
 				} else {
-					'Selected ${address}'
+					'Selected ${address} · Return to open'
 				},
 					119, open_y, width - 131, 28, 12, muted, false),
 			]

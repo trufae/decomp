@@ -265,6 +265,15 @@ the range boundary. Decomp exposes repeats from Code and Memory through
 **F3** and **Shift+F3**.
 [Ghidra repeat-search shortcuts](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L425)
 
+Ghidra 12.2 binds **S** to open Memory Search and **Enter** to follow a
+selected match. In Decomp's native `-prod` UI, **S** opened Search Memory
+and focused the byte pattern from both Code and Memory. **Return** in the
+pattern field ran the search. **Return** on the selected result opened
+`0x202160` in both tools. Decomp's function filter and memory address field
+received **S** as text while focused.
+[Ghidra search shortcut](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/features/base/memsearch/gui/MemorySearchPlugin.java),
+[Ghidra result navigation](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Features/Base/src/main/java/ghidra/util/table/GhidraTable.java)
+
 Decomp and Ghidra 12.2 returned identical addresses and bytes for all seven
 code-type queries on an x86-64 ELF fixture with decoded instructions, a
 four-byte data definition, and undefined bytes. The 20 hits across the queries

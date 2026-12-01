@@ -374,10 +374,10 @@ visible columns in table order. An ellipsis marks byte previews that end
 before the match does.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. Turn off **Open results on single click** in the search options to
-select a result without leaving the list. Double-click a row or use **Open Match**
-to inspect it. Decomp remembers the setting across launches. Check rows and
-choose **Select in Memory** to highlight their full byte ranges. Overlapping
-and adjacent matches merge. **Search selection**
+select a result without leaving the list. Press **Return**, double-click a row,
+or use **Open Match** to inspect it. Decomp remembers the setting across
+launches. Check rows and choose **Select in Memory** to highlight their full
+byte ranges. Overlapping and adjacent matches merge. **Search selection**
 searches those ranges and skips the gaps between them. Use the row checkboxes
 and **Remove selected** to trim the current result set. Removals stay in
 effect while paging. **Search** rebuilds
@@ -411,8 +411,10 @@ includes directional hits and reflects any rows you removed. Union and
 intersection retain the longer match at a shared address. **Cancel Combine**
 keeps the current results, and **Search** replaces them with the new query.
 
-From **Code** or **Memory**, press **F3** or **Shift+F3** to repeat the last
-completed memory search forward or backward from the current location.
+From **Code** or **Memory**, press **S** to open **Search Memory** and focus
+the pattern field. Use **Return** in that field to run the search. Press
+**F3** or **Shift+F3** to repeat the last completed memory search forward or
+backward from the current location.
 In Code, an instruction hit selects it in the listing. Other hits open in
 Memory. Use **Back** to return to the starting location.
 

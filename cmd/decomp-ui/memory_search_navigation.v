@@ -2,6 +2,7 @@ module main
 
 import os
 import time
+import ui2
 
 const memory_search_navigation_preference = 'memory-search-navigation'
 const memory_search_double_click_interval = u64(500 * time.millisecond)
@@ -28,6 +29,46 @@ fn (mut nav MemorySearchNavigation) activate(address string, repeated bool, now 
 fn (view &MemorySearchView) focused_match() string {
 	address := view.navigation.focused
 	return if address != '' && view.match_is_visible(address) { address } else { '' }
+}
+
+fn (app &Workbench) memory_search_key_action(event ui2.KeyEvent, focus string) string {
+	if event.cmd || event.ctrl || event.alt || event.shift || event.repeat
+		|| app.format == '' || app.memory_search.busy || app.go_to.open || app.function_tags.deleting
+		|| app.account_picker.open || app.model_picker.open {
+		return ''
+	}
+	if event.code == .s && app.page in [.code, .memory] && focus !in [filter_id, memory_address_id] {
+		return 'workspace-memory-search'
+	}
+	if event.code in [.enter, .kp_enter] && app.page == .memory_search && app.memory_search.navigation.double_click
+		&& !app.memory_search.show_recent {
+		address := app.memory_search.focused_match()
+		if address != '' && (focus == '' || focus == 'memory-search-hit:${address}') {
+			return 'memory-search-open-match'
+		}
+	}
+	return ''
+}
+
+fn (mut app Workbench) handle_memory_search_key(event ui2.KeyEvent) bool {
+	if event.code !in [.s, .enter, .kp_enter] { return false }
+	action := app.memory_search_key_action(event, ui2.focused_id())
+	if action == '' || !app.handle_workbench_event(action) { return false }
+	if action == 'workspace-memory-search' {
+		app.memory_search.hide_search = false
+		app.memory_search.show_recent = false
+		ui2.after(0.015, focus_memory_search_pattern)
+	}
+	ui2.refresh()
+	return true
+}
+
+fn focus_memory_search_pattern() {
+	app := workbench
+	if app.page == .memory_search && !app.memory_search.busy && !app.memory_search.hide_search
+		&& !app.go_to.open && !app.account_picker.open && !app.model_picker.open {
+		ui2.focus(memory_search_pattern_id)
+	}
 }
 
 fn (mut app Workbench) load_memory_search_navigation() {
@@ -78,6 +119,10 @@ fn (mut app Workbench) handle_memory_search_navigation(event string) bool {
 	} $else {
 		view.navigation.last_click > 0 && now - view.navigation.last_click <= memory_search_double_click_interval
 	}
-	if view.navigation.activate(address, repeated, now) { app.open_memory_at(address) }
+	if view.navigation.activate(address, repeated, now) {
+		app.open_memory_at(address)
+	} else {
+		ui2.dismiss_keyboard()
+	}
 	return true
 }

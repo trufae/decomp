@@ -558,6 +558,10 @@ fn on_key(event ui2.KeyEvent) {
 		ui2.refresh()
 		return
 	}
+	if app.handle_memory_search_key(event) {
+		ui2.consume_key()
+		return
+	}
 	if event.code == .f3 && !event.cmd && !event.ctrl && !event.alt
 		&& !app.account_picker.open && !app.model_picker.open && app.request_memory_repeat(event.shift) {
 		ui2.consume_key()
@@ -704,6 +708,9 @@ fn main() {
 		app.open(os.args[1])
 	}
 	ui2.on_key_event(on_key)
+	$if macos && !ui2_custom_rendering ? {
+		ui2.on_window_ready(install_memory_search_keys)
+	}
 	ui2.on_drop(on_drop)
 	ui2.on_scroll(on_scroll)
 	// AppKit may terminate the process directly when the window closes.

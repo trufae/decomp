@@ -12,7 +12,7 @@ bin/decomp: $(shell find analysis arm64 cmd/decomp dataindex debuginfo discover 
 
 ui: bin/decomp bin/decomp-ui
 
-bin/decomp-ui: $(wildcard cmd/decomp-ui/*.v) v.mod
+bin/decomp-ui: $(wildcard cmd/decomp-ui/*.v cmd/decomp-ui/*.h) v.mod
 	mkdir -p bin
 	$(V) $(UIVFLAGS) -o $@ cmd/decomp-ui
 

@@ -2,6 +2,40 @@ module main
 
 import os
 import rand
+import ui2
+
+fn test_memory_search_open_key_works_in_code_and_memory_without_taking_text_focus() {
+	mut app := Workbench{ format: 'ELF', page: .code }
+	s := ui2.KeyEvent{ code: .s }
+	assert app.memory_search_key_action(s, filter_id) == ''
+	assert app.memory_search_key_action(s, ui2.code_editor_text_id('listing-0-0')) == 'workspace-memory-search'
+	assert app.memory_search_key_action(ui2.KeyEvent{ ...s, cmd: true }, '') == ''
+	assert app.memory_search_key_action(ui2.KeyEvent{ ...s, repeat: true }, '') == ''
+	app.page = .memory
+	assert app.memory_search_key_action(s, memory_address_id) == ''
+	assert app.memory_search_key_action(s, '') == 'workspace-memory-search'
+	app.page = .memory_search
+	assert app.memory_search_key_action(s, memory_search_pattern_id) == ''
+}
+
+fn test_memory_search_return_opens_the_focused_result_and_keeps_back_history() {
+	mut app := Workbench{ format: 'ELF', page: .memory_search }
+	app.memory_search.navigation.double_click = true
+	app.memory_search.result = ServiceMemorySearch{
+		matches: [ServiceMemoryBytes{ address: '0x1000', length: 1 }]
+	}
+	key := ui2.KeyEvent{ code: .enter }
+	assert app.memory_search_key_action(key, '') == ''
+	assert app.handle_workbench_event('memory-search-hit:0x1000')
+	assert app.memory_search_key_action(key, memory_search_pattern_id) == ''
+	assert app.memory_search_key_action(key, memory_search_filter_id) == ''
+	assert app.memory_search_key_action(ui2.KeyEvent{ code: .kp_enter }, 'memory-search-hit:0x1000') == 'memory-search-open-match'
+	action := app.memory_search_key_action(key, '')
+	assert action == 'memory-search-open-match'
+	assert app.handle_workbench_event(action)
+	assert app.page == .memory && app.memory.wanted? == 0x1000
+	assert app.history.back.last().page == .memory_search
+}
 
 fn test_memory_search_navigation_double_click_stays_on_same_row() {
 	mut nav := MemorySearchNavigation{ double_click: true }
