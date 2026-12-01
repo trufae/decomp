@@ -94,7 +94,7 @@ fn (s &Session) describe_memory_matches(result &MemorySearchResults) !MemorySear
 			unit:         if units[i].kind == '' { 'Undefined data' } else { units[i].text.clone() }
 			unit_address: if units[i].kind == '' { '' } else { '0x${units[i].address:x}' }
 		}
-		matches << MemoryBytes{ address: hit.address.clone(), hex: hit.hex.clone(), length: hit.length, context: context }
+		matches << MemoryBytes{ address: hit.address.clone(), hex: hit.hex.clone(), length: hit.length, value: hit.value.clone(), context: context }
 	}
 	return MemorySearchResults{ matches: matches, next: result.next.clone() }
 }

@@ -310,6 +310,9 @@ pointer and import slots, and saved types as **Defined Data**.
 Results include mapped zero-fill and stay within one mapped range per match.
 The results show exact labels and the instruction or data unit containing
 each match's first byte.
+For text and numeric formats, **Match value** decodes the bytes found using
+the selected encoding, width, signedness, and byte order. Text values show
+control characters and backslashes as escapes.
 Select a result to open its first byte in **Memory**. **Back** returns to the
 result list. **Recent** recalls up to eight searches from the current binary
 session. Select an entry to restore its pattern, format options, range, and
@@ -735,6 +738,8 @@ The optional `code_types` array selects `instruction`, `defined`, or
 Set `include_context` to return the label and containing code unit for each
 match when available. The `context` object includes `kind`, `unit`, and the
 optional `label` and `unit_address` fields.
+With this option, text and numeric matches also include a decoded `value`
+string.
 Use a positive integer `alignment` to constrain match addresses. It returns
 matching addresses and bytes in ascending address order. Pass the response's
 `next` address as `resume` with the same search parameters to continue.

@@ -22,6 +22,7 @@ pub:
 	address string
 	length  int
 	hex     string
+	value   string              @[omitempty]
 	context ?MemoryMatchContext @[omitempty]
 }
 

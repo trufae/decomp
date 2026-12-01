@@ -49,14 +49,18 @@ fn floating_memory_bits(text &string, single bool) !u64 {
 	return bits
 }
 
-fn numeric_memory_pattern(query &MemorySearch) ![]MaskedByte {
-	width := match query.encoding {
+fn numeric_memory_width(query &MemorySearch) int {
+	return match query.encoding {
 		'float' { 32 }
 		'double' { 64 }
 		else {
 			if query.width == 0 { 32 } else { query.width }
 		}
 	}
+}
+
+fn numeric_memory_pattern(query &MemorySearch) ![]MaskedByte {
+	width := numeric_memory_width(query)
 	if width !in [8, 16, 32, 64] { return error('Decimal width must be 8, 16, 32, or 64 bits.') }
 	if query.byte_order !in ['', 'little', 'big'] {
 		return error('Byte order must be little or big.')

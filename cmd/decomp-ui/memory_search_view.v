@@ -70,22 +70,39 @@ fn (view &MemorySearchView) pattern_preview(frame ui2.Rect) ui2.Element {
 
 struct MemorySearchColumns {
 	bytes_x    f64
+	value_x    f64
 	label_x    f64
 	unit_x     f64
 	row_height f64
 	compact    bool
+	has_value  bool
 }
 
-fn memory_search_columns(width f64) MemorySearchColumns {
-	if width < 600 {
-		return MemorySearchColumns{ bytes_x: 153, label_x: width, row_height: 49, compact: true }
+fn memory_search_columns(width f64, has_value bool) MemorySearchColumns {
+	minimum_width := if has_value { 700.0 } else { 600.0 }
+	if width < minimum_width {
+		return MemorySearchColumns{
+			bytes_x:    153
+			value_x:    width
+			label_x:    width
+			row_height: if has_value { 68 } else { 49 }
+			compact:    true
+			has_value:  has_value
+		}
 	}
-	label_x := math.min(width * 0.53, 510.0)
+	value_x := 155 + math.min((width - 155) * 0.26, 245.0)
+	label_x := if has_value {
+		value_x + 0.39 * (width - value_x)
+	} else {
+		math.min(width * 0.53, 510.0)
+	}
 	return MemorySearchColumns{
 		bytes_x:    155
+		value_x:    if has_value { value_x } else { label_x }
 		label_x:    label_x
 		unit_x:     label_x + 0.43 * (width - label_x)
 		row_height: memory_search_row_height
+		has_value:  has_value
 	}
 }
 
@@ -95,12 +112,23 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 	description := [context.label, context.unit].filter(it != '').join(' · ')
 	mut cells := [
 		memory_mono(hit.address, ui2.rect(10, 0, columns.bytes_x - 20, memory_search_row_height), accent, .left, true),
-		memory_mono(preview, ui2.rect(columns.bytes_x, 0, columns.label_x - columns.bytes_x - 10,
+		memory_mono(preview, ui2.rect(columns.bytes_x, 0, columns.value_x - columns.bytes_x - 10,
 			memory_search_row_height), text_fg, .left, false),
 	]
 	if columns.compact {
-		cells << label(description, 10, 26, frame.width - 20, 18, 12, muted, false)
+		if columns.has_value && hit.value != '' {
+			cells << [
+				label('Value', 10, 26, 41, 18, 12, muted, false),
+				memory_mono(hit.value, ui2.rect(55, 26, frame.width - 65, 18), text_fg, .left, false),
+			]
+		}
+		context_y := if columns.has_value { 45.0 } else { 26.0 }
+		cells << label(description, 10, context_y, frame.width - 20, 18, 12, muted, false)
 	} else {
+		if columns.has_value {
+			cells << memory_mono(hit.value, ui2.rect(columns.value_x, 0, columns.label_x - columns.value_x - 10,
+				memory_search_row_height), text_fg, .left, false)
+		}
 		cells << [
 			label(context.label, columns.label_x, 0, columns.unit_x - columns.label_x - 10,
 				memory_search_row_height, 12, text_fg, false),
@@ -114,12 +142,18 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 		description
 	}
 	caption := '${hit.address}, ${hit.length} bytes, ${preview}.'
+	value_hint := if hit.value == '' { '' } else { 'Match value ${hit.value}' }
+	details := [value_hint, hint].filter(it != '')
 	return ui2.Element{
 		...ui2.button_view(id, frame, ui2.BoxStyle{ bg: bg }, cells)
 		enabled:             enabled
-		accessibility_label: '${caption}${if hint != '' { ' ${hint}.' } else { '' }} Open in Memory.'
-		tooltip:             'Open ${hit.address} in Memory${if hint != '' {
-			'\n${hint}'
+		accessibility_label: '${caption} ${if details.len > 0 {
+			details.join('. ') + '. '
+		} else {
+			''
+		}}Open in Memory.'
+		tooltip:             'Open ${hit.address} in Memory${if details.len > 0 {
+			'\n' + details.join('\n')
 		} else {
 			''
 		}}'
@@ -127,13 +161,17 @@ fn memory_search_match_row(hit &ServiceMemoryBytes, id string, frame ui2.Rect, c
 }
 
 fn (view &MemorySearchView) match_list(frame ui2.Rect) ui2.Element {
-	columns := memory_search_columns(frame.width)
+	columns := memory_search_columns(frame.width, view.encoding.numeric() || view.encoding.text())
 	header_height := 25.0
 	mut header := [
 		label('Address', 10, 0, columns.bytes_x - 20, header_height, 12, muted, true),
-		label('Bytes', columns.bytes_x, 0, columns.label_x - columns.bytes_x, header_height, 12, muted, true),
+		label('Bytes', columns.bytes_x, 0, columns.value_x - columns.bytes_x, header_height, 12, muted, true),
 	]
 	if !columns.compact {
+		if columns.has_value {
+			header << label('Match value', columns.value_x, 0, columns.label_x - columns.value_x,
+				header_height, 12, muted, true)
+		}
 		header << [
 			label('Label', columns.label_x, 0, columns.unit_x - columns.label_x, header_height, 12, muted, true),
 			label('Code unit', columns.unit_x, 0, frame.width - columns.unit_x, header_height, 12, muted, true),

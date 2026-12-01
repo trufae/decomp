@@ -273,6 +273,19 @@ same fixture. The comparison included instruction interiors, all four bytes
 of the defined object, and undefined data.
 [Ghidra results columns](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Base/src/main/help/help/topics/Search/Search_Memory.htm#L184)
 
+The **Match value** column agreed with Ghidra 12.2 on 13 matched values
+from an x86-64 ELF fixture. The comparison decoded displayed text escapes
+and parsed floating-point values back to their search precision.
+
+| Match value format | Equivalent values |
+| --- | ---: |
+| Signed and unsigned decimal | 3 of 3 |
+| Float and Double, including signed zero and subnormal values | 4 of 4 |
+| ASCII, UTF-8, UTF-16LE, and UTF-16BE | 6 of 6 |
+
+For the sampled binary32 value, Decomp displays `3.14` and Ghidra displays
+`3.140000104904175`. Both strings round back to the same 32-bit value.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

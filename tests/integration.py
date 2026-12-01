@@ -201,6 +201,8 @@ memory_search_requests = [
     {'id': 'literal', 'pattern': 'ELF', 'encoding': 'utf8', 'end': hex(int(header_address, 16) + 4)},
     {'id': 'ignore-case', 'pattern': 'elf', 'encoding': 'ascii', 'ignore_case': True,
      'end': hex(int(header_address, 16) + 4)},
+    {'id': 'match-value', 'pattern': 'elf', 'encoding': 'ascii', 'ignore_case': True,
+     'include_context': True, 'end': hex(int(header_address, 16) + 4)},
     {'id': 'escaped', 'pattern': r'\x7fELF', 'encoding': 'ascii', 'escape_sequences': True,
      'end': hex(int(header_address, 16) + 4)},
     {'id': 'sensitive', 'pattern': 'elf', 'encoding': 'ascii', 'end': hex(int(header_address, 16) + 4)},
@@ -228,6 +230,10 @@ assert search_replies['literal']['result']['matches'] == [
     {'address': hex(int(header_address, 16) + 1), 'length': 3, 'hex': '454c46'}
 ]
 assert search_replies['ignore-case']['result'] == search_replies['literal']['result']
+assert search_replies['match-value']['result']['matches'] == [
+    {**search_replies['literal']['result']['matches'][0], 'value': 'ELF',
+     'context': {'kind': 'undefined', 'unit': 'Undefined data'}}
+]
 assert search_replies['escaped']['result'] == search_replies['exact']['result']
 assert search_replies['sensitive']['result']['matches'] == []
 assert search_replies['too-short']['result']['matches'] == []

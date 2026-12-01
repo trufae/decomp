@@ -228,7 +228,8 @@ fn (s &Session) scan_memory(query &MemorySearch, origin ?u64, backward bool) !Me
 					return MemorySearchResults{ matches: matches, next: '0x${address:x}' }
 				}
 				bytes := s.img.bytes_at(address, width)!
-				matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex() }
+				value := if query.include_context { memory_match_value(query, &bytes)! } else { '' }
+				matches << MemoryBytes{ address: '0x${address:x}', length: pattern.len, hex: bytes.hex(), value: value }
 				if origin != none { return MemorySearchResults{ matches: matches } }
 			}
 		}

@@ -5,6 +5,27 @@ import image
 import project
 import x86
 
+fn test_memory_match_values_decode_bytes_and_preserve_signed_zero() {
+	cases := [
+		MemorySearch{ pattern: '-128 127', encoding: 'decimal', width: 8 },
+		MemorySearch{ pattern: '-9223372036854775808', encoding: 'decimal', width: 64, byte_order: 'big' },
+		MemorySearch{ pattern: '18446744073709551615', encoding: 'decimal', width: 64, unsigned: true },
+		MemorySearch{ pattern: '3.14 -0.0', encoding: 'float' },
+		MemorySearch{ pattern: '1.25 -Infinity NaN', encoding: 'double', byte_order: 'big' },
+		MemorySearch{ pattern: r'Wide\t🧪\0', encoding: 'utf16be', escape_sequences: true },
+		MemorySearch{ pattern: r'A\\B\x01', encoding: 'ascii', escape_sequences: true },
+	]
+	expected := ['-128, 127', '-9223372036854775808', '18446744073709551615', '3.14, -0.0',
+		'1.25, -Infinity, NaN', r'Wide\t🧪\0', r'A\\B\x01']
+	for i in 0 .. cases.len {
+		query := &cases[i]
+		pattern := parse_memory_pattern(query) or { panic(err) }
+		bytes := pattern.map(it.value)
+		value := memory_match_value(query, &bytes) or { panic(err) }
+		assert value == expected[i]
+	}
+}
+
 fn test_memory_match_context_reports_exact_labels_and_containing_units() {
 	s := Session{
 		img:         image.Image{

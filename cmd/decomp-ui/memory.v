@@ -25,6 +25,7 @@ struct ServiceMemoryBytes {
 	address string
 	length  int
 	hex     string
+	value   string
 	context ServiceMemoryMatchContext
 }
 
