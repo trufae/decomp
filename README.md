@@ -59,6 +59,7 @@ cc -O2 -g tests/fixtures/project_fixture.c -o build/demo
 ./bin/decomp memory-map build/demo
 ./bin/decomp functions build/demo --name list
 ./bin/decomp disasm build/demo --function list_sum
+./bin/decomp cfg build/demo --function list_sum > build/list_sum.dot
 ./bin/decomp ir build/demo --function list_sum --stage lifted
 ./bin/decomp decompile build/demo --function list_sum
 ./bin/decomp decompile build/demo --function list_weight --verify --json
@@ -83,6 +84,20 @@ names. Ambiguous names require an address.
 file offsets and zero-filled tails. Use `bytes --address VA --length N` to
 inspect the image at a virtual address. Both commands accept `--json`. The
 resident service and MCP expose the same data as `memory_map` and `bytes`.
+
+`cfg` exports a recovered function graph as Graphviz DOT or JSON. Edges
+retain branch direction and switch slot indices, including repeated table
+targets. The graph marks edges that leave the function and blocks with
+unresolved control flow. Use `dot -Tsvg build/list_sum.dot -o build/list_sum.svg`
+to render the optional DOT output.
+
+Compare two builds of the same architecture and calling convention with
+`./bin/decomp compare build/before build/after --json`. The report pairs unique
+symbols first, then functions with identical recovered bytes and block layout,
+then unique library-style signatures that mask address-dependent operands.
+It reports moved functions, changed bytes, additions, removals and ambiguous
+candidates. An identical byte or masked signature is matching evidence.
+The command reads both images without loading project annotations.
 
 An export directory contains `functions/*.c`, `fd_prelude.h`, `types.h`, and
 `index.tsv`, `strings.tsv`, `globals.tsv`, `xrefs.tsv`, `vcalls.tsv`, `classes.tsv`,
@@ -295,7 +310,7 @@ printf '%s\n' \
   | ./bin/decomp serve build/demo
 ```
 
-Read operations include `info`, `functions`, `disasm`, `ir`, `decompile`,
+Read operations include `info`, `memory_map`, `bytes`, `functions`, `disasm`, `cfg`, `ir`, `decompile`,
 `imports`, `strings`, `globals`, `vcalls`, `xrefs`, `callers`, `callees`, `classes`, `class`, and `vtables`.
 `functions` supports `cursor`/`limit`; text operations support
 `offset`/`max_bytes` with UTF-8-safe slicing. Decompilation JSON also describes

@@ -210,7 +210,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 				return error('${req.op} requires a writable resident session')
 			}
 			'help' {
-				return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
+				return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","project_check","project_status","help"]}'
 			}
 			'decompile', 'strings', 'globals', 'vcalls', 'xrefs' {
 				if !state.prepared_ready { state.prepare_facts()! }
@@ -228,7 +228,7 @@ fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
 fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Request) !string {
 	match req.op {
 		'help' {
-			return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
+			return '{"operations":["info","memory_map","bytes","functions","imports","decompile","disasm","cfg","ir","strings","globals","vcalls","xrefs","callers","callees","vtables","classes","class","annotate","project_init","project_check","project_status","reload","changes_since","help"]}'
 		}
 		'info' {
 			return '{"file":${json2.encode(s.path)},"format":${json2.encode(s.img.format.str())},"architecture":${json2.encode(s.img.arch.str())},"functions":${s.program.functions.len},"text":${json2.encode(s.info())}}'
@@ -238,6 +238,18 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			if req.address.len == 0 { return error('bytes requires an image address') }
 			address := project.parse_address(&req.address)!
 			return json2.encode(s.memory_bytes(address, req.length)!)
+		}
+		'cfg' {
+			if req.address.len > 0 && req.function.len > 0 {
+				return error('select either function or address')
+			}
+			address := if req.address.len > 0 {
+				project.parse_address(&req.address)!
+			} else {
+				u64(0)
+			}
+			index := s.select(&req.function, address, req.address.len > 0)!
+			return json2.encode(s.control_flow(index)!)
 		}
 		'functions' {
 			rows := s.function_rows(&req.name)
@@ -417,7 +429,7 @@ fn mcp_request(state &ServerState, req &Request) !string {
 		}
 		'ping' { return '{}' }
 		'tools/list' {
-			return '{"tools":[{"name":"info","description":"Describe the loaded binary","inputSchema":{"type":"object","properties":{}}},{"name":"memory_map","description":"List mapped image addresses and permissions","inputSchema":{"type":"object","properties":{}}},{"name":"bytes","description":"Read bytes at an image virtual address","inputSchema":{"type":"object","required":["address","length"],"properties":{"address":{"type":"string"},"length":{"type":"integer","minimum":1,"maximum":${pipeline.memory_read_limit}}}}},{"name":"functions","description":"List functions by name","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"decompile","description":"Read C-like pseudocode","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"disasm","description":"Read disassembly","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"strings","description":"Search static strings","inputSchema":{"type":"object","properties":{"grep":{"type":"string"}}}},{"name":"xrefs","description":"List references","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"globals","description":"Inspect referenced global objects","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"vcalls","description":"Inspect virtual call sites","inputSchema":{"type":"object","properties":{}}},{"name":"vtables","description":"Inspect possible virtual method tables","inputSchema":{"type":"object","properties":{}}}]}'
+			return '{"tools":[{"name":"info","description":"Describe the loaded binary","inputSchema":{"type":"object","properties":{}}},{"name":"memory_map","description":"List mapped image addresses and permissions","inputSchema":{"type":"object","properties":{}}},{"name":"bytes","description":"Read bytes at an image virtual address","inputSchema":{"type":"object","required":["address","length"],"properties":{"address":{"type":"string"},"length":{"type":"integer","minimum":1,"maximum":${pipeline.memory_read_limit}}}}},{"name":"functions","description":"List functions by name","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"decompile","description":"Read C-like pseudocode","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"disasm","description":"Read disassembly","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"cfg","description":"Inspect a function control-flow graph","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}},"oneOf":[{"required":["function"]},{"required":["address"]}]}},{"name":"strings","description":"Search static strings","inputSchema":{"type":"object","properties":{"grep":{"type":"string"}}}},{"name":"xrefs","description":"List references","inputSchema":{"type":"object","properties":{"function":{"type":"string"},"address":{"type":"string"}}}},{"name":"globals","description":"Inspect referenced global objects","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},{"name":"vcalls","description":"Inspect virtual call sites","inputSchema":{"type":"object","properties":{}}},{"name":"vtables","description":"Inspect possible virtual method tables","inputSchema":{"type":"object","properties":{}}}]}'
 		}
 		'tools/call' {
 			args := &req.params.arguments

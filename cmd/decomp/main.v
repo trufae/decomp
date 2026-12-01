@@ -82,15 +82,20 @@ fn validate_options(a &Args) ! {
 		return error('--no-project cannot be used with ${a.command}')
 	}
 	if a.has('no-debug') && a.has('pdb') { return error('--no-debug cannot be used with --pdb') }
-	common := ['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help', 'libsig', 'no-libsig',
-		'libsig-only', 'pdb', 'no-debug', 'no-strnames']
+	common := if a.command == 'compare' {
+		['no-project', 'no-gap-scan', 'no-debug', 'help']
+	} else {
+		['project', 'no-project', 'force', 'no-gap-scan', 'jobs', 'help', 'libsig', 'no-libsig',
+			'libsig-only', 'pdb', 'no-debug', 'no-strnames']
+	}
 	extra := match a.command {
-		'info', 'memory-map' { ['json'] }
+		'info', 'memory-map', 'compare' { ['json'] }
 		'bytes' { ['address', 'length', 'json'] }
 		'functions', 'imports', 'classes', 'class', 'globals' { ['json', 'name'] }
 		'disasm' { ['function', 'address'] }
 		'ir' { ['function', 'address', 'stage', 'addresses'] }
 		'decompile' { ['function', 'address', 'json', 'verify', 'seeds', 'addresses'] }
+		'cfg' { ['function', 'address', 'json'] }
 		'export' { ['out', 'name', 'single-file', 'verify', 'seeds', 'addresses'] }
 		'strings' { ['grep', 'json'] }
 		'xrefs', 'callers', 'callees' { ['function', 'address', 'json'] }
@@ -112,7 +117,10 @@ fn validate_options(a &Args) ! {
 	if a.command == 'project' && a.positionals.len != 2 {
 		return error('project requires exactly ACTION FILE')
 	}
-	if a.command !in ['project', 'annotate'] && a.positionals.len != 1 {
+	if a.command == 'compare' && a.positionals.len != 2 {
+		return error('compare requires exactly OLD NEW')
+	}
+	if a.command !in ['project', 'annotate', 'compare'] && a.positionals.len != 1 {
 		return error('${a.command} requires exactly one FILE')
 	}
 }
@@ -151,6 +159,10 @@ fn main() {
 fn run(a &Args) ! {
 	if a.file.len == 0 { return error('missing FILE; use --help') }
 	validate_options(a)!
+	if a.command == 'compare' {
+		run_compare(a)!
+		return
+	}
 	if a.command == 'project' {
 		run_project(a)!
 		return
@@ -161,7 +173,7 @@ fn run(a &Args) ! {
 	}
 	valid := ['info', 'functions', 'imports', 'disasm', 'ir', 'decompile', 'export', 'strings',
 		'globals', 'vcalls', 'xrefs', 'callers', 'callees', 'vtables', 'classes', 'class', 'bench',
-		'selfcheck', 'serve', 'mcp', 'memory-map', 'bytes']
+		'selfcheck', 'serve', 'mcp', 'memory-map', 'bytes', 'cfg']
 	if a.command !in valid { return error('unknown command ${a.command}; use --help') }
 	mut timer := time.new_stopwatch()
 	jobs := if a.has('jobs') { strconv.atoi(a.option('jobs'))! } else { 0 }
@@ -183,6 +195,15 @@ fn run(a &Args) ! {
 	address_text := a.option('address')
 	address := if a.has('address') { project.parse_address(&address_text)! } else { u64(0) }
 	match a.command {
+		'cfg' {
+			index := s.select(&name, address, a.has('address'))!
+			graph := s.control_flow(index)!
+			if a.has('json') {
+				println(json2.encode(graph))
+			} else {
+				print(graph.dot())
+			}
+		}
 		'info' {
 			if a.has('json') {
 				println(json2.encode(Info{ file: s.path.clone(), format: s.img.format.str(), architecture: s.img.arch.str(), abi: s.img.abi.str(), entry: '0x${s.img.entry:x}', image_base: '0x${s.img.image_base:x}', file_size: s.img.data.len, functions: s.program.functions.len, sections: s.img.sections.len, imports: s.img.imports.len, warnings: s.img.warnings.clone() }))
