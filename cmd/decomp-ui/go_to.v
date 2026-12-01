@@ -37,6 +37,7 @@ fn (mut app Workbench) open_go_to() {
 		open:      true
 		pending:   app.go_to.pending
 		unit_kind: app.go_to.unit_kind
+		origin:    app.go_to_origin()
 	}
 	app.account_picker = ui2.SelectState{}
 	app.model_picker = ui2.SelectState{}
@@ -47,22 +48,27 @@ fn (mut app Workbench) close_go_to() {
 	app.go_to = GoToView{ pending: app.go_to.pending, unit_kind: app.go_to.unit_kind }
 }
 
+fn (app &Workbench) go_to_origin() NavigationPoint {
+	origin := app.navigation_point()
+	if address := app.caret_instruction() {
+		return NavigationPoint{ ...origin, address: address }
+	}
+	return origin
+}
+
+fn go_to_start(origin &NavigationPoint) string {
+	return if origin.address == '' { origin.function } else { origin.address }
+}
+
 fn (mut app Workbench) set_go_to_mode(nearby bool) {
 	if !app.go_to.open || app.go_to.pending || app.go_to.nearby == nearby { return }
-	mut origin := app.navigation_point()
-	if address := app.caret_instruction() {
-		origin = NavigationPoint{ ...origin, address: address }
-	}
+	origin := app.go_to_origin()
 	app.go_to = GoToView{
 		open:      true
 		nearby:    nearby
 		unit_kind: app.go_to.unit_kind
 		origin:    origin
-		query:     if nearby {
-			if origin.address == '' { origin.function } else { origin.address }
-		} else {
-			''
-		}
+		query:     if nearby { go_to_start(&origin) } else { '' }
 	}
 	ui2.after(0.015, fn () { ui2.focus(go_to_input_id) })
 }
@@ -100,7 +106,7 @@ fn (mut app Workbench) submit_go_to() {
 	app.go_to.pending = true
 	app.go_to.submitted = query
 	app.go_to.note = 'Finding location…'
-	app.requests <- ServiceRequest{ op: 'go_to', name: query }
+	app.requests <- ServiceRequest{ op: 'go_to', name: query, address: go_to_start(&view.origin) }
 }
 
 fn (mut app Workbench) receive_go_to(update Update) {
@@ -111,7 +117,11 @@ fn (mut app Workbench) receive_go_to(update Update) {
 		return
 	}
 	if update.jump_results.total == 1 && update.jump_results.matches.len == 1 {
-		before := if app.go_to.nearby { app.go_to.origin } else { app.navigation_point() }
+		before := if app.go_to.nearby || app.go_to.origin.address != '' {
+			app.go_to.origin
+		} else {
+			app.navigation_point()
+		}
 		app.jump_to_location(update.jump_results.matches[0])
 		app.history.record(before, app.navigation_point())
 		return

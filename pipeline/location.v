@@ -68,22 +68,10 @@ fn (s &Session) location_at(address u64, name &string) !LocationMatch {
 	return LocationMatch{ address: '0x${address:x}', name: name.clone() }
 }
 
-// Resolve mapped addresses and exact symbol names. A byte inside an
-// instruction still refers to that exact byte in Memory.
-pub fn (s &Session) resolve_location(input &string) !LocationMatches {
-	query := input.trim_space()
-	if query == '' { return error('Enter an address or symbol name.') }
-	hexadecimal := query.starts_with('0x') || query.starts_with('0X')
-	if hexadecimal || query.bytes().all(it.is_digit()) {
-		address := strconv.parse_uint(query, if hexadecimal { 0 } else { 10 }, 64) or {
-			return error('Invalid address ${query}.')
-		}
-		empty := ''
-		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
-	}
-	mut builder := SymbolPageBuilder{ exact: query.clone(), limit: location_match_limit }
+fn (s &Session) location_symbols(query &string, limit int) SymbolPageBuilder {
+	mut builder := SymbolPageBuilder{ exact: query.clone(), limit: limit }
 	for f in s.program.functions {
-		if !f.matches_name(&query) { continue }
+		if !f.matches_name(query) { continue }
 		address := '0x${f.address:x}'
 		builder.add(&SymbolBrowserRow{ address: address, mapped: s.img.mapping_at(f.address) != none, name: query.clone() }, &address)
 	}
@@ -91,6 +79,58 @@ pub fn (s &Session) resolve_location(input &string) !LocationMatches {
 	s.symbol_definitions(&all, mut builder)
 	s.symbol_imports(mut builder)
 	s.symbol_exports(mut builder)
+	return builder
+}
+
+fn (s &Session) locations_for_file_offset(query &string) !LocationMatches {
+	if !query.ends_with(')') { return error('Enter a file offset as file(0x1000) or file(4096).') }
+	arg := (*query)[5..query.len - 1].trim_space()
+	if arg == '' { return error('Enter a decimal or hexadecimal file offset.') }
+	offset := memory_bound_address(&arg, 0)!
+	if offset >= u64(s.img.data.len) {
+		return error('File offset 0x${offset:x} is outside the file.')
+	}
+	mut locations := []LocationMatch{}
+	mut total := 0
+	for mapping in s.img.mappings {
+		if offset < mapping.file_offset { continue }
+		delta := offset - mapping.file_offset
+		if delta >= mapping.file_size { continue }
+		total++
+		if locations.len < location_match_limit {
+			name := 'file(0x${offset:x})'
+			locations << s.location_at(mapping.va + delta, &name)!
+		}
+	}
+	if total == 0 { return error('File offset 0x${offset:x} has no mapped address.') }
+	return LocationMatches{ matches: locations, total: total }
+}
+
+// Resolve an address, exact symbol, or file offset. Relative expressions use
+// resolve_location_from, which supplies the current location.
+pub fn (s &Session) resolve_location(input &string) !LocationMatches {
+	return s.resolve_location_from(input, none)
+}
+
+pub fn (s &Session) resolve_location_from(input &string, origin ?u64) !LocationMatches {
+	query := input.trim_space()
+	if query == '' { return error('Enter an address, symbol, or file offset.') }
+	if query.starts_with('file(') { return s.locations_for_file_offset(&query) }
+	arithmetic := query.contains_any('+-*/()<>"')
+	hexadecimal := query.starts_with('0x') || query.starts_with('0X')
+	if !arithmetic && (hexadecimal || query.bytes().all(it.is_digit())) {
+		address := strconv.parse_uint(query, if hexadecimal { 0 } else { 10 }, 64) or {
+			return error('Invalid address ${query}.')
+		}
+		empty := ''
+		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
+	}
+	builder := s.location_symbols(&query, location_match_limit)
+	if builder.total == 0 && arithmetic {
+		address := s.evaluate_location(&query, origin)!
+		empty := ''
+		return LocationMatches{ matches: [s.location_at(address, &empty)!], total: 1 }
+	}
 	if builder.total == 0 { return error('No mapped symbol named ${query}.') }
 	mut matches := []LocationMatch{cap: builder.rows.len}
 	for row in builder.rows {

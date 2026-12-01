@@ -258,7 +258,14 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 			address := project.parse_address(&req.address)!
 			return json2.encode(s.global_annotations(address)!)
 		}
-		'go_to' { return json2.encode(s.resolve_location(&req.name)!) }
+		'go_to' {
+			origin := if req.address == '' {
+				?u64(none)
+			} else {
+				?u64(project.parse_address(&req.address)!)
+			}
+			return json2.encode(s.resolve_location_from(&req.name, origin)!)
+		}
 		'navigate_unit' {
 			return json2.encode(s.navigate_unit(&req.address, &req.category, &req.scope)!)
 		}

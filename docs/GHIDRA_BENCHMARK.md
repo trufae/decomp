@@ -174,6 +174,12 @@ functions, defined data, and undefined bytes. The remaining undefined-byte
 jump landed at `0x20218c` in Decomp, which includes the four mapped alignment
 bytes before Ghidra's `.bss` block at `0x202190`.
 
+**Go To** matched all nine sampled destinations from Ghidra 12.2 on that
+fixture. The checks covered symbol arithmetic, relative jumps in both
+directions, expression precedence, and decimal and hexadecimal file offsets.
+A separate Decomp fixture mapped the same file byte at two virtual addresses
+and returned both destinations.
+
 Both tools identified the referenced ASCII string at `0x200120` on the string
 fixture. Decomp also recovered the UTF-16LE and longer UTF-8 values at
 `0x20015a` and `0x20016e`. Ghidra's automatic analysis showed scalar values at

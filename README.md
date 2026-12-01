@@ -509,9 +509,16 @@ move back and forward through the current binary's workbench history.
 History restores linked addresses, view selections, and browser queries.
 
 **Go To…** (`Cmd/Ctrl+G`) accepts a hex address with `0x`, a decimal
-address, or an exact symbol name. Decoded instruction starts open in
-**Code**, and other mapped addresses open at the requested byte in
-**Memory**. When several locations share a name, select an address from the list.
+address, an exact symbol name, an address expression, or `file(offset)`.
+For example, `main+10` adds 16 bytes to `main`, and `+20` adds 32 bytes
+to the current location. Expressions support `+`, `-`, `*`, `/`, `<<`,
+`>>`, and parentheses. Numbers in expressions are hexadecimal. Use double
+quotes around symbol names that contain spaces or expression operators.
+
+File offsets are decimal unless prefixed with `0x`, as in `file(0x1000)`.
+Decoded instruction starts open in **Code**, and other mapped addresses
+open at the requested byte in **Memory**. When a symbol or file offset maps
+to several addresses, select a destination from the list.
 
 Choose **Next/Previous…** in **Go To**, or press **Command/Ctrl + Shift + G**,
 to jump to a nearby instruction, function, defined data item, undefined byte,
@@ -702,6 +709,11 @@ source instruction and owning function when available. Results support
 `instruction_info` accepts an exact decoded instruction `address` and an
 optional `function_address` to identify its listing when code is shared. It
 returns bytes, operand metadata, effects, flow, and listing neighbors.
+
+`go_to` accepts an address, symbol, expression, or `file(offset)` in `name`.
+Supply the current location in `address` for relative expressions such as
+`+20`. File offset results report the total number of mapped addresses backed
+by the byte and return up to 40 destinations.
 
 `navigate_unit` accepts a starting `address`, a `scope` of `next` or
 `previous`, and a `category` of `instruction`, `function`, `data`,

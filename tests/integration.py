@@ -244,6 +244,33 @@ assert jump_replies[3]['result']['total'] == 1  # The file symbol and recovered 
 assert jump_replies[3]['result']['matches'][0]['address'] == sum_address
 assert jump_replies[4]['result']['matches'][0]['function_address'] == ''
 assert all(not reply['ok'] for reply in jump_replies[5:])
+
+go_to_cases = [
+    ('list_sum + (3*2-5)', '', hex(int(sum_address, 16) + 1)),
+    ('"list_sum" + 1', '', hex(int(sum_address, 16) + 1)),
+    ('+10', sum_address, hex(int(sum_address, 16) + 16)),
+    ('-1', interior, instruction),
+    (f'({hex(int(sum_address, 16) * 2)} >> 1)', '', sum_address),
+    ('file(0)', '', header_address),
+    ('file(0x1)', '', hex(int(header_address, 16) + 1)),
+    ('+1', '', None),
+    ('0xffffffffffffffff + 1', '', None),
+    ('0x100 / 0', '', None),
+    ('0x1 << 40', '', None),
+    ('file(-1)', '', None),
+    ('file(0x100000000)', '', None),
+]
+go_to_requests = [dict(op='go_to', name=query, address=origin) for query, origin, _ in go_to_cases]
+go_to_replies = [json.loads(line) for line in run('serve', fixture, '--read-only',
+                 input='\n'.join(map(json.dumps, go_to_requests)) + '\n').splitlines()]
+assert len(go_to_replies) == len(go_to_cases)
+for (query, _, address), response in zip(go_to_cases, go_to_replies):
+    if address is None:
+        assert not response['ok'], (query, response)
+    else:
+        assert response['ok'] and response['result']['total'] == 1, (query, response)
+        assert response['result']['matches'][0]['address'] == address, (query, response)
+
 assert 'instruction_info' in read_only[6]['result']['operations']
 inspection_requests = [
     {'address': instruction, 'function_address': sum_address},

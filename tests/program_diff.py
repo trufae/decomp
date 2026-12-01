@@ -505,6 +505,20 @@ with tempfile.TemporaryDirectory(prefix='program-diff-', dir=root / 'build') as 
     old_code.write_bytes(reference_image(0x401000))
     rebased.write_bytes(reference_image(0x601000))
     new_code.write_bytes(reference_image(0x601000, 0x1004, 0x30, 0x1b))
+    file_alias = work / 'file-alias.elf'
+    aliased_bytes = bytearray(old_code.read_bytes())
+    struct.pack_into('<Q', aliased_bytes, 64 + 56 + 8, 0x1000)
+    file_alias.write_bytes(aliased_bytes)
+    offsets = [dict(op='go_to', name=query) for query in ('file(4096)', 'file(0x1001)', 'file(0x2000)')]
+    starts, interiors, unmapped = [json.loads(line) for line in run_cli(
+        'serve', file_alias, '--read-only', input='\n'.join(map(json.dumps, offsets)) + '\n').splitlines()]
+    assert starts['result']['total'] == interiors['result']['total'] == 2
+    assert [(hit['address'], hit['function_address']) for hit in starts['result']['matches']] == [
+        ('0x401000', '0x401000'), ('0x402000', ''),
+    ]
+    assert [hit['address'] for hit in interiors['result']['matches']] == ['0x401001', '0x402001']
+    assert not unmapped['ok'] and 'no mapped address' in unmapped['error']['message']
+
     navigator_project = work / 'navigator.fdproj'
     run_cli('project', 'init', old_code, '--dir', navigator_project)
     (navigator_project / 'annotations.jsonl').write_text('\n'.join(map(json.dumps, [
