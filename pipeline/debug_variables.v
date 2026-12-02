@@ -129,7 +129,7 @@ fn (s &Session) apply_debug_locals(f &ir.Function, frame &analysis.FrameInfo, in
 	for native in instructions {
 		if access := explicit_frame_access(native, f.abi) { decoded[native.address] = access }
 	}
-	mut aliased := map[int]int{}
+	mut aliased := map[int]map[i64]int{}
 	mut used := map[string]bool{}
 	for param in shown.params { used[ir.identifier(&param.name)] = true }
 	for alias in shown.frame_aliases { used[alias.name] = true }
@@ -165,8 +165,8 @@ fn (s &Session) apply_debug_locals(f &ir.Function, frame &analysis.FrameInfo, in
 		}
 		if candidate < 0 { continue }
 		local := &info.locals[candidate]
-		mut alias := aliased[candidate] or { -1 }
-		if alias < 0 || shown.frame_aliases[alias].offset != access.offset {
+		mut alias := aliased[candidate][access.offset] or { -1 }
+		if alias < 0 {
 			base := 'frame_' + ir.identifier(&local.name)
 			mut name := base.clone()
 			mut suffix := 2
@@ -177,7 +177,7 @@ fn (s &Session) apply_debug_locals(f &ir.Function, frame &analysis.FrameInfo, in
 			used[name] = true
 			alias = shown.frame_aliases.len
 			shown.frame_aliases << ir.PresentedFrameAlias{ name: name, offset: access.offset, source: 'dwarf' }
-			aliased[candidate] = alias
+			aliased[candidate][access.offset] = alias
 		}
 		shown.frame_accesses[access.inst] = alias
 		if inst.op == .load && inst.bits == local.scalar.bits && local.scalar.kind != .boolean {

@@ -74,6 +74,7 @@ fn arm64_function(img &image.Image, program &discover.Program, graph &discover.F
 		match block.end {
 			.ret {
 				// RET reads the link register; it does not pop or adjust SP.
+				record_return_parts(mut f, bi, last.address, &options.result_parts)
 				value := read_root(mut f, bi, result_root, 64, last.address)
 				f.set_term(bi, ir.Term{ kind: .ret, value: value, address: last.address })
 			}

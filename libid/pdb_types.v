@@ -193,13 +193,18 @@ fn type_name(types &PdbTypes, index u32, depth int) PdbTypeName {
 			} else {
 				'struct '
 			}
+			mut size := u64(0)
 			if record.kind == 0x1507 {
 				r.skip(12) or { return PdbTypeName{ text: prefix + '?', class: .integer } }
 			} else {
 				r.skip(if record.kind == 0x1506 { 8 } else { 16 }) or { return PdbTypeName{ text: prefix + '?', class: .other } }
-				_ = r.numeric() or { return PdbTypeName{ text: prefix + '?', class: .other } }
+				size = r.numeric() or { return PdbTypeName{ text: prefix + '?', class: .other } }
 			}
 			name := r.text() or { '?' }
+			vector := pdb_named_vector(&name, size)
+			if vector.kind == .vector {
+				return PdbTypeName{ text: name.clone(), class: .other, scalar: vector }
+			}
 			c_tag := record.kind != 0x1507 && name.len in 1 .. 129 && !name[0].is_digit()
 				&& name.bytes().all(it.is_alnum() || it == `_`)
 			return PdbTypeName{
@@ -212,6 +217,7 @@ fn type_name(types &PdbTypes, index u32, depth int) PdbTypeName {
 				class:  if record.kind == 0x1507 { .integer } else { .other }
 			}
 		}
+		0x151b { return pdb_vector_name(types, mut r, depth) }
 		0x1503 {
 			inner := u32(r.integer(4) or { return PdbTypeName{ text: '?', class: .other } })
 			name := type_name(types, inner, depth + 1)
@@ -220,6 +226,37 @@ fn type_name(types &PdbTypes, index u32, depth int) PdbTypeName {
 		0x1008, 0x1009 { return PdbTypeName{ text: 'fn', class: .other } }
 		else { return PdbTypeName{ text: '?', class: .other } }
 	}
+}
+
+fn pdb_named_vector(name &string, size u64) DebugType {
+	width := match *name {
+		'__m64' { 8 }
+		'__m128', '__m128d', '__m128i' { 16 }
+		'__m256', '__m256d', '__m256i' { 32 }
+		'__m512', '__m512d', '__m512i' { 64 }
+		else { 0 }
+	}
+	if width == 0 || u64(width) != size { return DebugType{} }
+	return DebugType{ kind: .vector, bits: width * 8 }
+}
+
+fn pdb_vector_name(types &PdbTypes, mut r PdbReader, depth int) PdbTypeName {
+	element := u32(r.integer(4) or { return PdbTypeName{ text: '?', class: .other } })
+	count := r.integer(4) or { return PdbTypeName{ text: '?', class: .other } }
+	size := r.numeric() or { return PdbTypeName{ text: '?', class: .other } }
+	lane := type_name(types, element, depth + 1)
+	if lane.scalar.kind !in [.integer, .floating] || lane.scalar.bits !in [8, 16, 32, 64]
+		|| count == 0 || count > 64 || size !in [u64(8), 16, 32, 64]
+		|| u64(lane.scalar.bits) * count != u64(size) * 8 {
+		return PdbTypeName{ text: '?', class: .other }
+	}
+	vector := DebugType{ kind: .vector, bits: int(size * 8) }
+	if spelling := r.text() {
+		if spelling.len > 0 {
+			return PdbTypeName{ text: spelling.clone(), class: .other, scalar: vector }
+		}
+	}
+	return PdbTypeName{ text: '${lane.text} vector[${count}]', class: .other, scalar: vector }
 }
 
 struct PdbProcedure {

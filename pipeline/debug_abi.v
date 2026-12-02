@@ -7,9 +7,11 @@ import libid
 import project
 
 struct DebugArgument implements IClone {
-	loc  analysis.Location
-	name string
-	typ  libid.DebugType
+	loc    analysis.Location
+	name   string
+	typ    libid.DebugType
+	vector bool
+	index  int
 }
 
 fn add_debug_abi_scalar(typ &libid.DebugType, mut lib project.TypeLibrary) int {
@@ -18,6 +20,7 @@ fn add_debug_abi_scalar(typ &libid.DebugType, mut lib project.TypeLibrary) int {
 		.boolean { project.CTypeKind.boolean }
 		.floating { project.CTypeKind.floating }
 		.pointer { project.CTypeKind.pointer }
+		.vector { project.CTypeKind.vector }
 		.unknown { project.CTypeKind.void_type }
 	}
 	id := lib.types.len
@@ -26,6 +29,7 @@ fn add_debug_abi_scalar(typ &libid.DebugType, mut lib project.TypeLibrary) int {
 }
 
 fn (s &Session) add_debug_abi_type(typ &libid.DebugType, name &string, void_ bool, mut lib project.TypeLibrary) ?int {
+	if typ.kind == .vector && lib.target_abi != .sysv_amd64 && typ.bits > 128 { return none }
 	if typ.kind == .integer && typ.bits == 128 {
 		if lib.target_abi.is_windows() { return none }
 		part := add_debug_abi_scalar(&libid.DebugType{ kind: .integer, bits: 64 }, mut lib)
@@ -71,8 +75,22 @@ fn (s &Session) debug_argument_locations(info &libid.DebugName, abi ir.Abi) []De
 	mut out := []DebugArgument{cap: placed.params.len}
 	for slot in placed.params {
 		param := &info.params[slot.index]
+		if param.scalar.kind == .vector {
+			typ := if slot.indirect {
+				libid.DebugType{ kind: .pointer, bits: 64, spelling: 'void *' }
+			} else {
+				libid.DebugType{ bits: 64 }
+			}
+			name := if slot.part == 0 && param.scalar.bits > 64 && param.name.len > 0 {
+				'${param.name}_0'
+			} else {
+				slot.name.clone()
+			}
+			out << DebugArgument{ loc: slot.loc, name: name, typ: typ, vector: true, index: slot.index }
+			continue
+		}
 		if param.scalar.kind != .unknown && param.scalar.bits <= 64 {
-			out << DebugArgument{ loc: slot.loc, name: slot.name.clone(), typ: param.scalar.clone() }
+			out << DebugArgument{ loc: slot.loc, name: slot.name.clone(), typ: param.scalar.clone(), index: slot.index }
 			continue
 		}
 		mut name := slot.name.clone()
@@ -82,11 +100,17 @@ fn (s &Session) debug_argument_locations(info &libid.DebugName, abi ir.Abi) []De
 		} else if layout := s.debug.records[param.record] {
 			part := if slot.part >= 0 { slot.part } else { 0 }
 			if abi.is_arm64() {
-				hfa, _ := arm64_hfa(&types, slot.type_id)
+				hfa, bits := arm64_hfa(&types, slot.type_id)
 				if hfa > 0 && (slot.loc.kind == .stack || ir.is_vector_register(slot.loc.reg)) {
-					field := &layout.fields[part]
-					typ = field.typ.clone()
-					if param.name.len > 0 { name = '${param.name}_${field.name}' }
+					for field in layout.fields {
+						if field.offset != u32(part * (bits / 8)) || field.typ.bits != bits
+							|| field.typ.kind != .floating {
+							continue
+						}
+						typ = field.typ.clone()
+						if param.name.len > 0 { name = '${param.name}_${field.name}' }
+						break
+					}
 				}
 			}
 			if typ.kind == .unknown && slot.loc.kind == .register && ir.is_vector_register(slot.loc.reg) {
@@ -102,36 +126,18 @@ fn (s &Session) debug_argument_locations(info &libid.DebugName, abi ir.Abi) []De
 		if name == param.name && typ.kind == .unknown && name.len > 0 && slot.part == 0 {
 			name = '${param.name}_0'
 		}
-		out << DebugArgument{ loc: slot.loc, name: name, typ: typ }
+		out << DebugArgument{ loc: slot.loc, name: name, typ: typ, index: slot.index }
 	}
 	return out
 }
 
-fn (s &Session) debug_aggregate_result(info &libid.DebugName, abi ir.Abi) []int {
+fn (s &Session) debug_placed_result(info &libid.DebugName, abi ir.Abi) []int {
 	mut types := project.TypeLibrary{ target_abi: project_target_abi(abi) }
 	id := s.add_debug_abi_type(&info.result_type, &info.result_record, false, mut types) or { return []int{} }
-	typ := project_classify(&types, id)
-	if typ.kind != .record || abi == .win64 { return []int{} }
-	if abi.is_arm64() {
-		count, _ := arm64_hfa(&types, id)
-		if count == 2 { return [ir.vector_register(abi, 0), ir.vector_register(abi, 1)] }
-		if count == 0 && typ.size > 8 && typ.size <= 16 {
-			return [ir.result_register(abi), ir.result_register(abi) + 1]
-		}
-	} else if typ.parts.len == 2 {
-		mut ints := 0
-		mut vectors := 0
-		mut regs := []int{cap: 2}
-		for floating in typ.parts {
-			if floating {
-				regs << ir.vector_register(abi, vectors)
-				vectors++
-			} else {
-				regs << ints * 2 // rax, rdx.
-				ints++
-			}
-		}
-		return regs
+	placed := place_signature(&types, &project.Signature{ return_type_id: id }, abi)
+	if placed.result_regs.len > 1 { return placed.result_regs.clone() }
+	if info.result_type.kind == .vector {
+		if result := placed.result { return [result.reg] }
 	}
 	return []int{}
 }

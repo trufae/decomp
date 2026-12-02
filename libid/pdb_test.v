@@ -190,3 +190,21 @@ fn test_pdb_truncations_and_mutations_are_bounded() {
 		}
 	}
 }
+
+fn test_codeview_vector_sizes_agree_with_the_element_type() {
+	for size in [u8(16), 32, 64, 12] {
+		mut body := pdb_words([u32(0x40), if size == 12 { 4 } else { u32(size / 4) }])
+		body << [size, 0, 0] // Immediate CodeView numeric size, followed by the name.
+		record := pdb_record(0x151b, &body)
+		types := PdbTypes{ data: record, first: 0x1000, offsets: [0] }
+		typ := type_name(&types, 0x1000, 0)
+		assert typ.scalar.kind == if size == 12 {
+			DebugTypeKind.unknown
+		} else {
+			DebugTypeKind.vector
+		}
+		if size != 12 {
+			assert typ.scalar.bits == int(size) * 8
+		}
+	}
+}

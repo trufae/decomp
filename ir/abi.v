@@ -73,6 +73,14 @@ pub fn vector_register(abi Abi, index int) int {
 	return if abi.is_arm64() { 170 + 2 * index } else { 70 + 4 * index }
 }
 
+pub fn vector_register_lane(abi Abi, register int, lane int) int {
+	return if abi.is_arm64() {
+		vector_register(abi, register) + lane
+	} else {
+		x86.vector_lane(register, lane)
+	}
+}
+
 pub fn vector_argument_count(abi Abi) int { return if abi == .win64 { 4 } else { 8 } }
 
 // The indirect result address in AAPCS64 is an input to calls even though it
@@ -146,5 +154,10 @@ pub fn result_registers(abi Abi) []int {
 		for n in 0 .. 8 { out << 170 + n }
 		return out
 	}
-	return if abi == .sysv { [0, 2, 70, 71, 74, 75] } else { [0, 70, 71] }
+	if abi == .win64 { return [0, 70, 71] }
+	mut out := [0, 2]
+	for lane in 0 .. 8 { out << vector_register_lane(abi, 0, lane) }
+	out << 74
+	out << 75
+	return out
 }

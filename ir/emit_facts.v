@@ -73,11 +73,12 @@ pub:
 
 pub struct PresentedCall implements IClone {
 pub:
-	args       []PresentedArgument
-	likely     bool
-	open       bool
-	result     TypeHint
-	result_reg int
+	args        []PresentedArgument
+	likely      bool
+	open        bool
+	result      TypeHint
+	result_reg  int
+	result_regs []int
 }
 
 pub fn (hint &TypeHint) declaration() string {

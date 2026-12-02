@@ -332,12 +332,23 @@ fn (s &Session) function_context(index int, prepared &Prepared, f &ir.Function, 
 	}
 }
 
+fn (s &Session) declared_return_parts(address u64) []int {
+	if signature := s.project_signature_at(address) {
+		placed := place_signature(&signature.types, &signature, image_abi(&s.img))
+		if placed.result_regs.len > 0 { return placed.result_regs.clone() }
+		if signature.calling_convention != none && !placed.hidden_result {
+			if result := placed.result { return [result.reg] }
+		}
+		return []int{}
+	}
+	return s.debug_result_registers(address)
+}
+
 fn (s &Session) analyze_function(index int, prepared &Prepared, presentation bool, verify bool) !Analyzed {
 	graph := &s.program.functions[index]
-	results := s.debug_result_registers(graph.address)
 	options := s.analysis_lift_options(graph.address, &prepared.inputs, true)
 	mut f := lift.function_with(&s.img, &s.program, graph, &options)!
-	if results.len > 1 && options.result_reg == results[0] { f.observed_returns = results.clone() }
+	if options.result_parts.len > 0 { f.observed_returns = options.result_parts.clone() }
 	apply_import_c_names(mut f, &prepared.names)
 	s.annotate_fp_environment(mut f)
 	ir.verify(&f)!

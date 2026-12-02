@@ -95,6 +95,7 @@ pub enum DebugTypeKind {
 	boolean
 	floating
 	pointer
+	vector
 }
 
 pub struct DebugType implements IClone {

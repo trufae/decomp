@@ -627,9 +627,10 @@ argument at `sp+0`, callee saves, and target-specific project type layouts.
 The precise instruction families and operand limitations are in
 [SUPPORTED_INSTRUCTIONS.md](SUPPORTED_INSTRUCTIONS.md). ARM64 exception support
 recovers PE packed and unpacked function ranges, handler entries, and fixed
-stack depth from common unwind codes. Dynamic unwind operations and ARM-specific
-C++ exception-language data remain outside the implemented subset. Platform library table coverage is described in
-[libdata/README.md](libdata/README.md).
+stack depth from common unwind codes. For ARM64 PE images, EH3 and SEH tables
+associate catch, cleanup, filter, and finally funclets with their owning
+functions. Dynamic unwind operations remain outside the implemented subset.
+Platform library table coverage is described in [libdata/README.md](libdata/README.md).
 
 ## Reading the output
 
@@ -639,9 +640,13 @@ retain their machine widths. Floating operations use bit patterns and helpers,
 so a scalar floating result can appear as `uint64_t` rather than a guessed C
 return type. DWARF and PDB can supply scalar results and register or stack parameter
 types. Simple DWARF structures can supply named fields. Decomp recovers argument
-and return fragments for covered structures and 128-bit integers. JSON reports the source as `dwarf` or `pdb` when
-Decomp uses the debug signature. The `debug_variables` array reports source
-types and available PC ranges, including split locations. Pseudocode names
+and return fragments for covered structures, 128-bit integers, and fixed-width
+vectors. Vector sizes from 8 to 64 bytes are supported on SysV AMD64, with 8- and
+16-byte vectors on ARM64 and Win64. Packed values use scalar fragments. A known
+direct call can use the callee's declared storage to order those fragments. JSON
+reports the source as `dwarf` or `pdb` when Decomp uses the debug signature.
+The `debug_variables` array reports source types and available PC ranges,
+including split locations. Pseudocode names
 stack locations when a bounded CFA-relative, SP-relative, or FP-relative
 location agrees with a recovered access. Incomplete argument lists and uncertain metadata retain their evidence
 markers.
@@ -792,6 +797,22 @@ signatures are checked before a write. For example:
 ./bin/decomp annotate build/demo frame 0xADDRESS local_20 --name temporary
 ./bin/decomp annotate build/demo field node 0 --name key --type int32_t
 ```
+
+To select a different calling convention on the same architecture, add
+`@abi sysv`, `@abi win64`, `@abi aapcs64`, `@abi darwin_arm64`, or
+`@abi windows_arm64` on a line after the prototype. C type sizes still come
+from the image's data model. To supply explicit storage, list every scalar
+parameter in prototype order, followed by the result register.
+
+```sh
+./bin/decomp annotate build/demo func 0xADDRESS \
+  --sig $'uint64_t transform(uint64_t left, uint64_t right);\n@storage r10, stack+0x8 -> r11'
+```
+
+Stack offsets are relative to the callee's stack pointer at entry. Use `-`
+for an empty parameter list or a void result in an `@storage` line. Exact
+register-lane names from the disassembly, such as `xmm0_hi64` and `v0_hi64`,
+are accepted.
 
 `--delete` retracts the supplied properties. With no supplied property it
 retracts all properties of that subject. Records retain per-property `by` and

@@ -164,6 +164,33 @@ fn type_name(file &[]u8, sections &map[string]Span, unit &Unit, index int, depth
 	return resolved_type(file, sections, unit, index, depth, mut refs)
 }
 
+fn dwarf_vector_width(unit &Unit, index int, elem &libid.DebugType) ?int {
+	if elem.kind !in [.integer, .floating] || elem.bits !in [8, 16, 32, 64] {
+		return none
+	}
+	marker := unit.attr(index, 0x2107)?
+	if marker.value != 1 || index + 1 >= unit.dies.len || unit.dies[index + 1].parent != index
+		|| unit.dies[index + 1].tag != 0x21 {
+		return none
+	}
+	subrange := index + 1
+	if subrange + 1 < unit.dies.len && unit.dies[subrange + 1].parent == index { return none }
+	lower := unit.attr(subrange, 0x22) or { Attr{} }
+	if lower.value != 0 { return none }
+	count := if length := unit.attr(subrange, 0x37) {
+		if length.kind != .number { return none }
+		length.value
+	} else {
+		last := unit.attr(subrange, 0x2f)?
+		if last.kind !in [.number, .signed] || last.value >= 64 { return none }
+		last.value + 1
+	}
+	if count == 0 || count > 64 { return none }
+	bits := int(count) * elem.bits
+	if bits !in [64, 128, 256, 512] { return none }
+	return bits
+}
+
 fn resolved_type(file &[]u8, sections &map[string]Span, unit &Unit, index int, depth int, mut refs DwarfReferences) TypeText {
 	if depth > 8 || index < 0 || index >= unit.dies.len { return TypeText{ text: '?' } }
 	die := unit.dies[index]
@@ -189,6 +216,14 @@ fn resolved_type(file &[]u8, sections &map[string]Span, unit &Unit, index int, d
 				referenced_type(file, sections, unit, target, depth + 1, mut refs)
 			} else {
 				TypeText{ text: 'void' }
+			}
+			if die.tag == 0x01 {
+				if width := dwarf_vector_width(unit, index, &pointee.scalar) {
+					return TypeText{
+						text:   '${pointee.text} vector[${width / pointee.scalar.bits}]'
+						scalar: libid.DebugType{ kind: .vector, bits: width }
+					}
+				}
 			}
 			if pointee.text.len > 200 { return TypeText{ text: '?' } }
 			suffix := match die.tag {

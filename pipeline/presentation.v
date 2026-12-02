@@ -194,6 +194,7 @@ fn (s &Session) fill_presentation(index int, analyzed &Analyzed, prepared &Prepa
 		call_result, result_reg := call_hint(f, &call, prepared)
 		mut displayed := ir.PresentedCall{ args: args, likely: call.evidence == .likely, open: call.open, result: call_result, result_reg: result_reg }
 		s.apply_debug_call_types(call.target, f.abi, mut displayed, mut shown)
+		s.apply_signature_call(f, &call, mut displayed)
 		shown.calls[key] = displayed
 	}
 	s.fill_data_presentation(index, f, prepared, mut shown)

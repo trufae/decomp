@@ -192,7 +192,11 @@ fn described_result(shown &ir.Presentation, asserted bool) ?DescribedResult {
 		} else {
 			'proven'
 		}
-		typ:       if shown.result_regs.len > 1 { 'fd_result' } else { shown.result.declaration() }
+		typ:       if shown.result_regs.len > 1 {
+			ir.packed_result_type(shown.result_regs.len)
+		} else {
+			shown.result.declaration()
+		}
 	}
 }
 
@@ -257,7 +261,14 @@ fn (s &Session) describe_frame_slots(f &ir.Function, frame &analysis.FrameInfo, 
 		if frame_alias_address(&f.insts[id], value) { addresses[value.offset] = true }
 	}
 	mut aliases := map[i64]string{}
-	for alias in shown.frame_aliases { aliases[alias.offset] = alias.name.clone() }
+	for alias in shown.frame_aliases {
+		if alias.offset in aliases && aliases[alias.offset] != alias.name {
+			// Several lexical lifetimes can occupy the same physical bytes.
+			aliases[alias.offset] = ''
+		} else {
+			aliases[alias.offset] = alias.name.clone()
+		}
+	}
 	mut rows := []DescribedFrameSlot{cap: frame.slots.len}
 	for slot in frame.slots {
 		offset := project.signed_hex(slot.offset)
