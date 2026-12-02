@@ -334,8 +334,10 @@ fn (s &Session) function_context(index int, prepared &Prepared, f &ir.Function, 
 
 fn (s &Session) analyze_function(index int, prepared &Prepared, presentation bool, verify bool) !Analyzed {
 	graph := &s.program.functions[index]
+	results := s.debug_result_registers(graph.address)
 	options := s.analysis_lift_options(graph.address, &prepared.inputs, true)
 	mut f := lift.function_with(&s.img, &s.program, graph, &options)!
+	if results.len > 1 && options.result_reg == results[0] { f.observed_returns = results.clone() }
 	apply_import_c_names(mut f, &prepared.names)
 	s.annotate_fp_environment(mut f)
 	ir.verify(&f)!

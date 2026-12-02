@@ -27,9 +27,10 @@ the guide also lists the remaining boundaries of full Ghidra platform parity.
 ## Build
 
 Requirements: Git, Python 3, a C compiler, Make, `pkg-config`, and the PCRE2 8-bit
-development library (`libpcre2-dev` on Debian/Ubuntu, `pcre2` on Homebrew).
+and zlib development libraries (`libpcre2-dev` and `zlib1g-dev` on Debian/Ubuntu,
+`pcre2` and system zlib on macOS).
 The commands below prepare V with aggregate ownership support. Tests additionally
-use a C++ compiler and `strip`. The main regression workflow covers
+use a C++ compiler and binutils. The main regression workflow covers
 Linux x86-64 and ARM64 hosts. Both hosts can decompile either target architecture.
 A separate platform workflow builds the desktop workbench and runs portable
 platform regressions on Linux, macOS, and Windows.
@@ -625,9 +626,9 @@ argument at `sp+0`, callee saves, and target-specific project type layouts.
 
 The precise instruction families and operand limitations are in
 [SUPPORTED_INSTRUCTIONS.md](SUPPORTED_INSTRUCTIONS.md). ARM64 exception support
-recovers PE packed/unpacked function ranges and handler entries; complete ARM
-unwind opcode execution and ARM-specific C++ exception-language data remain
-outside the implemented subset. Platform library table coverage is described in
+recovers PE packed and unpacked function ranges, handler entries, and fixed
+stack depth from common unwind codes. Dynamic unwind operations and ARM-specific
+C++ exception-language data remain outside the implemented subset. Platform library table coverage is described in
 [libdata/README.md](libdata/README.md).
 
 ## Reading the output
@@ -636,11 +637,14 @@ The text describes recovered machine operations. It is pseudocode, not the
 original source or a promise that a translation unit recompiles. Integer values
 retain their machine widths. Floating operations use bit patterns and helpers,
 so a scalar floating result can appear as `uint64_t` rather than a guessed C
-return type. For ELF binaries with DWARF, supported scalar result and
-register parameter types can appear in the emitted signature. The JSON
-signature reports `dwarf` when Decomp uses those types. Function signatures,
-incomplete argument lists, and uncertain
-metadata remain marked as likely or asserted.
+return type. DWARF and PDB can supply scalar results and register or stack parameter
+types. Simple DWARF structures can supply named fields. Decomp recovers argument
+and return fragments for covered structures and 128-bit integers. JSON reports the source as `dwarf` or `pdb` when
+Decomp uses the debug signature. The `debug_variables` array reports source
+types and available PC ranges, including split locations. Pseudocode names
+stack locations when a bounded CFA-relative, SP-relative, or FP-relative
+location agrees with a recovered access. Incomplete argument lists and uncertain metadata retain their evidence
+markers.
 
 `__unknown(...)` is an instruction whose semantics are not implemented. Its
 known register and memory effects remain visible. `__indirect_jump(...)` is an
@@ -858,7 +862,10 @@ apply only when the plan under the destination lock matches that preview.
 
 Bundled signatures load by default. `--libsig FILE` adds a database,
 `--libsig-only` selects only supplied databases, and `--no-libsig` disables
-recognition. `--pdb FILE` selects a PDB, `--no-debug` disables debug input, and
+recognition. ELF debug input includes zlib-compressed sections and verified
+external files found through `.gnu_debuglink` or a system build ID. Mach-O debug input includes
+embedded DWARF and adjacent UUID-matched dSYM bundles. `--pdb FILE` selects a
+PDB, `--no-debug` disables debug input, and
 `--no-strnames` disables runtime-string naming.
 
 ```sh

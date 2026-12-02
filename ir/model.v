@@ -260,21 +260,22 @@ pub mut:
 
 pub struct Function implements IClone {
 pub mut:
-	name        string
-	address     u64
-	abi         Abi
-	entry       int
-	insts       []Inst
-	blocks      []Block
-	notes       []string
-	calls       []CallSite
-	effects     []EffectSite
-	intrinsics  []IntrinsicSite
-	params      []int
-	result_bits int = 64
-	form        Form
-	phis        []Phi
-	local_bits  []int
+	name             string
+	address          u64
+	abi              Abi
+	entry            int
+	insts            []Inst
+	blocks           []Block
+	notes            []string
+	calls            []CallSite
+	effects          []EffectSite
+	intrinsics       []IntrinsicSite
+	params           []int
+	result_bits      int = 64
+	observed_returns []int
+	form             Form
+	phis             []Phi
+	local_bits       []int
 }
 
 pub fn new_function(name string, address u64, abi Abi) Function {

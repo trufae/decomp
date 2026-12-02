@@ -7,7 +7,7 @@ pub struct Presentation implements IClone {
 pub mut:
 	function_name   string
 	parameter_names map[int]string
-	debug_signature bool
+	debug_signature string
 	type_forwards   []string
 	addresses       bool
 	has_interface   bool
@@ -26,6 +26,7 @@ pub mut:
 	globals         []PresentedGlobal
 	frame_aliases   []PresentedFrameAlias
 	frame_values    map[int]int
+	frame_accesses  map[int]int
 	enums           []PresentedEnum
 	enum_inputs     map[int]int
 	vcalls          map[int]PresentedVcall
@@ -150,7 +151,7 @@ pub fn emit_ast(ast &AstProgram, supplied &Presentation) string {
 		} else {
 			''
 		}
-		out.writeln('    uint8_t *const ${alias.name} = (uint8_t *)(uintptr_t)(entry_${register_name(stack_register(f.abi))}${delta}); /* asserted frame name */')
+		out.writeln('    uint8_t *const ${alias.name} = (uint8_t *)(uintptr_t)(entry_${register_name(stack_register(f.abi))}${delta}); /* ${alias.source} frame name */')
 	}
 	if registers.any(it) || f.live_instructions() > 0 { out.writeln('') }
 	tree := &ast.regions
@@ -217,7 +218,7 @@ fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool
 				out.writeln('${indent}${register_name(inst.reg)} = ${truncate_expr(&a, inst.bits)};')
 			}
 			.store {
-				a := expression(f, inst.a, inline_value, 0, presentation)
+				a := store_address(f, id, inline_value, presentation)
 				b := enum_store(f, inst.a, inst.bits, inst.b, presentation) or { expression(f, inst.b, inline_value, 0, presentation) }
 				if field := presented_field(f, inst.a, inst.bits, inline_value, presentation) {
 					out.writeln('${indent}${field.value} = ${hint_from_bits(&field.typ, &b)};')
@@ -423,8 +424,24 @@ fn expression(f &Function, id int, inline_value &[]bool, depth int, presentation
 	return variable_raw(id, presentation)
 }
 
+fn store_address(f &Function, id int, inline_value &[]bool, presentation &Presentation) string {
+	if alias := presentation.frame_accesses[id] {
+		if alias >= 0 && alias < presentation.frame_aliases.len {
+			return '(uint64_t)(uintptr_t)${presentation.frame_aliases[alias].name}'
+		}
+	}
+	return expression(f, f.insts[id].a, inline_value, 0, presentation)
+}
+
 fn instruction_expr(f &Function, id int, inline_value &[]bool, depth int, presentation &Presentation) string {
 	inst := f.insts[id]
+	if inst.op == .load {
+		if alias := presentation.frame_accesses[id] {
+			if alias >= 0 && alias < presentation.frame_aliases.len {
+				return '__load${inst.bits}((uint64_t)(uintptr_t)${presentation.frame_aliases[alias].name})'
+			}
+		}
+	}
 	if alias := presentation.frame_values[id] {
 		if alias >= 0 && alias < presentation.frame_aliases.len {
 			return '(uint64_t)(uintptr_t)${presentation.frame_aliases[alias].name}'

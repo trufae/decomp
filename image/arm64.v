@@ -69,6 +69,8 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 		mut length := u64(0)
 		mut record := u64(0)
 		mut depth := i32(-2147483648)
+		mut prologue := u32(0)
+		mut fragment := flag == 2
 		mut handler := false
 		mut parent := u64(0)
 		if flag in [u32(1), 2] {
@@ -108,6 +110,15 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 			body_size := header_size + 4 * (scopes + codes)
 			span := img.file_span(record) or { return error('unmapped ARM64 PE unwind data') }
 			if body_size > u64(span.size) { return error('truncated ARM64 PE unwind data') }
+			codes_at := span.offset + int(header_size + 4 * scopes)
+			code_bytes := img.data[codes_at..codes_at + int(codes * 4)].clone()
+			if decoded := arm64_unwind_depth(&code_bytes) {
+				if decoded.prologue <= length {
+					depth = decoded.bytes
+					prologue = decoded.prologue
+					fragment = decoded.fragment
+				}
+			}
 			handler = header & (1 << 20) != 0
 			if handler {
 				rva := pe_field(&img, checked_add(record, body_size)!)!
@@ -119,15 +130,16 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 		if length > 0 { _ = checked_add(address, length)! }
 		if img.is_executable(address) {
 			img.functions << FunctionHint{
-				address:        address
-				size:           length
-				source:         'pdata'
-				unwind_record:  record
-				handler:        handler
-				chained:        flag == 3
-				chain_parent:   parent
-				frame_at_start: flag == 2
-				frame_depth:    depth
+				address:         address
+				size:            length
+				source:          'pdata'
+				unwind_record:   record
+				handler:         handler
+				chained:         flag == 3
+				chain_parent:    parent
+				frame_at_start:  fragment
+				prologue_offset: prologue
+				frame_depth:     depth
 			}
 		}
 	}

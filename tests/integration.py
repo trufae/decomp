@@ -68,6 +68,27 @@ assert typed['signature']['result']['location'] == {62: 'xmm0_lo64', 183: 'v0_lo
 assert 'return fd_float64(' in typed['text']
 untyped = json.loads(run('decompile', fixture, '--function', 'list_weight', '--json', '--no-debug'))
 assert untyped['signature']['source'] == 'analysis'
+# GNU and ELF compression must produce the same recovered prototype.
+for compression in ('zlib', 'zlib-gnu'):
+    compressed = build / f'fixture-{compression}'
+    subprocess.run(['objcopy', f'--compress-debug-sections={compression}', fixture, compressed], check=True)
+    recovered = json.loads(run('decompile', compressed, '--function', 'list_weight', '--json', '--no-project'))
+    assert recovered['signature'] == typed['signature']
+
+split_fixture = build / 'fixture-debuglink'
+split_dir = build / '.debug'
+split_dir.mkdir(exist_ok=True)
+split_debug = split_dir / 'fixture-debuglink.debug'
+subprocess.run(['objcopy', '--only-keep-debug', fixture, split_debug], check=True)
+subprocess.run(['objcopy', '--strip-debug', f'--add-gnu-debuglink={split_debug}', fixture, split_fixture], check=True)
+sidecar = json.loads(run('decompile', split_fixture, '--function', 'list_weight', '--json', '--no-project'))
+assert sidecar['signature'] == typed['signature']
+with split_debug.open('ab') as handle:
+    handle.write(b'changed checksum')
+mismatched = json.loads(run('decompile', split_fixture, '--function', 'list_weight', '--json', '--no-project'))
+assert mismatched['signature']['source'] == 'analysis'
+assert any('ELF debug identity mismatch' in note['message'] for note in mismatched['diagnostics'])
+
 checked = run('selfcheck', fixture)
 assert 'IR execution samples matched:' in checked and 'IR execution samples skipped:' in checked
 # Fortified glibc imports include narrow integer parameters in otherwise

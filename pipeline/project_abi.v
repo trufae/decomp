@@ -219,6 +219,11 @@ fn place_project_signature(types &project.TypeLibrary, sig &project.Signature, a
 				} else {
 					// Whole-record rollback: neither register class is consumed
 					// when all eightbytes do not fit together.
+					_, alignment := types.size_align(param.type_id) or { u64(0), u64(1) }
+					if alignment >= 16 {
+						// The caller's stack was aligned before the return address was pushed.
+						stack = ((stack - 8 + 15) & ~i64(15)) + 8
+					}
 					slots := (class.size + 7) / 8
 					shown := if slots < 8 { int(slots) } else { 8 }
 					for part in 0 .. shown {

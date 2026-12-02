@@ -56,6 +56,7 @@ pub:
 	fields   []PresentedField
 	external bool
 	vptrs    []PresentedVptr
+	source   string = 'likely layout'
 }
 
 pub struct PresentedArgument implements IClone {
@@ -248,7 +249,7 @@ fn emit_structures(mut out strings.Builder, presentation &Presentation) {
 	out.writeln('#pragma pack(push, 1)')
 	for record in presentation.structures {
 		if record.external || record.fields.len == 0 { continue }
-		out.writeln('struct ${identifier(&record.name)} { /* likely layout */')
+		out.writeln('struct ${identifier(&record.name)} { /* ${record.source} */')
 		mut fields := record.fields.clone()
 		fields.sort(a.offset < b.offset)
 		mut end := u64(0)
@@ -305,6 +306,7 @@ pub struct PresentedFrameAlias implements IClone {
 pub:
 	name   string
 	offset i64
+	source string = 'asserted'
 }
 
 pub fn literal_expression(value &string) string {

@@ -128,25 +128,26 @@ pub:
 
 pub struct DecompileDescription implements IClone {
 pub mut:
-	address      string
-	name         string
-	c_name       string
-	demangled    ?string @[json_null]
-	name_source  ?string @[json_null]
-	replaces     ?NameReplacement
-	state        string = 'ok'
-	size         u64
-	instructions int
-	signature    DescribedSignature
-	frame_slots  []DescribedFrameSlot @[omitempty]
-	callees      []DescribedCall
-	callers      []DescribedCall
-	strings      []DescribedString
-	globals      []DescribedGlobal
-	classes      []DescribedClass
-	project      DescribedProject
-	diagnostics  []DescribedDiagnostic
-	assumptions  []string @[omitempty]
+	address         string
+	name            string
+	c_name          string
+	demangled       ?string @[json_null]
+	name_source     ?string @[json_null]
+	replaces        ?NameReplacement
+	state           string = 'ok'
+	size            u64
+	instructions    int
+	signature       DescribedSignature
+	frame_slots     []DescribedFrameSlot     @[omitempty]
+	debug_variables []DescribedDebugVariable @[omitempty]
+	callees         []DescribedCall
+	callers         []DescribedCall
+	strings         []DescribedString
+	globals         []DescribedGlobal
+	classes         []DescribedClass
+	project         DescribedProject
+	diagnostics     []DescribedDiagnostic
+	assumptions     []string @[omitempty]
 }
 
 fn described_text(text &string) ?string {
@@ -237,8 +238,8 @@ fn (s &Session) describe_signature(f &ir.Function, iface &analysis.FunctionInter
 			'analysis override'
 		} else if asserted {
 			'project'
-		} else if shown.debug_signature {
-			'dwarf'
+		} else if shown.debug_signature.len > 0 {
+			shown.debug_signature.clone()
 		} else {
 			'analysis'
 		}
@@ -473,20 +474,21 @@ fn (s &Session) describe(index int, analyzed &Analyzed, prepared &Prepared, supp
 	graph := &s.program.functions[index]
 	f := &analyzed.function
 	mut description := DecompileDescription{
-		address:      '0x${graph.address:x}'
-		name:         graph.name.clone()
-		c_name:       if shown.function_name.len > 0 {
+		address:         '0x${graph.address:x}'
+		name:            graph.name.clone()
+		c_name:          if shown.function_name.len > 0 {
 			ir.identifier(&shown.function_name)
 		} else {
 			ir.identifier(&f.name)
 		}
-		name_source:  described_source(&graph.source)
-		size:         graph.size
-		instructions: graph.instructions.len
-		signature:    s.describe_signature(f, &analyzed.facts.interface, shown)
-		frame_slots:  s.describe_frame_slots(f, &analyzed.facts.frame, shown)
-		project:      s.describe_project(index, f, prepared)
-		assumptions:  s.analysis_assumptions()
+		name_source:     described_source(&graph.source)
+		size:            graph.size
+		instructions:    graph.instructions.len
+		signature:       s.describe_signature(f, &analyzed.facts.interface, shown)
+		frame_slots:     s.describe_frame_slots(f, &analyzed.facts.frame, shown)
+		debug_variables: s.describe_debug_variables(f.address)
+		project:         s.describe_project(index, f, prepared)
+		assumptions:     s.analysis_assumptions()
 	}
 	if description.name_source != none { description.demangled = described_text(&graph.demangled) }
 	if old := s.name_replacements[graph.address] { description.replaces = old.clone() }

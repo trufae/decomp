@@ -86,9 +86,18 @@ fn first_range(file &[]u8, sections &map[string]Span, unit &Unit, ranges Attr) ?
 }
 
 fn entry_address(file &[]u8, sections &map[string]Span, unit &Unit, index int) ?u64 {
-	if low := unit.attr(index, 0x11) { return attr_address(file, sections, unit, low) }
-	ranges := unit.attr(index, 0x55)?
-	return first_range(file, sections, unit, ranges)
+	entry := unit.attr(index, 0x52) or { Attr{ kind: .unsupported } }
+	if address := attr_address(file, sections, unit, entry) { return address }
+	base := if low := unit.attr(index, 0x11) {
+		attr_address(file, sections, unit, low)?
+	} else {
+		ranges := unit.attr(index, 0x55)?
+		first_range(file, sections, unit, ranges)?
+	}
+	if entry.kind in [.number, .signed] && i64(entry.value) >= 0 {
+		return checked_add(base, entry.value)
+	}
+	return base
 }
 
 fn fixed_address(file &[]u8, sections &map[string]Span, unit &Unit, index int) ?u64 {

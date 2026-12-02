@@ -122,7 +122,7 @@ fn arm64_pe_bytes() []u8 {
 	arm64_put(mut data, 0x308, 0x1040, 4)
 	arm64_put(mut data, 0x30c, 0x1180, 4)
 	arm64_put(mut data, 0x380, 3 | (1 << 21) | (1 << 27), 4)
-	arm64_put(mut data, 0x384, 0xe4, 4)
+	arm64_put(mut data, 0x384, 0xe4e181, 4)
 	return data
 }
 
@@ -142,6 +142,7 @@ fn test_arm64_pe_packed_and_xdata_ranges() {
 		if hint.address == 0x140001040 {
 			xdata = true
 			assert hint.unwind_record == 0x140001180
+			assert hint.frame_depth == 16 && hint.prologue_offset == 8
 		}
 	}
 	assert packed && xdata
@@ -156,4 +157,17 @@ fn test_arm64_pe_bad_exception_records_are_diagnostics() {
 	arm64_put(mut cyclic, 0x304, 0x1103, 4)
 	other := parse(cyclic)!
 	assert other.warnings.any(it.contains('cyclic ARM64 PE unwind'))
+}
+
+fn test_arm64_xdata_depth_with_phantom_prologue_and_invalid_codes() {
+	code := [u8(0xe5), 0xe1, 0x91, 0x22, 0xe4]
+	assert arm64_unwind_depth(&code)? == Arm64FrameDepth{ bytes: 160, fragment: true }
+	add := [u8(0xe0), 0, 1, 0, 0xe4]
+	assert arm64_unwind_depth(&add)? == Arm64FrameDepth{ bytes: 4096, prologue: 4 }
+	for invalid in [[u8(0xe0), 0], [u8(0xe6), 0xe4], [u8(0xdf), 1, 0xe4], [u8(0xe5), 0xe5, 0xe4],
+		[u8(0x01)]] {
+		if _ := arm64_unwind_depth(&invalid) {
+			assert false
+		}
+	}
 }

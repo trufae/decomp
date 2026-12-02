@@ -287,7 +287,7 @@ fn (s &Session) analysis_lift_options(address u64, inputs &AnalysisInputs, immut
 			}
 		}
 	}
-	return lift.Options{ immutable_tables: immutable, result_reg: s.debug_result_register(address) }
+	return lift.Options{ immutable_tables: immutable, result_reg: s.debug_result_registers(address)[0] or { -1 } }
 }
 
 pub fn (s &Session) analysis_assumptions() []string {

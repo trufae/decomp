@@ -1,6 +1,7 @@
 module debuginfo
 
 import image
+import libid
 import os
 
 fn test_native_dwarf_versions_names_types_and_fixed_globals() {
@@ -142,5 +143,77 @@ fn test_cross_unit_references_and_recursive_types_stay_unknown() {
 	typ := type_name(&file, &sections, &unit, 0, 0)
 	assert typ.text.starts_with('?') && typ.text.len <= 12
 	ret := type_text(&file, &sections, &unit, 1)
-	assert ret.text == 'void'
+	assert ret.text == '?'
+}
+
+fn test_dwarf_location_ranges_and_pieces() {
+	// DW_LLE_base_address, offset pairs, default location and terminator.
+	bytes := [u8(6), 0x00, 0x10, 0, 0, 0, 0, 0, 0, 4, 0x10, 0x18, 2, 0x91, 0x78, 4, 0x18, 0x20,
+		6, 0x51, 0x93, 4, 0x52, 0x93, 4, 5, 1, 0x50, 0]
+	spans := {
+		'.debug_loclists': Span{0, bytes.len}
+	}
+	unit := Unit{ version: 5, address_size: 8, offset_size: 4 }
+	attr := Attr{ kind: .section_offset }
+	locations := read_location_list(&bytes, &spans, &unit, attr, libid.DebugPiece{ kind: .cfa_relative })!
+	assert locations.len == 3
+	assert locations[0].start == 0x1010 && locations[0].end == 0x1018
+	assert locations[0].pieces[0].kind == .cfa_relative && locations[0].pieces[0].offset == -8
+	assert locations[1].start == 0x1018 && locations[1].end == 0x1020
+	assert locations[1].pieces == [
+		libid.DebugPiece{ kind: .register, register: 1, bits: 32 },
+		libid.DebugPiece{ kind: .register, register: 2, bits: 32 },
+	]
+	assert locations[2].end == 0 && locations[2].pieces[0].register == 0
+	for length in 0 .. bytes.len {
+		truncated := bytes[..length].clone()
+		if _ := read_location_list(&truncated, &spans, &unit, attr, libid.DebugPiece{}) {
+			assert false, 'truncated location list accepted'
+		}
+	}
+}
+
+fn test_elf_dwarf_zlib_formats_and_invalid_sizes() {
+	// zlib-compressed 'hello'.
+	zlib_bytes := [u8(0x78), 0x9c, 0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00, 0x06, 0x2c, 0x02,
+		0x15]
+	for legacy in [false, true] {
+		mut bytes := if legacy {
+			[u8(0x5a), 0x4c, 0x49, 0x42, 0, 0, 0, 0, 0, 0, 0, 5]
+		} else {
+			[u8(1), 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]
+		}
+		bytes << zlib_bytes
+		section := Section{ name: '.debug_info', span: Span{0, bytes.len} }
+		mut output := []u8{}
+		append_debug_section(&bytes, &section, legacy, mut output)!
+		assert output.clone().bytestr() == 'hello'
+		bytes[if legacy { 11 } else { 8 }] = 6
+		if _ := append_debug_section(&bytes, &section, legacy, mut output) {
+			assert false, 'wrong decompressed length accepted'
+		}
+	}
+}
+
+fn test_types_referenced_by_section_offset_and_type_signature() {
+	// Abbreviation 1 describes a signed, four-byte base type.
+	file := [u8(1), 0x24, 0, 3, 8, 0x3e, 0x0b, 0x0b, 0x0b, 0, 0, 0, 1, `s`, 0, 5, 4]
+	sections := {
+		'.debug_abbrev': Span{0, 12}
+	}
+	header := Unit{ start: 12, body: 12, end: file.len, version: 4, address_size: 8, offset_size: 4, unit_type: 2 }
+	mut refs := DwarfReferences{
+		headers:    [header.clone()]
+		type_units: [header.clone()]
+		signatures: {
+			u64(7): 0
+		}
+	}
+	unit := Unit{}
+	by_offset := referenced_type(&file, &sections, &unit, Attr{ kind: .section_reference, value: 12 }, 0, mut refs)
+	by_signature := referenced_type(&file, &sections, &unit, Attr{ kind: .type_signature, value: 7 }, 0, mut refs)
+	assert by_offset.scalar.kind == .integer && by_offset.scalar.bits == 32 && by_offset.scalar.signed
+	assert by_offset == by_signature
+	unresolved := referenced_type(&file, &sections, &unit, Attr{ kind: .type_signature, value: 8 }, 0, mut refs)
+	assert unresolved.scalar.kind == .unknown
 }
