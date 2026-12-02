@@ -201,7 +201,7 @@ fn (s &Session) fill_presentation(index int, analyzed &Analyzed, prepared &Prepa
 	s.fill_virtual_presentation(f, facts, prepared, mut shown)
 	s.apply_debug_types(f, mut shown)
 	s.apply_project_presentation(f, facts, mut shown)!
-	s.apply_debug_locals(f, &facts.frame, &s.program.functions[index].instructions, mut shown)
+	s.apply_debug_locals(f, &facts.frame, &s.program.functions[index].instructions, &analyzed.debug_register_writes, mut shown)
 }
 
 fn call_prototype(f &ir.Function, call &analysis.CallArguments, prepared &Prepared) ?analysis.Prototype {

@@ -646,9 +646,11 @@ vectors. Vector sizes from 8 to 64 bytes are supported on SysV AMD64, with 8- an
 direct call can use the callee's declared storage to order those fragments. JSON
 reports the source as `dwarf` or `pdb` when Decomp uses the debug signature.
 The `debug_variables` array reports source types and available PC ranges,
-including split locations. Pseudocode names
-stack locations when a bounded CFA-relative, SP-relative, or FP-relative
-location agrees with a recovered access. Incomplete argument lists and uncertain metadata retain their evidence
+including split locations. Pseudocode names stack locations when a bounded
+CFA-relative, SP-relative, or FP-relative location agrees with a recovered
+access. Bounded scalar register locations from DWARF and PDB can also name
+values written to those registers. Successive values get distinct names.
+Incomplete argument lists and uncertain metadata retain their evidence
 markers.
 
 `__unknown(...)` is an instruction whose semantics are not implemented. Its

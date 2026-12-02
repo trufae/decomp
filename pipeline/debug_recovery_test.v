@@ -38,6 +38,28 @@ __attribute__((used,noinline)) lanes tail_vector(lanes left, unsigned long scale
 	return vector_sum(left, scale, right);
 }
 volatile unsigned long called;
+__attribute__((used,noinline)) unsigned long register_local(unsigned long input, unsigned long step) {
+	unsigned long checksum = (input ^ 0x53123UL) + step;
+	__asm__("" : "+r"(checksum));
+	called = checksum;
+	checksum = checksum * 17 + input;
+	__asm__("" : "+r"(checksum));
+	return checksum ^ step;
+}
+__attribute__((used,noinline)) unsigned narrow_register_local(unsigned input, unsigned step) {
+	unsigned offset = (input ^ 0x53123U) + step;
+	__asm__("" : "+r"(offset));
+	return offset ^ step;
+}
+__attribute__((noinline)) static unsigned long make_key(unsigned long input) {
+	return (input + called) * 3;
+}
+__attribute__((used,noinline)) unsigned long call_local(unsigned long input, unsigned long step) {
+	unsigned long ticket = make_key(input);
+	__asm__("" : "+r"(ticket));
+	called = ticket + step;
+	return ticket ^ step;
+}
 __attribute__((used,noinline)) struct pair call_aggregate(struct pair p, long k) {
 	struct pair result = aggregate(p, k);
 	called += (unsigned long)result.low + (unsigned long)result.high;
@@ -84,6 +106,17 @@ int main(void) { return 0; }
 	assert slots.description.signature.params.any(it.name == 'last' && it.location.starts_with('stack+')), slots.text
 	assert slots.description.debug_variables.any(it.name == 'offset' && !it.parameter), slots.text
 	assert slots.text.contains('frame_offset'), slots.text
+	local_name := 'register_local'
+	named := s.decompile(s.select(&local_name, 0, false)!)!
+	assert named.description.debug_variables.any(it.name == 'checksum'), named.text
+	assert named.text.contains('local_checksum =') && named.text.contains('local_checksum_2 ='), named.text
+	narrow_name := 'narrow_register_local'
+	narrow := s.decompile(s.select(&narrow_name, 0, false)!)!
+	assert narrow.text.contains('uint32_t local_offset;'), narrow.text
+	assert narrow.text.contains('local_offset ='), narrow.text
+	call_local_name := 'call_local'
+	call_local := s.decompile(s.select(&call_local_name, 0, false)!)!
+	assert call_local.text.contains('local_ticket = call_result_'), call_local.text
 	vector_name := 'vector_sum'
 	vector := s.decompile(s.select(&vector_name, 0, false)!)!
 	assert vector.description.signature.source == 'dwarf', vector.text

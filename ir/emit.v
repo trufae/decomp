@@ -17,6 +17,7 @@ pub mut:
 	result_reg      int = -1
 	result_regs     []int
 	result_likely   bool
+	value_names     map[int]string
 	value_types     map[int]TypeHint
 	structures      []PresentedStruct
 	stack_inputs    map[int]int
@@ -118,7 +119,7 @@ pub fn emit_ast(ast &AstProgram, supplied &Presentation) string {
 			} else {
 				c_type(inst.bits)
 			}
-			out.writeln('    ${typ} v${id};')
+			out.writeln('    ${typ} ${variable_name(id, &presentation)};')
 		}
 	}
 	for reg, used in registers {
@@ -278,12 +279,13 @@ fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool
 				}
 				primary := site.effective_result_register(f.abi)
 				lane := shown.result_regs.index(primary)
+				value := variable_name(id, presentation)
 				if tuple && lane >= 0 {
-					out.writeln('${indent}v${id} = ${packed_result_part(&call_result_name, shown.result_regs.len, lane)};')
+					out.writeln('${indent}${value} = ${packed_result_part(&call_result_name, shown.result_regs.len, lane)};')
 				} else if !tuple && result_reg == primary && shown.result.kind != .void_ {
-					out.writeln('${indent}v${id} = ${call_result_name};')
+					out.writeln('${indent}${value} = ${call_result_name};')
 				} else {
-					out.writeln('${indent}v${id} = __call_result("${register_name(primary)}");')
+					out.writeln('${indent}${value} = __call_result("${register_name(primary)}");')
 				}
 				writes := site.written_registers(f.abi)
 				for reg in writes {

@@ -44,9 +44,10 @@ mut:
 
 struct Analyzed implements IClone {
 mut:
-	function     ir.Function
-	facts        analysis.Facts
-	verification Verification
+	function              ir.Function
+	facts                 analysis.Facts
+	verification          Verification
+	debug_register_writes []DebugRegisterAssignment
 }
 
 fn same_sound_sets(a analysis.FunctionContract, b analysis.FunctionContract) bool {
@@ -355,6 +356,12 @@ fn (s &Session) analyze_function(index int, prepared &Prepared, presentation boo
 	ctx := s.function_context(index, prepared, &f, presentation)
 	apply_call_contracts(mut f, &ctx.interface)
 	analysis.apply_asserted_calls(mut f, &ctx.interface)!
+	mut debug_register_writes := []DebugRegisterAssignment{}
+	if presentation && s.debug.source != .none_ {
+		if debug := s.debug.function_at(graph.address) {
+			debug_register_writes = debug_register_assignments(&f, &debug, s.debug.source)
+		}
+	}
 	before := if verify { f.clone() } else { ir.Function{} }
 	mut entry_values := map[int]u64{}
 	if !f.abi.is_arm64() { entry_values[22] = 0 } // x86 ABIs require DF clear at entry.
@@ -406,5 +413,5 @@ fn (s &Session) analyze_function(index int, prepared &Prepared, presentation boo
 		}
 	}
 	ir.verify(&f)!
-	return Analyzed{ function: f, facts: analysis.Facts{ frame: frame, contract: contract, interface: iface.interface.clone(), types: types, interface_stats: iface.stats }, verification: verification }
+	return Analyzed{ function: f, facts: analysis.Facts{ frame: frame, contract: contract, interface: iface.interface.clone(), types: types, interface_stats: iface.stats }, verification: verification, debug_register_writes: debug_register_writes }
 }

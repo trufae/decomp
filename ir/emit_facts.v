@@ -170,6 +170,32 @@ fn normalized_presentation(f &Function, supplied &Presentation) Presentation {
 		names[name] = true
 		shown.params[i].name = name.clone()
 	}
+	if shown.value_names.len > 0 {
+		for alias in shown.frame_aliases { names[alias.name] = true }
+		for global in shown.globals { names[identifier(&global.name)] = true }
+		for call in f.calls { names[identifier(&call.name)] = true }
+		for name, _ in shown.named_constants { names[identifier(&name)] = true }
+		mut ids := shown.value_names.keys()
+		ids.sort()
+		mut next_suffix := map[string]int{}
+		for id in ids {
+			if id < 0 || id >= f.insts.len || !f.insts[id].op.has_value() {
+				shown.value_names.delete(id)
+				continue
+			}
+			source := shown.value_names[id].clone()
+			base := 'local_' + identifier(&source)
+			mut name := base.clone()
+			mut suffix := next_suffix[base] or { 2 }
+			for (name in names) {
+				name = '${base}_${suffix}'
+				suffix++
+			}
+			next_suffix[base] = suffix
+			names[name] = true
+			shown.value_names[id] = name.clone()
+		}
+	}
 	return shown
 }
 
@@ -314,13 +340,19 @@ pub fn literal_expression(value &string) string {
 	return '(uint64_t)(uintptr_t)"${escape_string(value)}"'
 }
 
+fn variable_name(id int, presentation &Presentation) string {
+	name := presentation.value_names[id] or { return 'v${id}' }
+	return name.clone()
+}
+
 fn variable_raw(id int, presentation &Presentation) string {
-	value := 'v${id}'
+	value := variable_name(id, presentation)
 	if hint := presentation.value_types[id] { return hint_to_bits(&hint, &value) }
 	return value
 }
 
 fn assign_variable(id int, value &string, presentation &Presentation) string {
-	if hint := presentation.value_types[id] { return 'v${id} = ${hint_from_bits(&hint, value)}' }
-	return 'v${id} = ${*value}'
+	name := variable_name(id, presentation)
+	if hint := presentation.value_types[id] { return '${name} = ${hint_from_bits(&hint, value)}' }
+	return '${name} = ${*value}'
 }

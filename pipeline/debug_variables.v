@@ -2,6 +2,7 @@
 module pipeline
 
 import analysis
+import debuginfo
 import ir
 import libid
 import x86
@@ -67,15 +68,7 @@ struct DecodedFrameAccess {
 	width int
 }
 
-fn dwarf_frame_register(number int, abi ir.Abi) ?int {
-	sp := if abi.is_arm64() { 31 } else { 7 }
-	fp := if abi.is_arm64() { 29 } else { 6 }
-	if number == sp { return ir.stack_register(abi) }
-	if number == fp { return ir.frame_register(abi) }
-	return none
-}
-
-fn debug_frame_ranges(info &libid.DebugName, abi ir.Abi) map[u64][]DebugFrameRange {
+fn debug_frame_ranges(info &libid.DebugName, abi ir.Abi, source debuginfo.Source) map[u64][]DebugFrameRange {
 	mut out := map[u64][]DebugFrameRange{}
 	for i, local in info.locals {
 		if local.scalar.bits <= 0 { continue }
@@ -90,7 +83,8 @@ fn debug_frame_ranges(info &libid.DebugName, abi ir.Abi) map[u64][]DebugFrameRan
 					DebugFrameKey{ offset: piece.offset + ir.return_address_size(abi) }
 				}
 				.register_relative {
-					reg := dwarf_frame_register(piece.register, abi) or { continue }
+					reg := debug_location_register(piece.register, abi, 64, source) or { continue }
+					if reg !in [ir.stack_register(abi), ir.frame_register(abi)] { continue }
 					DebugFrameKey{ reg: reg, offset: piece.offset }
 				}
 				else { continue }
@@ -119,11 +113,12 @@ fn explicit_frame_access(ins &x86.Instruction, abi ir.Abi) ?DecodedFrameAccess {
 	return access
 }
 
-fn (s &Session) apply_debug_locals(f &ir.Function, frame &analysis.FrameInfo, instructions &[]x86.Instruction, mut shown ir.Presentation) {
-	if s.debug.source != .dwarf { return }
+fn (s &Session) apply_debug_locals(f &ir.Function, frame &analysis.FrameInfo, instructions &[]x86.Instruction, assignments &[]DebugRegisterAssignment, mut shown ir.Presentation) {
+	if s.debug.source == .none_ { return }
 	info := s.debug.function_at(f.address) or { return }
 	if info.locals.len == 0 { return }
-	ranges := debug_frame_ranges(&info, f.abi)
+	apply_debug_register_locals(f, &info, instructions, assignments, s.debug.source, mut shown)
+	ranges := debug_frame_ranges(&info, f.abi, s.debug.source)
 	if ranges.len == 0 { return }
 	mut decoded := map[u64]DecodedFrameAccess{}
 	for native in instructions {
@@ -176,7 +171,7 @@ fn (s &Session) apply_debug_locals(f &ir.Function, frame &analysis.FrameInfo, in
 			}
 			used[name] = true
 			alias = shown.frame_aliases.len
-			shown.frame_aliases << ir.PresentedFrameAlias{ name: name, offset: access.offset, source: 'dwarf' }
+			shown.frame_aliases << ir.PresentedFrameAlias{ name: name, offset: access.offset, source: s.debug.source.str() }
 			aliased[candidate][access.offset] = alias
 		}
 		shown.frame_accesses[access.inst] = alias
