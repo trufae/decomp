@@ -141,6 +141,7 @@ fn from_raw(raw &C.fd_x86_instruction, address u64) Instruction {
 			writes.add_vector_lanes(n, if mnemonic == 'vzeroall' { 0 } else { 2 }, 8)
 		}
 	}
+	add_state_transfer_registers(&mnemonic, mut reads, mut writes)
 	mut flow := match raw.category {
 		1 {
 			if has_target { Flow.call } else { Flow.indirect_call }
@@ -201,4 +202,26 @@ fn copy_c_text(text &char) string {
 	// The adapter zeroes both fixed buffers and writes at most capacity - 1 bytes.
 	// Copying here ensures the returned string outlives the automatic C buffer.
 	return unsafe { cstring_to_vstring(text) }
+}
+
+// Zydis exposes the memory operand and the XSTATE component mask, but omits
+// the registers in the image. Keep their dependencies on these opaque effects.
+fn add_state_transfer_registers(name &string, mut reads RegSet, mut writes RegSet) {
+	legacy := name.starts_with('fxsave') || name.starts_with('fxrstor')
+	extended := name.starts_with('xsave') || name.starts_with('xrstor')
+	if !legacy && !extended { return }
+	mut state := RegSet{}
+	for root in root_fpr0 .. root_fptw + 1 { state.insert(root) }
+	state.insert(root_mxcsr)
+	for number in 0 .. if extended { 32 } else { 16 } {
+		state.add_vector_lanes(number, 0, if extended { 8 } else { 2 })
+	}
+	if extended {
+		state.insert(root_avx512)
+		for root in root_k0 .. num_roots { state.insert(root) }
+	}
+	legacy_restore := name.starts_with('fxrstor')
+	if legacy_restore || name.starts_with('xrstor') { writes = writes.union(state) }
+	// XRSTOR can preserve the components excluded by its runtime mask.
+	if !legacy_restore { reads = reads.union(state) }
 }
