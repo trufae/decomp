@@ -58,6 +58,7 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 	if dir.size % 8 != 0 || dir.size / 8 > u64(img.data.len / 8) {
 		return error('invalid ARM64 PE exception table size')
 	}
+	mut handlers := []HandlerRecord{}
 	for i in u64(0) .. dir.size / 8 {
 		p := checked_add(dir.address, i * 8)!
 		start := u64(pe_field(&img, p)!)
@@ -121,9 +122,14 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 			}
 			handler = header & (1 << 20) != 0
 			if handler {
-				rva := pe_field(&img, checked_add(record, body_size)!)!
-				if rva != 0 {
-					img.add_function(checked_add(img.image_base, u64(rva))!, 0, '', 'exception_handler')
+				trailer := checked_add(record, body_size)!
+				rva := pe_field(&img, trailer)!
+				if rva != 0 && rva & 3 == 0 {
+					target := checked_add(img.image_base, u64(rva))!
+					img.add_function(target, 0, '', 'exception_handler')
+					if img.is_executable(target) && img.is_executable(address) {
+						handlers << HandlerRecord{ start: address, handler: target, data: checked_add(trailer, 4)! }
+					}
 				}
 			}
 		}
@@ -143,4 +149,5 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 			}
 		}
 	}
+	analyze_msvc_eh(mut img, &handlers)
 }
