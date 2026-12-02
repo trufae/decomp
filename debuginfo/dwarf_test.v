@@ -9,6 +9,7 @@ fn test_native_dwarf_versions_names_types_and_fixed_globals() {
 	os.mkdir_all(dir)!
 	defer { os.rmdir_all(dir) or {} }
 	source := os.join_path(dir, 'names.c')
+	no_pdb := ''
 	os.write_file(source, '
 typedef const int *CountPtr;
 volatile int global_count = 17;
@@ -19,19 +20,42 @@ int main(void) { return internal(varargs(3, 5)) + (int)mix((const int *)&global_
 ')!
 	for version in [2, 4, 5] {
 		path := os.join_path(dir, 'dwarf${version}')
+		object := path + '.o'
 		compiled := os.exec(['cc', '-O0', '-gdwarf-${version}', '-fno-eliminate-unused-debug-types',
-			'-no-pie', source.clone(), '-o', path.clone()])
+			'-c', source.clone(), '-o', object.clone()])
 		assert compiled.exit_code == 0, compiled.output
+		linked := os.exec(['cc', object.clone(), '-o', path.clone()])
+		assert linked.exit_code == 0, linked.output
+		$if macos {
+			dsym := os.exec(['dsymutil', path.clone()])
+			assert dsym.exit_code == 0, dsym.output
+		}
 		img := image.open(path)!
-		inspect_sections := elf_sections(&img.data)!
+		info := load(&img, &path, &no_pdb)!
+		assert info.source == .dwarf
+		assert info.notes.len == 0, info.notes.str()
+		mut data := []u8{}
+		mut inspect_sections := []Section{}
+		if img.format == .macho {
+			data = os.read_bytes(info.file)!
+			for section in image.dsym_sections(&data, img.arch, &img.build_id)! {
+				inspect_sections << Section{
+					name: macho_debug_name(&section.name)
+					span: Span{int(section.file_offset), int(section.file_offset + section.file_size)}
+				}
+			}
+		} else {
+			data = img.data.clone()
+			inspect_sections = elf_sections(&data)!
+		}
 		inspect_spans := section_map(&inspect_sections)
 		inspect_span := inspect_spans['.debug_info']
 		mut inspect_reader := DwarfReader{ at: inspect_span.start, end: inspect_span.end }
-		mut inspect_unit := unit_header(&img.data, mut inspect_reader)!
-		parse_unit(&img.data, &inspect_spans, mut inspect_unit)!
+		mut inspect_unit := unit_header(&data, mut inspect_reader)!
+		parse_unit(&data, &inspect_spans, mut inspect_unit)!
 		for entry, die in inspect_unit.dies {
 			if die.tag != 0x2e { continue }
-			if named := name_of(&img.data, &inspect_spans, &inspect_unit, entry, 0) {
+			if named := name_of(&data, &inspect_spans, &inspect_unit, entry, 0) {
 				if named == 'mix' {
 					type_attr := inspect_unit.attr(entry, 0x49) or { panic('mix has no DW_AT_type') }
 					assert type_attr.kind == .reference, type_attr.str()
@@ -39,9 +63,6 @@ int main(void) { return internal(varargs(3, 5)) + (int)mix((const int *)&global_
 				}
 			}
 		}
-		info := read_dwarf(&img.data)!
-		assert info.source == .dwarf
-		assert info.notes.len == 0, info.notes.str()
 		mut found := map[string]bool{}
 		for f in info.functions {
 			found[f.name] = true
@@ -71,10 +92,11 @@ int main(void) { return internal(varargs(3, 5)) + (int)mix((const int *)&global_
 		}
 		mut global_address := u64(0)
 		for symbol in img.symbols {
-			if symbol.name == 'global_count' { global_address = symbol.address }
+			if symbol.name in ['global_count', '_global_count'] { global_address = symbol.address }
 		}
 		assert global_address != 0
 		assert info.data_at(global_address)? == 'global_count'
+		if img.format != .elf { continue }
 		assert has_dwarf(&img.data)
 		// Corrupt or truncate optional debug information without an unchecked read.
 		sections := elf_sections(&img.data)!
