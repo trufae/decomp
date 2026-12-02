@@ -90,7 +90,11 @@ fn test_vector_encodings_and_upper_lane_writes() {
 	assert evex.mnemonic == 'vaddps'
 	assert evex.length == 6
 	assert evex.operands[0].width == 512
-	assert evex.write_regs.contains(root_avx512)
+	assert evex.write_regs.contains(root_xmm0)
+	assert evex.write_regs.contains(root_ymm0h)
+	assert evex.write_regs.contains(vector_lane(0, 7))
+	assert !evex.read_regs.contains(root_k0)
+	assert ins.write_regs.contains(vector_lane(0, 7))
 }
 
 fn test_implicit_memory_and_segment_effects() {

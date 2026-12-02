@@ -42,6 +42,8 @@ struct C.fd_x86_instruction {
 	repne               int
 	locked              int
 	encoding            int
+	evex_sae            int
+	evex_zeroing        int
 	displacement_offset int
 	displacement_size   int
 	immediate_offset    int
@@ -99,9 +101,9 @@ fn from_raw(raw &C.fd_x86_instruction, address u64) Instruction {
 		if kind == .reg {
 			if op.read != 0 { reads.add_register(reg) }
 			if op.write != 0 { writes.add_register(reg) }
-			// VEX/EVEX writes clear upper vector lanes even for a 128-bit destination.
-			if op.write != 0 && raw.encoding != 0 && int(reg) >= int(Register.xmm0) && int(reg) <= int(Register.xmm15) {
-				writes.insert(root_ymm0h + int(reg) - int(Register.xmm0))
+			number := reg.vector_number()
+			if op.write != 0 && number >= 0 && raw.encoding in [3, 4] {
+				writes.add_vector_lanes(number, reg.width() / 64, 8)
 			}
 		}
 		if kind == .memory {
@@ -136,8 +138,7 @@ fn from_raw(raw &C.fd_x86_instruction, address u64) Instruction {
 	writes.add_flags(raw.flags_written | raw.flags_undefined)
 	if mnemonic in ['vzeroupper', 'vzeroall'] {
 		for n in 0 .. 16 {
-			writes.insert(root_ymm0h + n)
-			if mnemonic == 'vzeroall' { writes.insert(root_xmm0 + n) }
+			writes.add_vector_lanes(n, if mnemonic == 'vzeroall' { 0 } else { 2 }, 8)
 		}
 	}
 	mut flow := match raw.category {
@@ -179,6 +180,8 @@ fn from_raw(raw &C.fd_x86_instruction, address u64) Instruction {
 		rep:                 raw.rep != 0
 		repne:               raw.repne != 0
 		locked:              raw.locked != 0
+		evex_sae:            raw.evex_sae != 0
+		evex_zeroing:        raw.evex_zeroing != 0
 		displacement_offset: raw.displacement_offset
 		displacement_size:   raw.displacement_size
 		immediate_offset:    raw.immediate_offset

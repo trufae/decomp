@@ -3,6 +3,8 @@
 // Scalar, function-local IR adapted from fast-decomp's fd-ir.
 module ir
 
+import x86
+
 pub enum Abi {
 	sysv
 	win64
@@ -11,7 +13,7 @@ pub enum Abi {
 	windows_arm64
 }
 
-pub const register_count = 236
+pub const register_count = x86.num_roots
 
 pub enum Form {
 	registers
@@ -398,6 +400,7 @@ pub fn register_name(reg int) string {
 	if reg >= 165 && reg < 170 { return ['sp', 'n', 'z', 'c', 'v'][reg - 165] }
 	if reg == 234 { return 'fpcr' }
 	if reg == 235 { return 'fpsr' }
+	if reg >= x86.root_zmm0_upper { return x86.root_name(reg) }
 	if reg >= 70 && reg < 134 {
 		n := (reg - 70) / 4
 		lane := (reg - 70) % 4
@@ -454,7 +457,7 @@ pub fn register_bits(reg int) int {
 	if reg == 55 { return 32 }
 	if reg >= 58 && reg < 66 { return 80 }
 	if reg >= 66 && reg < 69 { return 16 }
-	if reg == 69 { return 512 }
+	if reg == x86.root_avx512 { return 512 }
 	return 64
 }
 
@@ -493,7 +496,8 @@ pub fn caller_saved_registers(abi Abi) []int {
 	for reg in 58 .. 66 { out << reg }
 	out << 67
 	out << 68
-	out << 69
+	out << x86.root_avx512
+	for reg in x86.root_zmm0_upper .. x86.num_roots { out << reg }
 	return out
 }
 

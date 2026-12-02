@@ -2,6 +2,8 @@
 // Architecture and calling-convention facts shared by lifting and analysis.
 module ir
 
+import x86
+
 pub fn (abi Abi) is_arm64() bool {
 	return abi in [.aapcs64, .darwin_arm64, .windows_arm64]
 }
@@ -93,6 +95,7 @@ pub fn is_integer_register(reg int) bool {
 
 pub fn is_vector_register(reg int) bool {
 	return (reg >= 70 && reg < 134) || (reg >= 170 && reg < 234)
+		|| (reg >= x86.root_zmm0_upper && reg < x86.root_k0)
 }
 
 pub fn is_flag_register(reg int) bool {
