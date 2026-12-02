@@ -626,10 +626,15 @@ argument at `sp+0`, callee saves, and target-specific project type layouts.
 
 The precise instruction families and operand limitations are in
 [SUPPORTED_INSTRUCTIONS.md](SUPPORTED_INSTRUCTIONS.md). ARM64 exception support
-recovers PE packed and unpacked function ranges, handler entries, and fixed
-stack depth from common unwind codes. For ARM64 PE images, EH3 and SEH tables
-associate catch, cleanup, filter, and finally funclets with their owning
-functions. Dynamic unwind operations remain outside the implemented subset.
+recovers PE packed and unpacked prologues, epilogues, and exception handlers.
+The `unwind` field in `decompile --json` reports this metadata.
+`Image.arm64_unwind_plan` selects the operations for a given PC and
+`Arm64UnwindPlan.apply` uses a supplied register and stack snapshot to recover
+the caller. Frame-pointer restores handle dynamic stack allocation, and
+pointer-authenticated frames require a caller-provided authenticator.
+SVE register restores and custom trap and ARM64EC context frames are
+unsupported. EH3 and SEH tables associate catch, cleanup, filter, and finally
+funclets with their owning functions.
 Platform library table coverage is described in [libdata/README.md](libdata/README.md).
 
 ## Reading the output

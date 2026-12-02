@@ -64,6 +64,15 @@ pub:
 	result      ?DescribedResult @[json_null]
 }
 
+pub struct DescribedUnwind implements IClone {
+pub:
+	format         string
+	prologue_bytes u32
+	epilogues      []string
+	parent         ?string @[omitempty]
+	handler        ?string @[omitempty]
+}
+
 pub struct DescribedCall implements IClone {
 pub:
 	site    ?string
@@ -140,6 +149,7 @@ pub mut:
 	signature       DescribedSignature
 	frame_slots     []DescribedFrameSlot     @[omitempty]
 	debug_variables []DescribedDebugVariable @[omitempty]
+	unwind          ?DescribedUnwind         @[omitempty]
 	callees         []DescribedCall
 	callers         []DescribedCall
 	strings         []DescribedString
@@ -148,6 +158,17 @@ pub mut:
 	project         DescribedProject
 	diagnostics     []DescribedDiagnostic
 	assumptions     []string @[omitempty]
+}
+
+fn (s &Session) describe_unwind(address u64) ?DescribedUnwind {
+	record := s.img.arm64_unwind_summary(address)?
+	return DescribedUnwind{
+		format:         record.format.clone()
+		prologue_bytes: record.prologue_bytes
+		epilogues:      record.epilogues.map('0x${it:x}')
+		parent:         if record.parent == 0 { none } else { ?string('0x${record.parent:x}') }
+		handler:        if record.handler == 0 { none } else { ?string('0x${record.handler:x}') }
+	}
 }
 
 fn described_text(text &string) ?string {
@@ -498,6 +519,7 @@ fn (s &Session) describe(index int, analyzed &Analyzed, prepared &Prepared, supp
 		signature:       s.describe_signature(f, &analyzed.facts.interface, shown)
 		frame_slots:     s.describe_frame_slots(f, &analyzed.facts.frame, shown)
 		debug_variables: s.describe_debug_variables(f.address)
+		unwind:          s.describe_unwind(f.address)
 		project:         s.describe_project(index, f, prepared)
 		assumptions:     s.analysis_assumptions()
 	}

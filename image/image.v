@@ -175,6 +175,7 @@ pub mut:
 	tls                ?Tls
 mut:
 	tables_sorted bool
+	arm64_unwinds map[u64]Arm64UnwindRecord
 }
 
 // CodeView identity binds a PDB's GUID and linker age to this image.

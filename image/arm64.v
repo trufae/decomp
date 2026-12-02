@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// AArch64 import veneers and Windows ARM64 unwind ranges. Metadata is never executed.
+// AArch64 import veneers and Windows ARM64 unwind metadata.
 module image
 
 fn arm64_signed(value u32, bits int) i64 {
@@ -74,9 +74,12 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 		mut fragment := flag == 2
 		mut handler := false
 		mut parent := u64(0)
+		mut handler_address := u64(0)
+		mut handler_data := u64(0)
+		mut unwind := ?Arm64UnwindRecord(none)
 		if flag in [u32(1), 2] {
 			length = u64((word >> 2) & 0x7ff) * 4
-			depth = i32((word >> 23) & 0x1ff) * 16
+			unwind = arm64_packed_unwind(word, u32(length))
 		} else if flag == 3 {
 			// Follow links only for the parent identity. Never treat their RVA as
 			// xdata or infer the parent's function length for the jump island.
@@ -92,6 +95,7 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 				if linked & 3 != 3 { break }
 			}
 			if linked & 3 == 3 { return error('excessive ARM64 PE unwind links') }
+			if parent != address { unwind = Arm64UnwindRecord{ parent: parent } }
 		} else {
 			record = checked_add(img.image_base, u64(word))!
 			header := pe_field(&img, record)!
@@ -107,19 +111,22 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 				codes = u64((extended >> 16) & 0xff)
 				header_size = 8
 			}
-			if header & (1 << 21) != 0 { scopes = 0 }
+			mut implicit_epilogue := ?u32(none)
+			if header & (1 << 21) != 0 {
+				implicit_epilogue = u32(scopes)
+				scopes = 0
+			}
 			body_size := header_size + 4 * (scopes + codes)
 			span := img.file_span(record) or { return error('unmapped ARM64 PE unwind data') }
 			if body_size > u64(span.size) { return error('truncated ARM64 PE unwind data') }
 			codes_at := span.offset + int(header_size + 4 * scopes)
 			code_bytes := img.data[codes_at..codes_at + int(codes * 4)].clone()
-			if decoded := arm64_unwind_depth(&code_bytes) {
-				if decoded.prologue <= length {
-					depth = decoded.bytes
-					prologue = decoded.prologue
-					fragment = decoded.fragment
-				}
+			mut epilogue_scopes := []u32{cap: int(scopes)}
+			for s in u64(0) .. scopes {
+				scope_address := checked_add(record, header_size + s * 4)!
+				epilogue_scopes << pe_field(&img, scope_address)!
 			}
+			unwind = arm64_xdata_unwind(&code_bytes, &epilogue_scopes, implicit_epilogue, u32(length))
 			handler = header & (1 << 20) != 0
 			if handler {
 				trailer := checked_add(record, body_size)!
@@ -128,13 +135,27 @@ fn pe_arm64_pdata(mut img Image, dir PeDirectory) ! {
 					target := checked_add(img.image_base, u64(rva))!
 					img.add_function(target, 0, '', 'exception_handler')
 					if img.is_executable(target) && img.is_executable(address) {
-						handlers << HandlerRecord{ start: address, handler: target, data: checked_add(trailer, 4)! }
+						handler_address = target
+						handler_data = checked_add(trailer, 4)!
+						handlers << HandlerRecord{ start: address, handler: target, data: handler_data }
 					}
 				}
 			}
 		}
 		if length > 0 { _ = checked_add(address, length)! }
 		if img.is_executable(address) {
+			if mut recipe := unwind {
+				recipe.address = address
+				recipe.size = length
+				recipe.handler = handler_address
+				recipe.handler_data = handler_data
+				prologue = recipe.prologue
+				fragment = recipe.fragment
+				if flag != 3 {
+					if fixed := recipe.frame_depth() { depth = fixed }
+				}
+				img.arm64_unwinds[address] = recipe
+			}
 			img.functions << FunctionHint{
 				address:         address
 				size:            length
