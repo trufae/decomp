@@ -1,0 +1,173 @@
+name: Decompiler quality evidence
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Corpus breadth for the Decomp/Ghidra comparison
+        type: choice
+        options:
+          - quick
+          - full
+        default: quick
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: Harness and corpus (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native corpus toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential clang lld llvm python3
+          mkdir -p build/quality-ci
+      # These tests deliberately do not depend on building the V compiler or
+      # Decomp. Core compiler failures must not disable harness regression tests.
+      - name: Test measurement, failure accounting, and independent oracles
+        id: harness
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s tests/quality -p 'test_*.py' -v 2>&1 | tee build/quality-ci/harness.log
+      - name: Build and verify the native quick corpus
+        id: corpus
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tests/quality/run.py --build-only --profile quick --require-full-matrix \
+            --out build/quality-ci/corpus-run 2>&1 | tee build/quality-ci/corpus.log
+      - name: Summarize harness evidence
+        if: always()
+        env:
+          HARNESS_OUTCOME: ${{ steps.harness.outcome }}
+          CORPUS_OUTCOME: ${{ steps.corpus.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          lines = ["## Quality harness", "",
+                   f"Harness tests: **{os.environ['HARNESS_OUTCOME']}**.",
+                   f"Corpus build: **{os.environ['CORPUS_OUTCOME']}**.", "",
+                   "This job validates the measurement harness and corpus. It does not establish decompiler parity.", ""]
+          path = Path('build/quality-ci/corpus-run/corpus.json')
+          if path.is_file():
+              corpus = json.loads(path.read_text())
+              lines.append(f"Built inputs: {len(corpus['cases'])}; skipped configurations: {len(corpus['skipped'])}; build failures: {len(corpus['failures'])}.")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('\n'.join(lines) + '\n')
+          PY
+      - name: Retain harness logs and corpus provenance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-harness-${{ runner.arch }}
+          path: build/quality-ci
+          if-no-files-found: warn
+          retention-days: 14
+
+  comparison:
+    name: Decomp and pinned Ghidra comparison
+    if: github.event_name == 'workflow_dispatch'
+    needs: harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      QUALITY_PROFILE: ${{ inputs.profile }}
+      GHIDRA_RELEASE: Ghidra_12.2_build
+      GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+      GHIDRA_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+      V_REVISION: bcc7f9b287e07a8f2dbaaeed4b01c659445840a4
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Prepare evidence directory
+        run: mkdir -p build/quality-ci .tools
+      - name: Install corpus and Decomp build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential clang lld llvm python3 curl unzip libpcre2-dev pkg-config
+      # Ghidra_12.2_build/Ghidra/application.properties specifies Java 25.
+      - name: Install Java required by pinned Ghidra
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Download and verify official Ghidra release
+        id: ghidra
+        shell: bash
+        run: |
+          set -o pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_RELEASE}/${GHIDRA_ARCHIVE}" \
+            --output ".tools/${GHIDRA_ARCHIVE}" 2>&1 | tee build/quality-ci/ghidra-download.log
+          printf '%s  %s\n' "$GHIDRA_SHA256" ".tools/${GHIDRA_ARCHIVE}" | sha256sum --check --strict | tee -a build/quality-ci/ghidra-download.log
+          unzip -q ".tools/${GHIDRA_ARCHIVE}" -d .tools/ghidra
+          test -x .tools/ghidra/ghidra_12.2_PUBLIC/support/analyzeHeadless
+          java -version 2>&1 | tee build/quality-ci/java-version.log
+      - name: Build the pinned V compiler and production Decomp
+        id: decomp
+        shell: bash
+        run: |
+          set -o pipefail
+          git init .tools/v
+          git -C .tools/v remote add origin https://github.com/vlang/v.git
+          git -C .tools/v fetch --depth 1 origin "$V_REVISION"
+          git -C .tools/v checkout --detach FETCH_HEAD
+          make -C .tools/v -j2 2>&1 | tee build/quality-ci/v-build.log
+          .tools/v/v version 2>&1 | tee -a build/quality-ci/v-build.log
+          git -C .tools/v/vc rev-parse HEAD | tee build/quality-ci/v-bootstrap-revision.txt
+          make -B V="$PWD/.tools/v/v" CC=gcc all 2>&1 | tee build/quality-ci/decomp-build.log
+      - name: Measure comparison and fail on observed behavioral failures
+        id: comparison
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tests/quality/run.py \
+            --decomp "$PWD/bin/decomp" \
+            --ghidra "$PWD/.tools/ghidra/ghidra_12.2_PUBLIC/support/analyzeHeadless" \
+            --profile "$QUALITY_PROFILE" --repeats 2 --samples 256 --measure-edits \
+            --require-comparison --fail-on-behavior-failure \
+            --out build/quality-ci/comparison-run 2>&1 | tee build/quality-ci/comparison.log
+      - name: Publish measurement status and scorecard
+        if: always()
+        env:
+          GHIDRA_OUTCOME: ${{ steps.ghidra.outcome }}
+          DECOMP_OUTCOME: ${{ steps.decomp.outcome }}
+          COMPARISON_OUTCOME: ${{ steps.comparison.outcome }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          lines = ["## Comparison execution", "",
+                   f"Ghidra installation: **{os.environ['GHIDRA_OUTCOME']}**.",
+                   f"Decomp build: **{os.environ['DECOMP_OUTCOME']}**.",
+                   f"Comparison gate: **{os.environ['COMPARISON_OUTCOME']}**.", "",
+                   "Successful workflow execution is not a parity claim. Unknown effects, unexecuted samples, and unavailable matrix entries remain in the scorecard.", ""]
+          scorecard = Path('build/quality-ci/comparison-run/scorecard.md')
+          if scorecard.is_file():
+              lines.append(scorecard.read_text())
+          else:
+              lines.append('The comparison did not finish. Retained setup/build/export logs and any partial report are the available evidence; no completed quality result is claimed.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('\n'.join(lines) + '\n')
+          PY
+      - name: Retain reports, pseudocode, oracle samples, and failure logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-comparison-${{ inputs.profile }}
+          path: build/quality-ci
+          if-no-files-found: warn
+          retention-days: 30

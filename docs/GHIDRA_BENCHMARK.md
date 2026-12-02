@@ -1,5 +1,17 @@
 # Decomp and Ghidra benchmark
 
+## Maintained quality benchmark
+
+The broader benchmark is now in [QUALITY_BENCHMARK.md](QUALITY_BENCHMARK.md),
+implemented by `tests/quality/run.py`. It records unassisted discovery before
+selecting functions, independent source/emitted-C comparisons, instruction-form
+unknowns, exact CFG fixtures, types, readability review, and scale measurements.
+Its corpus and explicit skip/error counts are separate from the historical
+measurements below. None of the results in this document are retroactively
+claimed as results for that new harness or for a newer repository revision.
+
+## Historical nine-function workflow
+
 The benchmark cross-compiles [one freestanding C fixture](../tests/ghidra/corpus.c)
 into x86-64 and AArch64 ELF executables. The nine functions cover a linked list,
 signed division, byte counting, integer mixing, a jump-table switch, signed

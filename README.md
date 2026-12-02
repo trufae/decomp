@@ -1056,8 +1056,23 @@ four small and eight medium corpus inputs.
 The report preserves Lua's shared unsupported x87 effects, skipped execution
 samples and the original Rust tests blocked by `ptrace`. The complete upstream
 29-entry corpus has not been run, and no full output or performance parity is claimed.
-The [Ghidra benchmark](docs/GHIDRA_BENCHMARK.md) records results for a separate
-freestanding nine-function corpus.
+The [quality benchmark](docs/QUALITY_BENCHMARK.md) measures unassisted discovery,
+unknown instruction forms, independent source/emitted-C behavior, control flow,
+type recovery, readability indicators, and cold/warm/edit latency. It includes
+GCC/Clang C/C++ inputs, stripped variants, byte-exact x86/ARM64 CFG references,
+hosted runtime workloads, a scale fixture, and hash-pinned external manifests.
+Skipped configurations and executions remain explicit; no aggregate parity score
+is inferred from pseudocode coverage. `make quality-test` tests the harness without
+requiring V or Ghidra. For a comparison with installed tools:
+
+```sh
+python3 tests/quality/run.py --decomp ./bin/decomp \
+  --ghidra /path/to/ghidra/support/analyzeHeadless \
+  --out build/quality-comparison --repeats 3 --require-comparison
+```
+
+The [historical Ghidra benchmark](docs/GHIDRA_BENCHMARK.md) retains the separate
+freestanding nine-function measurements and their original qualifications.
 
 For a constrained development environment, `DECOMP_TEST_LOW_DISK=1` removes
 passing test binaries. `DECOMP_TEST_CC` selects the C compiler for V test builds

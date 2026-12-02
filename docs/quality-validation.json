@@ -1,0 +1,706 @@
+{
+  "schema_version": 1,
+  "measured_at": "2026-12-02T20:52:54.015963+00:00",
+  "completed_at": "2026-12-02T20:54:13.931018+00:00",
+  "base_revision": "f1670e1b8eb076dc1dcfb225a6d9fa6e33caaafa",
+  "scope": "Harness validation and limited Ghidra-only measurements; no current-main Decomp or full two-tool parity result.",
+  "host": {
+    "cpu_count": 9,
+    "machine": "x86_64",
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "release": "6.18.64",
+    "system": "Linux"
+  },
+  "tools": {
+    "ghidra": {
+      "release": "Ghidra_12.2_build",
+      "archive": "ghidra_12.2_PUBLIC_20261016.zip",
+      "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+      "official_release": "https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build",
+      "verified_against_release_digest": true,
+      "headless": "/workspace/scratch/32529d299e78/decomp/.tools/ghidra/ghidra_12.2_PUBLIC/support/analyzeHeadless"
+    },
+    "jdk": {
+      "release": "jdk-25.0.5.1+2",
+      "archive": "OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+      "official_release": "https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2",
+      "verified_against_release_digest": true,
+      "version": "openjdk version \"25.0.5.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS, mixed mode, sharing)"
+    },
+    "java_settings": {
+      "user.home": "/workspace/scratch/32529d299e78/decomp/build/quality-ghidra-live/java-home",
+      "java.io.tmpdir": "/workspace/scratch/32529d299e78/decomp/build/quality-ghidra-live/tmp",
+      "application.cachedir": "/workspace/scratch/32529d299e78/decomp/build/quality-ghidra-live/cache",
+      "application.settingsdir": "/workspace/scratch/32529d299e78/decomp/build/quality-ghidra-live/settings",
+      "application.tempdir": "/workspace/scratch/32529d299e78/decomp/build/quality-ghidra-live/application-temp"
+    }
+  },
+  "tests": {
+    "command": "make quality-test",
+    "passed": 80,
+    "failed": 0
+  },
+  "corpus_builds": {
+    "quick": {
+      "built": 12,
+      "skipped": 8,
+      "failed": 0
+    },
+    "full_compiler_matrix": {
+      "built": 20,
+      "skipped": 96,
+      "failed": 0
+    },
+    "authored_flow_cases": 4
+  },
+  "v_build": {
+    "revision": "bcc7f9b287e07a8f2dbaaeed4b01c659445840a4",
+    "bootstrap_revision": "3f67d2da1a2a220fc0a9ca0ec5ca735230f460cc",
+    "status": "failed",
+    "exit_code": 255,
+    "diagnostic": "invalid memory access in ownership_collect_synthetic_drop_types / VMapData rehash",
+    "attempts": [
+      "normal pinned compiler bootstrap",
+      "same compiler rebuilt with -no-prealloc -gc none",
+      "same compiler rebuilt with -no-prealloc -gc boehm"
+    ],
+    "decomp_flags": [
+      "-ownership",
+      "-no-parallel",
+      "-cc",
+      "gcc",
+      "-cflags",
+      "-pipe -g0"
+    ],
+    "qualification": "No production source was changed to work around the compiler failure; Decomp execution remains unmeasured."
+  },
+  "measurement_contract": {
+    "behavior_optimizations": [
+      "O0",
+      "O2"
+    ],
+    "function_timeout": 30,
+    "max_functions": null,
+    "measure_edits": false,
+    "samples": 64,
+    "seed": 1393753992385309920,
+    "timeout": 240,
+    "version": 1
+  },
+  "results": [
+    {
+      "case_id": "core-gcc-x86_64-elf-O2-debug",
+      "tool": "decomp",
+      "status": "skipped",
+      "reason": "decomp executable unavailable or not configured",
+      "binary_sha256": "eb977fa23b9dd122f05000048e49b2a6f2ab8a2e1238f035098e709636b94816",
+      "reference_sha256": "a68c4ef41bc6260b41d78515dfc420ddc462f6bd8e6249b8dd0652ec7817d26a",
+      "discovery": {
+        "reference_complete": false,
+        "discovery_complete": false,
+        "reference_functions": 23,
+        "discovered_functions": 0,
+        "matched": 0,
+        "missed": null,
+        "false_positives": null
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 21,
+        "responses": 0,
+        "selected": 21,
+        "statuses": {
+          "missing": 21
+        },
+        "unmarked": 0
+      },
+      "control_flow": {
+        "functions_expected": 0,
+        "functions_measured": 0,
+        "functions_unavailable": 0,
+        "edges_expected": 0,
+        "edges_matched": 0,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "unmeasured",
+        "instruction_sites": 0,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 23,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 6,
+        "planned_samples": 768,
+        "skipped_samples": 768,
+        "statuses": {
+          "skipped": 6,
+          "unmeasured": 17
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "core-gcc-x86_64-elf-O2-debug",
+      "tool": "ghidra",
+      "status": "ok",
+      "reason": null,
+      "binary_sha256": "eb977fa23b9dd122f05000048e49b2a6f2ab8a2e1238f035098e709636b94816",
+      "reference_sha256": "a68c4ef41bc6260b41d78515dfc420ddc462f6bd8e6249b8dd0652ec7817d26a",
+      "discovery": {
+        "reference_complete": false,
+        "discovery_complete": true,
+        "reference_functions": 23,
+        "discovered_functions": 22,
+        "matched": 22,
+        "missed": 1,
+        "false_positives": null
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 0,
+        "responses": 21,
+        "selected": 21,
+        "statuses": {
+          "ok": 21
+        },
+        "unmarked": 21
+      },
+      "control_flow": {
+        "functions_expected": 0,
+        "functions_measured": 0,
+        "functions_unavailable": 0,
+        "edges_expected": 0,
+        "edges_matched": 0,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "measured",
+        "instruction_sites": 355,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 768,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 23,
+        "matched_samples": 768,
+        "mismatched_samples": 0,
+        "oracle_functions": 6,
+        "planned_samples": 768,
+        "skipped_samples": 0,
+        "statuses": {
+          "passed": 6,
+          "unmeasured": 17
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-x86_64-elf-symbols",
+      "tool": "decomp",
+      "status": "skipped",
+      "reason": "decomp executable unavailable or not configured",
+      "binary_sha256": "a17b8c252733e0053bbd970fecf4a3275af8f05329c5fb7430113148bd3f1788",
+      "reference_sha256": "0441cc4dfcbf82b6727e3179309056a63f210750226496e0e01b9d2e498b95d3",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": false,
+        "reference_functions": 8,
+        "discovered_functions": 0,
+        "matched": 0,
+        "missed": null,
+        "false_positives": null
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 7,
+        "responses": 0,
+        "selected": 7,
+        "statuses": {
+          "missing": 7
+        },
+        "unmarked": 0
+      },
+      "control_flow": {
+        "functions_expected": 5,
+        "functions_measured": 0,
+        "functions_unavailable": 5,
+        "edges_expected": 19,
+        "edges_matched": 0,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "unmeasured",
+        "instruction_sites": 0,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 8,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 8
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-x86_64-elf-symbols",
+      "tool": "ghidra",
+      "status": "ok",
+      "reason": null,
+      "binary_sha256": "a17b8c252733e0053bbd970fecf4a3275af8f05329c5fb7430113148bd3f1788",
+      "reference_sha256": "0441cc4dfcbf82b6727e3179309056a63f210750226496e0e01b9d2e498b95d3",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": true,
+        "reference_functions": 8,
+        "discovered_functions": 8,
+        "matched": 8,
+        "missed": 0,
+        "false_positives": 0
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 0,
+        "responses": 7,
+        "selected": 7,
+        "statuses": {
+          "ok": 7
+        },
+        "unmarked": 7
+      },
+      "control_flow": {
+        "functions_expected": 5,
+        "functions_measured": 5,
+        "functions_unavailable": 0,
+        "edges_expected": 19,
+        "edges_matched": 19,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "measured",
+        "instruction_sites": 45,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 8,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 8
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-x86_64-elf-stripped",
+      "tool": "decomp",
+      "status": "skipped",
+      "reason": "decomp executable unavailable or not configured",
+      "binary_sha256": "19b3176b178c27db02114da50f033af76c60a5c5079cf30ef72e17ba6be3f0ce",
+      "reference_sha256": "0441cc4dfcbf82b6727e3179309056a63f210750226496e0e01b9d2e498b95d3",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": false,
+        "reference_functions": 8,
+        "discovered_functions": 0,
+        "matched": 0,
+        "missed": null,
+        "false_positives": null
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 7,
+        "responses": 0,
+        "selected": 7,
+        "statuses": {
+          "missing": 7
+        },
+        "unmarked": 0
+      },
+      "control_flow": {
+        "functions_expected": 5,
+        "functions_measured": 0,
+        "functions_unavailable": 5,
+        "edges_expected": 19,
+        "edges_matched": 0,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "unmeasured",
+        "instruction_sites": 0,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 8,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 8
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-x86_64-elf-stripped",
+      "tool": "ghidra",
+      "status": "ok",
+      "reason": null,
+      "binary_sha256": "19b3176b178c27db02114da50f033af76c60a5c5079cf30ef72e17ba6be3f0ce",
+      "reference_sha256": "0441cc4dfcbf82b6727e3179309056a63f210750226496e0e01b9d2e498b95d3",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": true,
+        "reference_functions": 8,
+        "discovered_functions": 8,
+        "matched": 8,
+        "missed": 0,
+        "false_positives": 0
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 0,
+        "responses": 7,
+        "selected": 7,
+        "statuses": {
+          "ok": 7
+        },
+        "unmarked": 7
+      },
+      "control_flow": {
+        "functions_expected": 5,
+        "functions_measured": 5,
+        "functions_unavailable": 0,
+        "edges_expected": 19,
+        "edges_matched": 19,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "measured",
+        "instruction_sites": 45,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 8,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 8
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-aarch64-elf-symbols",
+      "tool": "decomp",
+      "status": "skipped",
+      "reason": "decomp executable unavailable or not configured",
+      "binary_sha256": "9ed8b3554a2a6de9c4b12ce06e7a74ede71a20e1f99a1b0931a672a046e410f5",
+      "reference_sha256": "2006db953463577ee905a07d80d75403da50b327f8e0e9efbd4f4b328b87b157",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": false,
+        "reference_functions": 7,
+        "discovered_functions": 0,
+        "matched": 0,
+        "missed": null,
+        "false_positives": null
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 6,
+        "responses": 0,
+        "selected": 6,
+        "statuses": {
+          "missing": 6
+        },
+        "unmarked": 0
+      },
+      "control_flow": {
+        "functions_expected": 4,
+        "functions_measured": 0,
+        "functions_unavailable": 4,
+        "edges_expected": 14,
+        "edges_matched": 0,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "unmeasured",
+        "instruction_sites": 0,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 7,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 7
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-aarch64-elf-symbols",
+      "tool": "ghidra",
+      "status": "ok",
+      "reason": null,
+      "binary_sha256": "9ed8b3554a2a6de9c4b12ce06e7a74ede71a20e1f99a1b0931a672a046e410f5",
+      "reference_sha256": "2006db953463577ee905a07d80d75403da50b327f8e0e9efbd4f4b328b87b157",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": true,
+        "reference_functions": 7,
+        "discovered_functions": 7,
+        "matched": 7,
+        "missed": 0,
+        "false_positives": 0
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 0,
+        "responses": 6,
+        "selected": 6,
+        "statuses": {
+          "ok": 6
+        },
+        "unmarked": 6
+      },
+      "control_flow": {
+        "functions_expected": 4,
+        "functions_measured": 4,
+        "functions_unavailable": 0,
+        "edges_expected": 14,
+        "edges_matched": 14,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "measured",
+        "instruction_sites": 27,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 7,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 7
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-aarch64-elf-stripped",
+      "tool": "decomp",
+      "status": "skipped",
+      "reason": "decomp executable unavailable or not configured",
+      "binary_sha256": "9afd1322e3f484e2fd090347dea46e59b2fc7086ab45e933ee960f4f86abd3c6",
+      "reference_sha256": "2006db953463577ee905a07d80d75403da50b327f8e0e9efbd4f4b328b87b157",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": false,
+        "reference_functions": 7,
+        "discovered_functions": 0,
+        "matched": 0,
+        "missed": null,
+        "false_positives": null
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 6,
+        "responses": 0,
+        "selected": 6,
+        "statuses": {
+          "missing": 6
+        },
+        "unmarked": 0
+      },
+      "control_flow": {
+        "functions_expected": 4,
+        "functions_measured": 0,
+        "functions_unavailable": 4,
+        "edges_expected": 14,
+        "edges_matched": 0,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "unmeasured",
+        "instruction_sites": 0,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 7,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 7
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    },
+    {
+      "case_id": "flow-aarch64-elf-stripped",
+      "tool": "ghidra",
+      "status": "ok",
+      "reason": null,
+      "binary_sha256": "9afd1322e3f484e2fd090347dea46e59b2fc7086ab45e933ee960f4f86abd3c6",
+      "reference_sha256": "2006db953463577ee905a07d80d75403da50b327f8e0e9efbd4f4b328b87b157",
+      "discovery": {
+        "reference_complete": true,
+        "discovery_complete": true,
+        "reference_functions": 7,
+        "discovered_functions": 7,
+        "matched": 7,
+        "missed": 0,
+        "false_positives": 0
+      },
+      "decompilation": {
+        "marked": 0,
+        "missing_or_failed": 0,
+        "responses": 6,
+        "selected": 6,
+        "statuses": {
+          "ok": 6
+        },
+        "unmarked": 6
+      },
+      "control_flow": {
+        "functions_expected": 4,
+        "functions_measured": 4,
+        "functions_unavailable": 0,
+        "edges_expected": 14,
+        "edges_matched": 14,
+        "edges_missing": 0,
+        "edges_extra": 0
+      },
+      "instruction_semantics": {
+        "status": "measured",
+        "instruction_sites": 27,
+        "unknown_sites": 0,
+        "opaque_sites": 0,
+        "unclassified_sites": 0
+      },
+      "behavior": {
+        "executed_samples": 0,
+        "execution_failed_samples": 0,
+        "failed_functions": 0,
+        "functions": 7,
+        "matched_samples": 0,
+        "mismatched_samples": 0,
+        "oracle_functions": 0,
+        "planned_samples": 0,
+        "skipped_samples": 0,
+        "statuses": {
+          "unmeasured": 7
+        }
+      },
+      "repeat_count": 2,
+      "quality_stable": true
+    }
+  ],
+  "gates": [
+    {
+      "name": "required tool workflows",
+      "passed": false,
+      "reason": "core-gcc-x86_64-elf-O2-debug/decomp, flow-x86_64-elf-symbols/decomp, flow-x86_64-elf-stripped/decomp, flow-aarch64-elf-symbols/decomp, flow-aarch64-elf-stripped/decomp"
+    },
+    {
+      "name": "independent behavior",
+      "passed": true,
+      "reason": "0 functions with compilation, execution, or comparison failures"
+    }
+  ],
+  "expected_runner_exit": 1,
+  "exit_explanation": "Required two-tool comparison fails because Decomp executable could not be built; independent Ghidra behavior gate passes.",
+  "artifacts_sha256": {
+    "build/quality-validation/report.json": "cfaab34ccc479710edf300b1f61d226ae010433564bd7b2285c7eb40f4cf425f",
+    "build/quality-validation/scorecard.md": "ea8d75a5a7526aade58c68e63f436bc9b1258e0037432a6c7673057dea4167b5",
+    "build/quality-tests-final.log": "f9bdc8e5cb5736b57eaf585fcead781e6799a5e5988741da44236d7b202835b7",
+    "build/decomp-build.log": "1a0dd6769dc66c4a6ce38e5851319b2522009bf2d0fe90cf298c115aca8983c1",
+    "build/decomp-gc-build.log": "933ee1e00b65ef5d77ba55e1cc64be6c38029dbdf40d8d610b47f963d57af53b"
+  }
+}
