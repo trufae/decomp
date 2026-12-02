@@ -54,7 +54,7 @@ fn load_elf_debug(img &image.Image, path &string) Info {
 		if section.name !in ['.debug_info', '.zdebug_info'] || section.span.end <= section.span.start {
 			continue
 		}
-		mut info := read_dwarf(&img.data) or {
+		mut info := read_elf_dwarf(&img.data, path) or {
 			notes << 'DWARF not read: ${err}'
 			break
 		}
@@ -89,7 +89,7 @@ fn load_elf_debug(img &image.Image, path &string) Info {
 			notes << '${candidate.path}: ELF debug identity mismatch'
 			continue
 		}
-		mut info := read_dwarf(&data) or {
+		mut info := read_elf_dwarf(&data, path) or {
 			notes << '${candidate.path}: ${err}'
 			continue
 		}

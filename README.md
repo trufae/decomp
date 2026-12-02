@@ -863,7 +863,8 @@ apply only when the plan under the destination lock matches that preview.
 Bundled signatures load by default. `--libsig FILE` adds a database,
 `--libsig-only` selects only supplied databases, and `--no-libsig` disables
 recognition. ELF debug input includes zlib-compressed sections and verified
-external files found through `.gnu_debuglink` or a system build ID. Mach-O debug input includes
+external files found through `.gnu_debuglink` or a system build ID. It also reads
+matching DWARF 5 `.dwo` files referenced by skeleton units. Mach-O debug input includes
 embedded DWARF and adjacent UUID-matched dSYM bundles. `--pdb FILE` selects a
 PDB, `--no-debug` disables debug input, and
 `--no-strnames` disables runtime-string naming.

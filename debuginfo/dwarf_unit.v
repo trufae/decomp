@@ -94,7 +94,7 @@ fn unit_header_kind(file &[]u8, mut r DwarfReader, type_section bool) !Unit {
 				signature = h.unsigned(file, 8)!
 				type_offset = h.unsigned(file, offset_size)!
 			}
-			4, 5 { h.skip(8)! }
+			4, 5 { signature = h.unsigned(file, 8)! }
 			else { return error('unknown DWARF unit type ${unit_type}') }
 		}
 	} else {
@@ -269,10 +269,10 @@ fn parse_unit(file &[]u8, sections &map[string]Span, mut unit Unit) ! {
 		}
 	}
 	if unit.dies.len > 0 {
-		unit.string_base = unit.attr(0, 0x72) or { Attr{} }.value
-		unit.address_base = unit.attr(0, 0x73) or { unit.attr(0, 0x2133) or { Attr{} } }.value
-		unit.range_base = unit.attr(0, 0x74) or { Attr{} }.value
-		unit.location_base = unit.attr(0, 0x8c) or { Attr{} }.value
+		unit.string_base = unit.attr(0, 0x72) or { Attr{ value: unit.string_base } }.value
+		unit.address_base = unit.attr(0, 0x73) or { unit.attr(0, 0x2133) or { Attr{ value: unit.address_base } } }.value
+		unit.range_base = unit.attr(0, 0x74) or { Attr{ value: unit.range_base } }.value
+		unit.location_base = unit.attr(0, 0x8c) or { Attr{ value: unit.location_base } }.value
 		if low := unit.attr(0, 0x11) {
 			unit.low_pc = attr_address(file, sections, unit, low) or { 0 }
 		}

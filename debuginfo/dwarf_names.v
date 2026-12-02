@@ -291,6 +291,13 @@ fn debug_variable(file &[]u8, sections &map[string]Span, unit &Unit, index int) 
 	return libid.DebugData{ address: address, name: name.clone() }
 }
 
+fn debug_location_scope(file &[]u8, sections &map[string]Span, unit &Unit, index int) PcRange {
+	if ranges := unit.attr(index, 0x55) {
+		return first_pc_range(file, sections, unit, ranges) or { PcRange{} }
+	}
+	return debug_scope(file, sections, unit, index)
+}
+
 fn collect_unit(file &[]u8, sections &map[string]Span, unit &Unit, mut refs DwarfReferences, mut info Info) {
 	// Per-entry enclosing function state makes namespace/class nesting inexpensive.
 	mut enclosing := []int{len: unit.dies.len, init: -1}
@@ -311,12 +318,12 @@ fn collect_unit(file &[]u8, sections &map[string]Span, unit &Unit, mut refs Dwar
 				if function := debug_function(file, sections, unit, index, mut refs) {
 					emitted[index] = info.functions.len
 					info.functions << function.clone()
-					scopes[index] = debug_scope(file, sections, unit, index)
+					scopes[index] = debug_location_scope(file, sections, unit, index)
 					bases[index] = function_frame_base(file, sections, unit, index)
 				}
 			}
 			0x0b, 0x1d, 0x25, 0x32 {
-				scopes[index] = debug_scope(file, sections, unit, index)
+				scopes[index] = debug_location_scope(file, sections, unit, index)
 			}
 			0x05 {
 				findex := emitted[die.parent] or { continue }
@@ -346,15 +353,20 @@ fn collect_unit(file &[]u8, sections &map[string]Span, unit &Unit, mut refs Dwar
 }
 
 pub fn read_dwarf(file &[]u8) !Info {
+	path := ''
+	return read_elf_dwarf(file, &path)
+}
+
+fn read_elf_dwarf(file &[]u8, path &string) !Info {
 	sections := elf_sections(file)!
 	for section in sections {
 		if section.name.starts_with('.zdebug_') || (section.name.starts_with('.debug_') && section.flags & 0x800 != 0) {
 			unpacked, spans := unpack_debug_sections(file, &sections)!
-			return read_debug_sections(&unpacked, &spans)
+			return read_linked_debug(&unpacked, &spans, path)
 		}
 	}
 	spans := section_map(&sections)
-	return read_debug_sections(file, &spans)
+	return read_linked_debug(file, &spans, path)
 }
 
 fn unpack_debug_sections(file &[]u8, sections &[]Section) !([]u8, map[string]Span) {
@@ -380,26 +392,42 @@ fn unpack_debug_sections(file &[]u8, sections &[]Section) !([]u8, map[string]Spa
 }
 
 fn read_debug_sections(file &[]u8, spans &map[string]Span) !Info {
+	path := ''
+	return read_linked_debug(file, spans, &path)
+}
+
+fn read_linked_debug(file &[]u8, spans &map[string]Span, path &string) !Info {
 	span := spans['.debug_info'] or { return error('no .debug_info section') }
 	if span.start >= span.end { return error('no .debug_info section') }
 	mut info := Info{ source: .dwarf }
-	read_units(file, spans, span, mut info)
+	read_units(file, spans, span, path, mut info)
 	info.finish()
 	return info
 }
 
-fn read_units(file &[]u8, sections &map[string]Span, span Span, mut info Info) {
-	mut refs := index_dwarf_references(file, sections, span, mut info)
+fn read_units(file &[]u8, sections &map[string]Span, span Span, path &string, mut info Info) {
+	mut refs := index_dwarf_references(file, sections, span, false, mut info)
 	mut failures := 0
 	for header in refs.headers {
-		if header.unit_type !in [u64(1), u64(3)] { continue }
+		skeleton := header.unit_type == 4 && path.len > 0
+		if !skeleton && header.unit_type !in [u64(1), u64(3)] { continue }
 		mut unit := header.clone()
 		parse_unit(file, sections, mut unit) or {
 			failures++
 			continue
 		}
-		collect_unit(file, sections, &unit, mut refs, mut info)
+		if skeleton {
+			recover_split_unit(file, sections, &unit, path, mut refs, mut info)
+		} else {
+			collect_unit(file, sections, &unit, mut refs, mut info)
+		}
 	}
+	collect_type_units(file, sections, mut refs, mut info)
+	if failures > 0 { info.notes << '${failures} DWARF units could not be read to their end' }
+}
+
+fn collect_type_units(file &[]u8, sections &map[string]Span, mut refs DwarfReferences, mut info Info) {
+	mut failures := 0
 	for header in refs.type_units {
 		mut unit := header.clone()
 		parse_unit(file, sections, mut unit) or {

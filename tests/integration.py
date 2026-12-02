@@ -89,6 +89,14 @@ mismatched = json.loads(run('decompile', split_fixture, '--function', 'list_weig
 assert mismatched['signature']['source'] == 'analysis'
 assert any('ELF debug identity mismatch' in note['message'] for note in mismatched['diagnostics'])
 
+split_dwarf_object = build / 'fixture-split-dwarf.o'
+split_dwarf_image = build / 'fixture-split-dwarf'
+subprocess.run([os.environ.get('CC', 'cc'), '-O2', '-gdwarf-5', '-gsplit-dwarf', '-c',
+                root / 'tests' / 'fixtures' / 'project_fixture.c', '-o', split_dwarf_object], check=True)
+subprocess.run([os.environ.get('CC', 'cc'), split_dwarf_object, '-o', split_dwarf_image], check=True)
+dwo_signature = json.loads(run('decompile', split_dwarf_image, '--function', 'list_weight', '--json', '--no-project'))
+assert dwo_signature['signature'] == typed['signature']
+
 checked = run('selfcheck', fixture)
 assert 'IR execution samples matched:' in checked and 'IR execution samples skipped:' in checked
 # Fortified glibc imports include narrow integer parameters in otherwise

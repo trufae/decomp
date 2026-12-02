@@ -14,7 +14,7 @@ mut:
 	conflicting_records map[string]bool
 }
 
-fn index_dwarf_references(file &[]u8, sections &map[string]Span, span Span, mut info Info) DwarfReferences {
+fn index_dwarf_references(file &[]u8, sections &map[string]Span, span Span, split bool, mut info Info) DwarfReferences {
 	mut refs := DwarfReferences{ info_start: span.start }
 	mut r := DwarfReader{ at: span.start, end: span.end }
 	for r.at < r.end {
@@ -22,7 +22,7 @@ fn index_dwarf_references(file &[]u8, sections &map[string]Span, span Span, mut 
 			info.notes << 'DWARF unit headers: ${err} (the units after it are not read)'
 			break
 		}
-		if header.unit_type == 2 {
+		if header.unit_type == 2 || (split && header.unit_type == 6) {
 			refs.signatures[header.signature] = refs.type_units.len
 			refs.type_units << header.clone()
 		}
