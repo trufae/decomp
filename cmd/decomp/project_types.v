@@ -26,10 +26,13 @@ fn run_project_types(a &Args, path &string) ! {
 	mut guard := project.lock_edits(path, !replace)!
 	defer { guard.release() }
 	mut p := project.load(path, &bytes, a.has('force'))!
+	input := input_options(a)!
+	img := image.parse_with_options(bytes.clone(), &input)!
+	identity := img.input_identity()
+	p.validate_input_identity(&identity, img.requires_input_identity())!
 	if replace {
 		source := a.option('replace-from')
 		text := project.read_type_header_file(&source)!
-		img := image.parse(bytes.clone())!
 		expected := a.option('expect-types')
 		p.replace_type_header(&text, &expected, pipeline.image_project_abi(&img))!
 	}

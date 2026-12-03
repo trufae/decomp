@@ -11,7 +11,7 @@ fn run_transfer(a &Args) ! {
 	if a.has('expect-plan') && (!a.has('apply') || expected == '') {
 		return error('--expect-plan requires a revision and --apply')
 	}
-	options := comparison_options(a)
+	options := comparison_options(a)!
 	before := pipeline.open(&a.positionals[0], &options)!
 	after := pipeline.open(&a.positionals[1], &options)!
 	source := if a.has('source-project') {
@@ -26,10 +26,16 @@ fn run_transfer(a &Args) ! {
 	if os.real_path(source) == os.real_path(destination) {
 		return error('transfer requires distinct project directories')
 	}
-	from := project.load(&source, &before.img.data, false)!
+	before_source := before.img.source_bytes()
+	after_source := after.img.source_bytes()
+	from := project.load(&source, &before_source, false)!
+	before_identity := before.img.input_identity()
+	from.validate_input_identity(&before_identity, before.img.requires_input_identity())!
 	mut guard := project.lock_edits(&destination, !a.has('apply'))!
 	defer { guard.release() }
-	mut to := project.load(&destination, &after.img.data, false)!
+	mut to := project.load(&destination, &after_source, false)!
+	after_identity := after.img.input_identity()
+	to.validate_input_identity(&after_identity, after.img.requires_input_identity())!
 	mut plan := pipeline.transfer_annotations(&before, &after, &from, &to)!
 	// Hash the records and merged header as well as the visible rows so the
 	// revision also covers differences in provenance and dependent types.
