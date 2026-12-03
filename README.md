@@ -15,15 +15,27 @@ The mapping to all 18 upstream crates and remaining differences are listed in
 [PORTING.md](docs/PORTING.md). Upstream performance numbers and corpus results do
 not describe this implementation.
 
+The [platform guide](docs/platform.md) covers the LLDB debugger, interactive IR
+emulation, firmware loaders, versioned workspaces and merges, shared type
+archives, reviewed function matches, similarity collections, and native
+extension APIs. These workflows extend the existing x86-64/ARM64 targets;
+the guide also lists the remaining boundaries of full Ghidra platform parity.
+
 ## Build
 
-Requirements: a recent V compiler with aggregate ownership support, a C compiler,
-Make, `pkg-config`, and the PCRE2 8-bit development library
-(`libpcre2-dev` on Debian/Ubuntu, `pcre2` on Homebrew). Tests additionally use
-Python 3, a C++ compiler, and `strip`. CI covers
+Requirements: Git, Python 3, a C compiler, Make, `pkg-config`, and the PCRE2 8-bit
+development library (`libpcre2-dev` on Debian/Ubuntu, `pcre2` on Homebrew).
+The commands below prepare V with aggregate ownership support. Tests additionally
+use a C++ compiler and `strip`. The main regression workflow covers
 Linux x86-64 and ARM64 hosts. Both hosts can decompile either target architecture.
+A separate platform workflow builds the desktop workbench and runs portable
+platform regressions on Linux, macOS, and Windows.
 The pinned compiler revision is
 [`bcc7f9b287e07a8f2dbaaeed4b01c659445840a4`](https://github.com/vlang/v/commit/bcc7f9b287e07a8f2dbaaeed4b01c659445840a4).
+The build applies an audited [map allocation patch](tests/toolchain/v-prealloc-map.patch)
+to that revision before compiling V. The preparation script verifies the revision,
+patch checksum, and both affected source files. See
+[the toolchain rationale](docs/OWNERSHIP.md#compiler-compatibility-patch).
 
 On ARM64 Linux, tests additionally need the `gcc-x86-64-linux-gnu`,
 `g++-x86-64-linux-gnu`, `binutils-x86-64-linux-gnu`, and `libc6-dev-amd64-cross`
@@ -34,15 +46,33 @@ cross tools on its ARM64 runner.
 ```sh
 git clone https://github.com/vlang/decomp
 cd decomp
-make V=/path/to/v/v
+
+git init .tools/v
+git -C .tools/v remote add origin https://github.com/vlang/v.git
+git -C .tools/v fetch --depth 1 origin bcc7f9b287e07a8f2dbaaeed4b01c659445840a4
+git -C .tools/v checkout --detach FETCH_HEAD
+python3 tests/toolchain/prepare_v.py .tools/v
+make -C .tools/v -j2
+
+mkdir -p build/toolchain
+.tools/v/v -prealloc -cc cc \
+  -o build/toolchain/map_growth tests/toolchain/map_growth.v
+./build/toolchain/map_growth
+
+make V="$PWD/.tools/v/v"
 ./bin/decomp --help
 ```
 
-If V is on `PATH`, `make` is sufficient. The build uses
-`v -ownership -prod -cc cc -o bin/decomp cmd/decomp`. The application rejects a
-build that omits ownership mode. V's default garbage collector stays enabled;
-the ownership checker also handles owned cleanup in application code. See
-[OWNERSHIP.md](docs/OWNERSHIP.md) for the distinction and the concrete borrowing
+These are the POSIX shell bootstrap commands used by CI; the
+[Windows workflow](.github/workflows/platform.yml) uses the same patch with
+`makev.bat -gcc`, `-cc gcc`, and `v.exe`. Use the patched ordinary
+`V="$PWD/.tools/v/v"` driver for all Make, platform, and UI commands. It
+automatically builds the patched ownership helper when `-ownership` is requested.
+The formatter and desktop UI use ordinary V compilation. The core build uses
+`v -ownership -prod -cc cc` and rejects a build
+that omits ownership mode. Decomp keeps V's default garbage collector enabled,
+and ownership checking also handles owned cleanup in core application code. See
+[OWNERSHIP.md](docs/OWNERSHIP.md) for the build checks and concrete borrowing
 boundaries.
 
 The x86-64 instruction decoder is the vendored MIT-licensed **Zydis 4.1.1** C
@@ -292,14 +322,17 @@ choose **Whole Image**. The report counts file-backed bytes in address order,
 including ranges separated by holes. Choose **Byte Order** to compare the
 numeric checksum bytes directly with Ghidra.
 
-Open **Memory → Debug Memory…** and choose **Launch** to start the opened
-executable under LLDB. This uses `lldb-dap` on `PATH` or the macOS developer
-tools. When the process stops, enter a runtime address or a `+` offset from
-the displayed runtime image base, enter a byte count from 1 to 256, and
-choose **Read**.
-Use **Continue** and **Pause** to inspect another stop. **Reread** highlights
-bytes that changed at the same address, and **End Debugging** closes the
-launched process. **Image Memory** returns to the executable's mapped bytes.
+Open **Memory → Debug Memory…** to launch the opened executable, attach to a
+PID, or connect to an LLDB-compatible remote target. The workspace uses
+`lldb-dap` on `PATH` or the macOS developer tools. It provides capability-gated
+instruction stepping, breakpoints, hardware watchpoints, and run-to-location,
+along with thread, stack, register, variable, and memory inspection.
+Static/runtime address mapping and saved stop-history traces connect live
+inspection to the image. Successive reads highlight changed bytes; trace
+history records captured state and does not reverse the target's execution.
+**End** terminates a launched process, while **Detach** releases an attached
+target. See the [debugger guide](docs/platform-debugger.md) for setup, address
+syntax, adapter requirements, and capture limits.
 
 Open **Search Memory** to find raw bytes. In **Hex**, spaces separate groups.
 **Big endian** reads the bytes in each group as entered, and **Little endian**
@@ -1001,8 +1034,12 @@ facts, compare emitted-text hashes and advance the generation token.
 `changes_since` reports functions whose output changed since a token and removed
 function addresses in `removed`; unchanged
 reloads advance the token without false changes. Failed validation leaves
-files and token unchanged. Refresh currently reanalyzes the whole program;
-upstream dependency-driven incremental performance is not reproduced.
+files and token unchanged. Comments and local names use a dependency-checked
+metadata refresh: only functions that can display the edited facts have their
+text hashes recomputed. Changes to signatures, types, shared names, or analysis
+retain full reanalysis. `resident_stats` reports the refresh kind and the number
+of functions recomputed. See [the platform guide](docs/platform.md#resident-refresh-behavior)
+for the exact boundary.
 
 `./bin/decomp mcp BINARY` exposes the read tools using JSON-RPC over stdio and
 the MCP `2024-11-05` protocol. It reports tools through `tools/list` and accepts

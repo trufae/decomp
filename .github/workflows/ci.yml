@@ -31,8 +31,12 @@ jobs:
           git -C .tools/v remote add origin https://github.com/vlang/v.git
           git -C .tools/v fetch --depth 1 origin bcc7f9b287e07a8f2dbaaeed4b01c659445840a4
           git -C .tools/v checkout --detach FETCH_HEAD
+          python3 tests/toolchain/prepare_v.py .tools/v
           make -C .tools/v -j2
           .tools/v/v version
+          mkdir -p build/toolchain
+          .tools/v/v -prealloc -cc cc -o build/toolchain/map_growth tests/toolchain/map_growth.v
+          ./build/toolchain/map_growth
       - name: Ownership checker and formatting
         run: make V="$PWD/.tools/v/v" check
       - name: Ownership tests, native oracle, and CLI integration

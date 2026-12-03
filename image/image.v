@@ -8,6 +8,10 @@ pub enum Format {
 	elf
 	pe
 	macho
+	raw
+	ihex
+	srec
+	extension
 }
 
 pub enum Arch {
@@ -134,16 +138,22 @@ pub:
 // Image owns its bytes and metadata. Pass &Image to borrow it between pipeline stages.
 pub struct Image {
 pub mut:
-	data       []u8
-	format     Format
-	arch       Arch
-	abi        Abi
-	image_base u64
-	entry      u64
-	mappings   []Mapping
-	sections   []Section
-	symbols    []Symbol
-	imports    []Import
+	data []u8
+	// Text containers and extension loaders retain their original file bytes
+	// separately from the decoded, compact backing store used by mappings.
+	source_data     []u8
+	has_source_data bool
+	format          Format
+	loader_name     string
+	arch            Arch
+	abi             Abi
+	image_base      u64
+	entry           u64
+	entry_present   bool
+	mappings        []Mapping
+	sections        []Section
+	symbols         []Symbol
+	imports         []Import
 	// An import may have more than one callable PLT entry. Keys are entry VAs;
 	// values are its loader slot, independent of import table sorting.
 	import_stubs       map[u64]u64
@@ -181,6 +191,17 @@ pub fn open(path string) !Image {
 	return parse(data)
 }
 
+// source_bytes is the binary identity used by projects. Decoded firmware bytes
+// must not be confused with the file the analyst opened.
+pub fn (img &Image) source_bytes() []u8 {
+	if img.has_source_data { return img.source_data.clone() }
+	return img.data.clone()
+}
+
+pub fn (img &Image) source_size() int {
+	return if img.has_source_data { img.source_data.len } else { img.data.len }
+}
+
 // parse takes ownership of data. Invalid required headers are errors; optional
 // malformed metadata is recorded in warnings and does not invalidate the image.
 pub fn parse(data []u8) !Image {
@@ -211,6 +232,7 @@ fn (mut img Image) finish() ! {
 		if mapping.file_size > mapping.size {
 			return error('mapping file size exceeds memory size')
 		}
+		check_range(&img.data, mapping.file_offset, mapping.file_size)!
 		if mapping.va < previous_end { return error('overlapping executable mappings') }
 		previous_end = mapping.va + mapping.size
 	}
