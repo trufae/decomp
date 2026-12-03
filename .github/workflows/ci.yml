@@ -2,7 +2,10 @@ name: Ownership and semantics
 
 on:
   push:
-  pull_request:
+    branches-ignore:
+    - main
+    tags:
+    - "**"
 
 permissions:
   contents: read

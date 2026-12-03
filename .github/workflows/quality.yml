@@ -2,7 +2,10 @@ name: Decompiler quality evidence
 
 on:
   push:
-  pull_request:
+    branches-ignore:
+    - main
+    tags:
+    - "**"
   workflow_dispatch:
     inputs:
       profile:
