@@ -78,13 +78,7 @@ fn arm64_unwind_code(codes &[]u8, at int) Arm64UnwindStep {
 fn arm64_save_any(reg u32, operand u32) Arm64UnwindStep {
 	if reg & 0x80 != 0 { return Arm64UnwindStep{ op: .invalid } }
 	kind := operand >> 6
-	if kind == 3 {
-		return if reg & 0x10 != 0 && reg & 15 in [u32(1), 2, 3] {
-			Arm64UnwindStep{ op: .invalid }
-		} else {
-			Arm64UnwindStep{ op: .unsupported, offset: 0xe7 }
-		}
-	}
+	if kind == 3 { return arm64_sve_unwind_code(reg, operand) }
 	pair := reg & 0x40 != 0
 	pre := reg & 0x20 != 0
 	scale := if kind == 2 || pair || pre { u32(16) } else { u32(8) }
@@ -95,6 +89,17 @@ fn arm64_save_any(reg u32, operand u32) Arm64UnwindStep {
 		else { Arm64UnwindOp.restore_q }
 	}
 	return arm64_stack_save(op, int(reg & 31), pair, offset, pre)
+}
+
+fn arm64_sve_unwind_code(reg u32, operand u32) Arm64UnwindStep {
+	offset := ((reg & 0x60) << 1) | (operand & 63)
+	number := u8(reg & 15)
+	if reg & 0x10 == 0 {
+		return Arm64UnwindStep{ op: .restore_z, reg: number + 8, offset: offset }
+	}
+	if number == 0 { return Arm64UnwindStep{ op: .restore_vg_sm, offset: offset * 8 } }
+	if number < 4 { return Arm64UnwindStep{ op: .invalid } }
+	return Arm64UnwindStep{ op: .restore_p, reg: number, offset: offset }
 }
 
 struct Arm64UnwindCodes {

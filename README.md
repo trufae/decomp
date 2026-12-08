@@ -632,7 +632,9 @@ The `unwind` field in `decompile --json` reports this metadata.
 `Arm64UnwindPlan.apply` uses a supplied register and stack snapshot to recover
 the caller. Frame-pointer restores handle dynamic stack allocation, and
 pointer-authenticated frames require a caller-provided authenticator.
-SVE register restores and custom trap and ARM64EC context frames are
+SVE unwind plans restore Z and predicate registers and track changes in
+vector length and streaming mode. Predicates with a partial final word use
+the optional byte reader. Custom trap and ARM64EC context frames remain
 unsupported. EH3 and SEH tables associate catch, cleanup, filter, and finally
 funclets with their owning functions.
 Platform library table coverage is described in [libdata/README.md](libdata/README.md).

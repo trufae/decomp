@@ -15,9 +15,9 @@ fn arm64_packed_unwind(word u32, size u32) ?Arm64UnwindRecord {
 	fp_count := if floating == 0 { 0 } else { floating + 1 }
 	saves := (int_bytes + u32(fp_count * 8) + if home { u32(64) } else { u32(0) } + 15) & ~u32(15)
 	if saves > frame || (chain >= 2 && frame - saves < 16) { return none }
-	// Without any saved register, this encoding does not identify an
-	// instruction that allocated the home area separately.
-	if home && int_bytes == 0 && fp_count == 0 { return none }
+	// With no preceding integer, LR, or floating-point save, the frame
+	// allocation includes the home area. Homing follows the unwind prologue.
+	homes_in_prologue := home && (int_bytes > 0 || fp_count > 0)
 
 	mut prologue := []Arm64UnwindStep{}
 	if chain == 2 { prologue << Arm64UnwindStep{ op: .authenticate_lr } }
@@ -49,10 +49,10 @@ fn arm64_packed_unwind(word u32, size u32) ?Arm64UnwindRecord {
 		}
 	}
 	home_start := prologue.len
-	if home {
+	if homes_in_prologue {
 		for _ in 0 .. 4 { prologue << Arm64UnwindStep{ op: .nop } }
 	}
-	locals := frame - saves
+	locals := if home && !homes_in_prologue { frame } else { frame - saves }
 	if chain >= 2 && locals <= 512 {
 		prologue << arm64_stack_save(.restore_x, 29, true, locals, true)
 	} else {
@@ -74,7 +74,9 @@ fn arm64_packed_unwind(word u32, size u32) ?Arm64UnwindRecord {
 		epilogue_index := steps.len
 		for i := prologue.len - 1; i >= 0; i-- {
 			step := prologue[i]
-			if step.op == .from_fp || (home && i >= home_start && i < home_start + 4) { continue }
+			if step.op == .from_fp || (homes_in_prologue && i >= home_start && i < home_start + 4) {
+				continue
+			}
 			steps << step
 		}
 		length := u32(steps.len - epilogue_index + 1) * 4

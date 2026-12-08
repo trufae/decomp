@@ -16,6 +16,9 @@ pub enum Arm64UnwindOp {
 	restore_x
 	restore_d
 	restore_q
+	restore_z
+	restore_p
+	restore_vg_sm
 	authenticate_lr
 	machine_frame
 	saved_context
@@ -32,7 +35,7 @@ pub:
 	op      Arm64UnwindOp
 	reg     u8
 	second  u8 = 255
-	offset  u32
+	offset  u32 // Bytes, or a register-size multiple for restore_z and restore_p.
 	advance u32 // Bytes, or a vector-length multiple for adjust_sp_sve.
 }
 
@@ -51,6 +54,7 @@ pub mut:
 	x               [31]u64
 	v_low           [32]u64
 	v_high          [32]u64
+	sve             Arm64UnwindSveState
 	cpsr            u32
 	fpcr            u32
 	fpsr            u32
@@ -65,7 +69,8 @@ pub type Arm64AuthenticateLr = fn (lr u64, sp u64) ?u64
 
 pub struct Arm64UnwindOptions {
 pub:
-	vector_length   u32 // SVE vector length in bytes.
+	vector_length   u32                  // Initial SVE vector length in bytes when absent from the snapshot.
+	read_u8         ?Arm64UnwindReadByte // Needed when a predicate ends in a partial word.
 	authenticate_lr ?Arm64AuthenticateLr
 }
 
@@ -118,18 +123,23 @@ fn restore_arm64_context(mut state Arm64UnwindState, memory &Arm64UnwindMemory) 
 	float_control := arm64_unwind_read(memory, base + 0x310)!
 	state.fpcr = u32(float_control)
 	state.fpsr = u32(float_control >> 32)
+	state.sve = Arm64UnwindSveState{}
 }
 
 // apply returns the caller snapshot. A failed memory read, authentication, or
 // unsupported operation leaves the input snapshot intact.
 pub fn (plan &Arm64UnwindPlan) apply(input &Arm64UnwindState, memory &Arm64UnwindMemory, options &Arm64UnwindOptions) !Arm64UnwindState {
 	mut state := *input
+	if state.sve.vector_length == 0 { state.sve.vector_length = options.vector_length }
 	state.unwound_to_call = true
 	mut use_lr := true
 	for step in plan.steps {
 		mut advance := u64(step.advance)
 		match step.op {
 			.restore_x, .restore_d, .restore_q { step.restore(mut state, memory)! }
+			.restore_z { step.restore_scalable_vector(mut state, memory)! }
+			.restore_p { step.restore_predicate(mut state, memory, options)! }
+			.restore_vg_sm { step.restore_sve_mode(mut state, memory)! }
 			.from_fp {
 				if state.x[29] < step.offset {
 					return error('ARM64 unwind frame pointer underflow')
@@ -137,10 +147,7 @@ pub fn (plan &Arm64UnwindPlan) apply(input &Arm64UnwindState, memory &Arm64Unwin
 				state.sp = state.x[29] - step.offset
 			}
 			.adjust_sp_sve {
-				vl := options.vector_length
-				if vl < 16 || vl > 256 || vl % 16 != 0 {
-					return error('ARM64 SVE unwind requires the current vector length')
-				}
+				vl := state.sve.checked_vector_length()!
 				advance = u64(vl) * step.advance
 			}
 			.authenticate_lr {
@@ -230,8 +237,8 @@ pub fn (img &Image) arm64_unwind_epilogue_depths(entry u64) map[u64]i32 {
 	record := img.arm64_unwinds[entry] or { return depths }
 	for scope in record.epilogues {
 		steps := record.steps[scope.index..scope.stop]
-		if steps.any(it.op !in [.adjust_sp, .restore_x, .restore_d, .restore_q, .nop, .authenticate_lr,
-			.from_fp]) {
+		if steps.any(it.op !in [.adjust_sp, .restore_x, .restore_d, .restore_q, .restore_z, .restore_p,
+			.restore_vg_sm, .nop, .authenticate_lr, .from_fp]) {
 			continue
 		}
 		mut index := scope.stop

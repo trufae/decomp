@@ -142,6 +142,99 @@ fn unwind_test_auth(lr u64, sp u64) ?u64 {
 	return lr ^ 0xff
 }
 
+fn sve_predicate_byte(address u64) ?u8 {
+	return match address {
+		0x4292 { u8(0x99) }
+		0x4293 { u8(0xaa) }
+		else { none }
+	}
+}
+
+fn test_arm64_sve_unwind_uses_restored_mode_and_reads_exact_predicate_width() {
+	// VG/SM at SP+72, P15 at SP+65*PL, Z23 at SP+129*VL, then add 3*VL.
+	code := [u8(0xe7), 0x10, 0xc9, 0xe7, 0x3f, 0xc1, 0xe7, 0x4f, 0xc1, 0xdf, 3, 0xe4]
+	scopes := []u32{}
+	record := arm64_xdata_unwind(&code, &scopes, 0, 64)?
+	assert record.prologue == 16 && record.epilogues[0].start == 44
+	assert record.frame_depth() == none
+	plan := record.plan(.body, 0, record.body_end, 0)
+	mut words := map[u64]u64{}
+	words[0x4048] = 10 // 80-byte vectors, non-streaming.
+	words[0x428a] = 0x8877665544332211
+	for i in u64(0) .. 10 { words[0x4000 + 129 * 80 + i * 8] = i + 100 }
+	memory := Arm64UnwindMemory(UnwindStack{ words: words })
+	mut state := Arm64UnwindState{ sp: 0x4000 }
+	state.sve.vector_length = 32
+	state.sve.streaming = true
+	state.sve.z_valid[22] = true
+	state.sve.predicate_valid[4] = true
+	state.x[30] = 0x1234
+	options := Arm64UnwindOptions{ read_u8: sve_predicate_byte }
+	out := plan.apply(&state, &memory, &options)!
+	assert out.sp == 0x40f0 && out.pc == 0x1234
+	assert out.sve.vector_length == 80 && !out.sve.streaming
+	assert out.sve.z_valid[23] && !out.sve.z_valid[22]
+	assert out.v_low[23] == 100 && out.v_high[23] == 101
+	assert out.sve.z_upper[23][0] == 102 && out.sve.z_upper[23][7] == 109
+	assert out.sve.z_upper[23][8] == 0
+	assert out.sve.predicate_valid[15] && !out.sve.predicate_valid[4]
+	assert out.sve.predicates[15] == [u64(0x8877665544332211), 0xaa99, 0, 0]!
+	if _ := plan.apply(&state, &memory, &Arm64UnwindOptions{}) {
+		assert false
+	}
+	assert state.sve.vector_length == 32 && state.sve.z_valid[22] && state.sp == 0x4000
+
+	mut later := state
+	later.sve.vector_length = 80
+	later.sve.streaming = false
+	epilogue := record.epilogues[0]
+	partial := record.plan(.epilogue, epilogue.index, epilogue.stop, 1)
+	assert partial.apply(&later, &memory, &options)!.sp == out.sp
+}
+
+fn test_arm64_sve_unwind_validates_granules_and_reserved_encodings() {
+	scopes := []u32{}
+	for reg in [u8(0x11), 0x12, 0x13, 0x80] {
+		reserved := [u8(0xe7), reg, 0xc0, 0xe4]
+		assert arm64_xdata_unwind(&reserved, &scopes, none, 32) == none
+	}
+	mode := Arm64UnwindPlan{ steps: [Arm64UnwindStep{ op: .restore_vg_sm }] }
+	state := Arm64UnwindState{ sp: 0x4000 }
+	options := Arm64UnwindOptions{}
+	for value in [u64(0), 1, 3, 34, 0x44] {
+		bad := Arm64UnwindMemory(UnwindStack{
+			words: {
+				u64(0x4000): value
+			}
+		})
+		if _ := mode.apply(&state, &bad, &options) {
+			assert false
+		}
+	}
+	streaming_value := u64(1) << 63 | 32
+	valid := Arm64UnwindMemory(UnwindStack{
+		words: {
+			u64(0x4000): streaming_value
+		}
+	})
+	out := mode.apply(&state, &valid, &options)!
+	assert out.sve.streaming && out.sve.vector_length == 256
+}
+
+fn test_arm64_packed_unwind_homes_parameters_after_the_prologue() {
+	// An unchained frame allocates all 96 bytes at once.
+	word := u32(1 | (1 << 20) | (6 << 23))
+	record := arm64_packed_unwind(word, 36)?
+	assert record.prologue == 4 && record.frame_depth()? == 96
+	assert record.steps[0] == arm64_alloc(96)
+	assert record.epilogues[0].start == 28
+	// A 528-byte chained frame needs a separate allocation and FP/LR save.
+	chained := arm64_packed_unwind(u32(1 | (1 << 20) | (3 << 21) | (33 << 23)), 48)?
+	assert chained.prologue == 12 && chained.frame_depth()? == 528
+	assert chained.steps[0].op == .from_fp && chained.steps[1].reg == 29
+	assert chained.steps[2] == arm64_alloc(528)
+}
+
 fn test_arm64_packed_unwind_restores_nonadjacent_lr_pair_and_authenticates_at_caller_sp() {
 	// Two integer registers plus a final x21/LR pair, with d8/d9 following.
 	word := u32(1 | (3 << 16) | (1 << 13) | (1 << 21) | (6 << 23))
