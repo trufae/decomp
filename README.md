@@ -1,5 +1,8 @@
 # decomp
 
+<img width="1432" height="954" alt="Screenshot" src="https://github.com/user-attachments/assets/c899e02e-d1ed-469a-bb6d-23512b2415b8" />
+
+
 An experimental static decompiler for **x86-64 (AMD64) and ARM64 (AArch64)**,
 written in V and started as a port of [fast-decomp](https://github.com/DimitriFourny/fast-decomp).
 It loads an executable, discovers functions, lifts
