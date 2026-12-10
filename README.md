@@ -212,7 +212,7 @@ disassembly and C-like pseudocode. Type a name or virtual address to filter the
 list. Press Enter to open the first match. The workbench runs on Apple Silicon
 and analyzes x86-64 and ARM64 binaries.
 
-Install ui2 as a V module before building the workbench. [ui2 installation instructions](https://github.com/vlang/ui2#requirements)
+Install ui as a V module before building the workbench. [ui installation instructions](https://github.com/vlang/ui#requirements)
 
 ```sh
 make ui

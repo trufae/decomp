@@ -40,10 +40,10 @@ jobs:
           mkdir -p build/toolchain
           .tools/v/v -prealloc -cc cc -o build/toolchain/map_growth tests/toolchain/map_growth.v
           ./build/toolchain/map_growth
-          git init .tools/vmodules/ui2
-          git -C .tools/vmodules/ui2 remote add origin https://github.com/vlang/ui2.git
-          git -C .tools/vmodules/ui2 fetch --depth 1 origin 74dff021511f871411a47dc37a778c7aa93e681a
-          git -C .tools/vmodules/ui2 checkout --detach FETCH_HEAD
+          git init .tools/vmodules/ui
+          git -C .tools/vmodules/ui remote add origin https://github.com/vlang/ui.git
+          git -C .tools/vmodules/ui fetch --depth 1 origin e48e1a328f4a82eb617dde71e12e0aefd5292ecb
+          git -C .tools/vmodules/ui checkout --detach FETCH_HEAD
       - name: Platform regressions and desktop build
         shell: bash
         run: VMODULES="$PWD/.tools/vmodules" python3 tests/platform_checks.py --v "$PWD/.tools/v/v" --cc cc --ui
@@ -80,10 +80,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\build\toolchain\map_growth.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git init .tools/vmodules/ui2
-          git -C .tools/vmodules/ui2 remote add origin https://github.com/vlang/ui2.git
-          git -C .tools/vmodules/ui2 fetch --depth 1 origin 74dff021511f871411a47dc37a778c7aa93e681a
-          git -C .tools/vmodules/ui2 checkout --detach FETCH_HEAD
+          git init .tools/vmodules/ui
+          git -C .tools/vmodules/ui remote add origin https://github.com/vlang/ui.git
+          git -C .tools/vmodules/ui fetch --depth 1 origin e48e1a328f4a82eb617dde71e12e0aefd5292ecb
+          git -C .tools/vmodules/ui checkout --detach FETCH_HEAD
           $env:VMODULES = "$pwd\.tools\vmodules"
           python tests/platform_checks.py --v "$pwd\.tools\v\v.exe" --cc gcc --ui
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

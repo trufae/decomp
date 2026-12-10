@@ -3,7 +3,7 @@ module main
 import debugger
 import os
 import strconv
-import ui2
+import ui
 
 struct DebugMemoryView {
 mut:
@@ -254,18 +254,18 @@ fn (mut app Workbench) handle_debug_memory_event(event string) bool {
 	if app.page != .debug_memory || !event.starts_with('debug-memory-') { return false }
 	match event {
 		'debug-memory-image' { return app.handle_memory_event('workspace-memory') }
-		'debug-memory-address' { view.address = ui2.text(event) }
-		'debug-memory-length' { view.length = ui2.text(event) }
-		'debug-memory-static-base' { view.static_base = ui2.text(event) }
-		'debug-memory-pid' { view.pid = ui2.text(event) }
-		'debug-memory-host' { view.host = ui2.text(event) }
-		'debug-memory-port' { view.port = ui2.text(event) }
-		'debug-memory-module-path' { view.module_path = ui2.text(event) }
-		'debug-memory-thread' { view.thread_id = ui2.text(event) }
-		'debug-memory-frame' { view.frame_id = ui2.text(event) }
-		'debug-memory-reference' { view.reference = ui2.text(event) }
-		'debug-memory-watch-length' { view.watch_length = ui2.text(event) }
-		'debug-memory-trace-path' { view.trace_path = ui2.text(event) }
+		'debug-memory-address' { view.address = ui.text(event) }
+		'debug-memory-length' { view.length = ui.text(event) }
+		'debug-memory-static-base' { view.static_base = ui.text(event) }
+		'debug-memory-pid' { view.pid = ui.text(event) }
+		'debug-memory-host' { view.host = ui.text(event) }
+		'debug-memory-port' { view.port = ui.text(event) }
+		'debug-memory-module-path' { view.module_path = ui.text(event) }
+		'debug-memory-thread' { view.thread_id = ui.text(event) }
+		'debug-memory-frame' { view.frame_id = ui.text(event) }
+		'debug-memory-reference' { view.reference = ui.text(event) }
+		'debug-memory-watch-length' { view.watch_length = ui.text(event) }
+		'debug-memory-trace-path' { view.trace_path = ui.text(event) }
 		'debug-memory-mode-launch' {
 			if view.phase == .idle { view.mode = .launch }
 		}

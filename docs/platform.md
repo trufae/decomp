@@ -162,7 +162,7 @@ whose text was recomputed, making the optimization observable and testable.
 `make platform-test V=/path/to/v` builds the ownership CLI and runs the dedicated
 firmware, emulator, incremental, project, comparison, and debugger suites plus the
 portable CLI workflows. `PLATFORM_ARGS=--ui` adds a desktop build after installing
-ui2 and host dependencies. `.github/workflows/platform.yml` configures Linux,
+ui and host dependencies. `.github/workflows/platform.yml` configures Linux,
 macOS, and Windows coverage; the original Linux x86-64/ARM64 ownership and semantic
 test matrix remains in place. Configured CI jobs are not evidence of a passing
 remote run until their results have completed.
