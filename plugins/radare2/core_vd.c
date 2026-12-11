@@ -108,19 +108,29 @@ static char *vd_format(RCore *core, RCodeMeta *code, char mode) {
 		return r_codemeta_print_json (code);
 	case '*':
 		return r_codemeta_print_comment_cmds (code);
-	case 'a':
-	case '=':
-	case 'o': {
+	default:
+		break;
+	}
+	char *colored = NULL;
+	if (r_config_get_i (core->config, "scr.color") > 0) {
+		RConsCodeColors colors = r_cons_codecolors (core->cons);
+		colored = r_print_code_tocolor (code->code, &colors);
+	}
+	if (mode == 'a' || mode == '=' || mode == 'o') {
+		// Compute offsets against the original text before adding ANSI escapes.
 		RVecCodeMetaOffset *offsets = r_codemeta_line_offsets (code);
+		RCodeMeta display = *code;
+		if (colored) {
+			display.code = colored;
+		}
 		char *output = mode == 'o'
-			? r_codemeta_print2 (code, offsets, core->anal)
-			: r_codemeta_print_disasm (code, offsets, core->anal);
+			? r_codemeta_print2 (&display, offsets, core->anal)
+			: r_codemeta_print_disasm (&display, offsets, core->anal);
 		RVecCodeMetaOffset_free (offsets);
+		free (colored);
 		return output;
 	}
-	default:
-		return strdup (code->code);
-	}
+	return colored? colored: strdup (code->code);
 }
 
 static bool vd_call(RCorePluginSession *session, const char *input) {

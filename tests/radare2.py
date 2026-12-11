@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import tempfile
@@ -68,6 +69,17 @@ def main():
             disasm = r2(binary, 'pd:vda' + seek, options=opts)
             assert any('ret' in line.partition('|')[0] for line in disasm.splitlines()), disasm
             assert 'CCu base64:' in r2(binary, 'pd:vd*' + seek, options=opts)
+            if arch == 'x86':
+                color_opts = (*opts, '-e', 'scr.color=3')
+                ansi = re.compile(r'\x1b\[[0-9;]*m')
+                for mode in ('', 'o', 'a', '='):
+                    command = 'pd:vd' + mode + seek
+                    colored = r2(binary, command, options=color_opts)
+                    assert re.search(ansi.pattern + 'return', colored), colored
+                    assert ansi.sub('', colored) == r2(binary, command, options=opts)
+                for mode in ('j', '*'):
+                    command = 'pd:vd' + mode + seek
+                    assert r2(binary, command, options=color_opts) == r2(binary, command, options=opts)
             routed = r2(binary, 'pd:vdj' + seek, 'e cmd.pdc=pd:vd', 'pdcj' + seek, options=opts)
             assert [json.loads(line) for line in routed.splitlines()] == [rendered, rendered]
             r2(binary, f'pd:vd @ {entry + binary.stat().st_size:#x}', options=opts,
