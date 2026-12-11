@@ -33,6 +33,41 @@ make ui
 ./bin/decomp-ui ./program
 ```
 
+## radare2
+
+Build the native core plugin against the installed radare2 headers and libraries.
+The plugin embeds the V decompiler and reads the binary from radare2's open
+I/O descriptor.
+
+```sh
+make radare2
+make radare2-install
+r2 -A ./program
+```
+
+In radare2, run `pd:vd @ main` or seek anywhere within a function and use one
+of these commands:
+
+| Command | Output |
+| --- | --- |
+| `pd:vd` | C-like pseudocode |
+| `pd:vdj` | radare2 CodeMeta JSON with pseudocode byte ranges and instruction offsets |
+| `pd:vdo` | Pseudocode with instruction offsets |
+| `pd:vda` | Pseudocode alongside disassembly |
+| `pd:vd*` | radare2 comment commands |
+| `pd:vd?` | Plugin help |
+
+Set `e cmd.pdc=pd:vd` to use Decomp through `pdc` and the visual decompiler
+panel. The plugin supports x86-64 and ARM64 ELF, PE, and Mach-O files as well as
+flat raw inputs opened with the matching 64-bit radare2 architecture. It uses
+descriptor bytes and Decomp's own analysis, including function entry hints
+from radare2. CodeMeta offsets follow radare2's current virtual or physical
+address space. The plugin skips Decomp project files, debug information and
+signature databases.
+
+Run `make radare2-test` to verify the commands in radare2 without installing
+the plugin.
+
 ## Documentation
 
 - [CLI reference](docs/usage.txt)

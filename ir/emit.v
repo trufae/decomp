@@ -48,6 +48,18 @@ pub fn emit_with(f &Function, presentation &Presentation) string {
 
 // Prints the same checked statement tree that evaluate_ast executes.
 pub fn emit_ast(ast &AstProgram, supplied &Presentation) string {
+	mut source := SourceMap{}
+	return render_ast(ast, supplied, mut source)
+}
+
+// emit_ast_mapped adds machine addresses for the pseudocode spans they produced.
+pub fn emit_ast_mapped(ast &AstProgram, supplied &Presentation) (string, []SourceSpan) {
+	mut source := SourceMap{ enabled: true, zero_is_entry: ast.function.address == 0 }
+	text := render_ast(ast, supplied, mut source)
+	return text, source.spans.clone()
+}
+
+fn render_ast(ast &AstProgram, supplied &Presentation, mut source SourceMap) string {
 	check_ast(ast) or { return '/* invalid statement tree: ${err.msg()} */\n' }
 	f := &ast.function
 	mut presentation := normalized_presentation(f, supplied)
@@ -84,7 +96,7 @@ pub fn emit_ast(ast &AstProgram, supplied &Presentation) string {
 	if !presentation.has_interface {
 		out.writeln('// likely: argument list and return type inferred from the calling convention')
 	}
-	out.writeln(signature(f, &presentation))
+	source.write_line(mut out, signature(f, &presentation), f.address)
 	out.writeln('{')
 	call_observed := referenced_call_registers(f)
 	mut registers := []bool{len: register_count}
@@ -157,10 +169,10 @@ pub fn emit_ast(ast &AstProgram, supplied &Presentation) string {
 	if registers.any(it) || f.live_instructions() > 0 { out.writeln('') }
 	tree := &ast.regions
 	mut scopes := []int{}
-	emit_region_body(mut out, f, tree, tree.root, &inline_value, '    ', &presentation, &call_observed, mut scopes)
+	emit_region_body(mut out, f, tree, tree.root, &inline_value, '    ', &presentation, &call_observed, mut scopes, mut source)
 	if tree.unreachable >= 0 {
 		out.writeln('    // Blocks unreachable from the function entry.')
-		emit_region_body(mut out, f, tree, tree.unreachable, &inline_value, '    ', &presentation, &call_observed, mut scopes)
+		emit_region_body(mut out, f, tree, tree.unreachable, &inline_value, '    ', &presentation, &call_observed, mut scopes, mut source)
 	}
 	out.writeln('}')
 	return out.str()
@@ -203,11 +215,12 @@ fn call_target_text(f &Function, key int, site &CallSite, target int, inline_val
 	return 'sub_${site.target:x}'
 }
 
-fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation, call_observed &[]bool) {
+fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation, call_observed &[]bool, mut source SourceMap) {
 	for id in f.blocks[bid].instructions {
 		inst := f.insts[id]
 		if inst.op == .nop || inline_value[id] { continue }
 		emit_source_address(mut out, inst.address, presentation.addresses, indent)
+		start := out.len
 		if inst.note >= 0 { out.writeln('${indent}// ${comment_text(&f.notes[inst.note])}') }
 		match inst.op {
 			.copy_out {
@@ -315,12 +328,15 @@ fn emit_body(mut out strings.Builder, f &Function, bid int, inline_value &[]bool
 				out.writeln('${indent}${assign_variable(id, &value, presentation)};')
 			}
 		}
+		source.add(start, out.len, inst.address)
 	}
 }
 
-fn emit_term(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation) {
+fn emit_term(mut out strings.Builder, f &Function, bid int, inline_value &[]bool, indent string, presentation &Presentation, mut source SourceMap) {
 	term := f.blocks[bid].term
 	emit_source_address(mut out, term.address, presentation.addresses, indent)
+	start := out.len
+	defer { source.add(start, out.len, term.address) }
 	if term.note >= 0 { out.writeln('${indent}// ${comment_text(&f.notes[term.note])}') }
 	match term.kind {
 		.jump { out.writeln('${indent}goto loc_${f.blocks[term.target].address:x};') }
