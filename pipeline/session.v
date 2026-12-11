@@ -96,7 +96,12 @@ pub:
 }
 
 pub fn open(path &string, options &Options) !Session {
-	mut img := load_image(path, options)!
+	return open_image(path, load_image(path, options)!, options)
+}
+
+// Analyze an image supplied by a host that has already loaded the input bytes.
+pub fn open_image(path &string, loaded image.Image, options &Options) !Session {
+	mut img := loaded
 	debug := if options.no_debug {
 		debuginfo.Info{}
 	} else {
