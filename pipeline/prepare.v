@@ -54,6 +54,12 @@ fn same_sound_sets(a analysis.FunctionContract, b analysis.FunctionContract) boo
 	return a.known == b.known && a.reads == b.reads && a.writes == b.writes && a.clobbers == b.clobbers && a.noreturn == b.noreturn && a.read_widths == b.read_widths && a.storage_widths == b.storage_widths && a.asserted == b.asserted && a.has_abi == b.has_abi && (!a.has_abi || a.abi == b.abi)
 }
 
+// Prepare facts once for interactive callers that can select any function.
+pub fn (s &Session) prepare_all() !Prepared {
+	indices := []int{len: s.program.functions.len, init: index}
+	return s.prepare(&indices)
+}
+
 // prepare analyzes the selected functions' callee closure in dependencies-first
 // units. Ordinary recursion uses the ABI premise; tail cycles converge explicitly.
 pub fn (s &Session) prepare(indices &[]int) !Prepared {

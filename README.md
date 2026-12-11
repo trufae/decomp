@@ -58,12 +58,15 @@ of these commands:
 | `pd:vd?` | Plugin help |
 
 Set `e cmd.pdc=pd:vd` to use Decomp through `pdc` and the visual decompiler
-panel. The plugin supports x86-64 and ARM64 ELF, PE, and Mach-O files as well as
-flat raw inputs opened with the matching 64-bit radare2 architecture. It uses
-descriptor bytes and Decomp's own analysis, including function entry hints
-from radare2. CodeMeta offsets follow radare2's current virtual or physical
-address space. The plugin skips Decomp project files, debug information and
-signature databases.
+panel. The text views use radare2's palette according to `scr.color`. The
+plugin supports x86-64 and ARM64 ELF, PE, and Mach-O files, including the
+active slice of a universal binary, and flat raw inputs opened with the
+matching 64-bit radare2 architecture. Each view shows the selected function
+and uses radare2's known function entries as boundaries during discovery.
+The plugin reuses analysis across seeks and refreshes it when the descriptor
+bytes or function entries change. CodeMeta offsets follow radare2's current
+virtual or physical address space. The plugin skips Decomp project files,
+debug information and signature databases.
 
 Run `make radare2-test` to verify the commands in radare2 without installing
 the plugin.

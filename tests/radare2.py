@@ -87,6 +87,20 @@ def main():
             r2(binary, f'pd:vd @ {entry + binary.stat().st_size:#x}', options=opts,
                error='no function')
 
+        raw = work / 'function boundaries.bin'
+        raw.write_bytes(bytes.fromhex('eb029090b82a000000c3'))  # jmp to mov eax, 42; ret
+        opts = ('-n', '-a', 'x86', '-b', '64', '-m', '0x1000', '-w')
+        results = r2(raw, 'pd:vdj @ 0x1000', 'af @ 0x1004', 'pd:vdj @ 0x1000',
+                     'pd:vdj @ 0x1005', 'wx 63 @ 0x1005', 'pd:vdj @ 0x1004',
+                     'pd:vdj @ 0x1000', options=opts)
+        joined, caller, callee, patched, revisited = map(json.loads, results.splitlines())
+        assert any(span['offset'] >= 0x1004 for span in joined['annotations']), joined
+        assert all(span['offset'] < 0x1004 for span in caller['annotations']), caller
+        assert 'V_DECOMP_RECOVERED_TYPES_H' not in caller['code'], caller
+        assert check_annotations(callee, 0x1004, 0x1009) == 0x1009
+        assert '0x2a' in callee['code'] and '0x63' in patched['code'], (callee, patched)
+        assert all(span['offset'] < 0x1004 for span in revisited['annotations']), revisited
+
         source = work / 'function with spaces.c'
         binary = work / 'binary with spaces'
         source.write_text('__attribute__((noinline)) int vd_example(int x) {\n'
@@ -139,7 +153,8 @@ def main():
                         opts += ('-e', 'io.va=false')
                     entry = symbol(opts)[key]
                     analysis, data, disasm = r2(binary, f'af @ {entry:#x}', f'afij @ {entry:#x}',
-                                                f'pd:vdj @ {entry:#x}', f'pd:vda @ {entry:#x}',
+                                                f'pd:vdj @ {entry:#x}', 'e cmd.pdc=pd:vd',
+                                                f'pdca @ {entry:#x}',
                                                 options=opts).split('\n', 2)
                     result = json.loads(data)
                     assert constant in result['code'], result
@@ -148,7 +163,7 @@ def main():
                         assert all(span['offset'] % 4 == 0 for span in result['annotations'])
                     assert 'unaligned' not in disasm and 'ret' in disasm, disasm
 
-    print('PASS radare2 decompiler commands, source offsets and cmd.pdc')
+    print('PASS radare2 decompiler commands, caching, source offsets and cmd.pdc')
 
 
 if __name__ == '__main__':
