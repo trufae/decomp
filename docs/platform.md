@@ -14,11 +14,12 @@ platform parity. The implemented interfaces and limits are below.
 | Program state | Binary-bound snapshots, three-way merge, conflict choices, stale-write detection, recoverable transactions | Portable revision files/shared filesystem workflow; no collaboration server |
 | Shared types | Versioned archives, ABI checks, declaration/layout validation | Same-target ABI imports; no universal cross-ABI layout conversion |
 | Version tracking | Persisted accept/reject/correct decisions, safe transfer, structural candidate ranking and collection search | Candidates are evidence for review, not proof of equivalent behavior; no cross-architecture matching |
-| Extensions | Versioned native loader and pre-discovery analyzer registration | Explicit embedding in a V host; no dynamically installed scripts, processor specifications, or UI plugin loader |
+| Extensions | Versioned native loader and pre-discovery analyzer registration, Python resident client and local annotation proposals | Explicit V embedding or a deliberately invoked local process; no dynamic native/UI plugin loader or processor specifications |
 | Resident updates | Function/line/global comment and local-name dependencies | Shared names, types, signatures, and analysis overrides use full reanalysis |
 
 See [Debugger](platform-debugger.md), [Inputs and extensions](platform-inputs.md),
-and [Project history and comparison](platform-workspace.md) for those interfaces.
+[Project history and comparison](platform-workspace.md), and [Python client and
+local analyzer proposals](EXTENSIONS.md) for those interfaces.
 
 ## Interactive emulation
 

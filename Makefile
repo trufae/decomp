@@ -3,7 +3,7 @@ CC ?= cc
 VFLAGS ?= -ownership -prod -cc $(CC)
 UIVFLAGS ?= -prod -cc $(CC)
 
-.PHONY: all ui test check fmt clean quality-test quality-corpus quality platform-test
+.PHONY: all ui test check fmt clean quality-test quality-corpus quality platform-test extension-test
 all: bin/decomp
 
 bin/decomp: $(shell find analysis arm64 cmd/decomp dataindex debuginfo discover image ir libdata libid lift metadata pipeline project x86 -name '*.v') $(shell find libdata/data libid/data -type f) v.mod docs/usage.txt debuginfo/dwarf_compression.h ir/prelude.h thirdparty/zydis/Zydis.c thirdparty/zydis/Zydis.h thirdparty/zydis/decomp_adapter.h
@@ -28,6 +28,9 @@ test:
 
 platform-test:
 	python3 tests/platform_checks.py --v '$(V)' --cc '$(CC)' $(PLATFORM_ARGS)
+
+extension-test:
+	python3 -m unittest discover -s tests/extensions -p 'test_*.py' -v
 
 # This harness can be validated even when a host/compiler cannot build Decomp.
 quality-test:

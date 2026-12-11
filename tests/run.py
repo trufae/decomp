@@ -86,7 +86,10 @@ if failed:
 integration_suites = ['integration.py', 'arm64_integration.py', 'libsig_integration.py',
                       'project_subjects.py', 'project_transfer.py', 'program_diff.py',
                       'upstream_parity.py', 'analysis_cli.py', 'platform_integration.py',
-                      'workspace_cli.py']
+                      'workspace_cli.py', 'extension_cli.py']
+if not run_checked([sys.executable, '-m', 'unittest', 'discover', '-s',
+                    str(root / 'tests' / 'extensions'), '-p', 'test_*.py', '-v'], 'Python extension SDK'):
+    sys.exit(1)
 for script in integration_suites:
     arguments = [str(binary)] if script == 'libsig_integration.py' else []
     if not run_checked([sys.executable, str(root / 'tests' / script), *arguments], script):

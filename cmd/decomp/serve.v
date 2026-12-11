@@ -57,6 +57,7 @@ struct Request {
 	types            string
 	dry_run          bool
 	expect_analysis  string
+	expect_project   string
 	token            u64
 }
 
@@ -255,6 +256,26 @@ fn serve(session pipeline.Session, mcp bool, read_only bool) ! {
 }
 
 fn dispatch_request(mut state ServerState, req &Request, raw &string) !string {
+	// Reopen under the same edit lock used by workspace snapshots and annotation writers.
+	// The revision must describe the exact project from which the analyzer reads.
+	if req.op == 'project_revision' {
+		if state.read_only { return error('project_revision requires a writable resident session') }
+		if !state.session.has_project { return error('no project; project_init creates it') }
+		path := state.session.project.path.clone()
+		mut guard := project.lock_edits(&path, false)!
+		defer { guard.release() }
+		state.refresh()!
+		if !state.session.has_project { return error('project disappeared; reload before editing') }
+		current_bytes := os.read_bytes(state.session.path)!
+		source_bytes := state.session.img.source_bytes()
+		if current_bytes != source_bytes { return error('binary changed on disk; reload before editing') }
+		abi := pipeline.image_project_abi(&state.session.img)
+		snapshot := state.session.project.snapshot(abi, '', '')!
+		return '{"revision":${json2.encode(snapshot.revision)},"binary_sha256":${json2.encode(snapshot.binary_sha256)}}'
+	}
+	if req.expect_project != '' && req.op != 'annotate' {
+		return error('expect_project is only supported by annotate')
+	}
 	if req.op.starts_with('emulation_') { return emulation_dispatch(mut state, req, raw) }
 	if req.op == 'resident_stats' {
 		return '{"refresh":${json2.encode(state.last_refresh)},"recomputed_functions":${state.recomputed_functions},"functions":${state.session.program.functions.len}}'
@@ -296,7 +317,7 @@ fn session_request(s &pipeline.Session, prepared &pipeline.Prepared, req &Reques
 	match req.op {
 		'analysis_overrides' { return s.analysis_json(false, 0) }
 		'help' {
-			return '{"operations":["info","memory_map","sections_page","section_details","bytes","checksums","search_memory","find_memory","refresh_memory","preview_memory_pattern","search_text","search_scalars","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","navigate_unit","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","analysis_overrides","analysis_override","annotate","project_init","project_check","project_status","reload","changes_since","resident_stats","emulation_start","emulation_status","emulation_step","emulation_run","emulation_rewind","emulation_register","emulation_memory","emulation_write","emulation_initialize","emulation_model","emulation_breakpoint","help"]}'
+			return '{"operations":["info","memory_map","sections_page","section_details","bytes","checksums","search_memory","find_memory","refresh_memory","preview_memory_pattern","search_text","search_scalars","comments_page","functions","function_annotations","line_annotations","global_annotations","go_to","navigate_unit","imports","symbols_page","data_page","data_details","relocations_page","decompile","disasm","instruction_info","cfg","ir","strings","strings_page","string_details","globals","vcalls","xrefs","references","call_tree","callers","callees","vtables","classes","class","analysis_overrides","analysis_override","annotate","project_revision","project_init","project_check","project_status","reload","changes_since","resident_stats","emulation_start","emulation_status","emulation_step","emulation_run","emulation_rewind","emulation_register","emulation_memory","emulation_write","emulation_initialize","emulation_model","emulation_breakpoint","help"]}'
 		}
 		'function_annotations' {
 			address := project.parse_address(&req.address)!
@@ -618,16 +639,29 @@ fn mutate_request(mut state ServerState, req &Request, raw &string) !string {
 	has_record := req.record !is json2.Null
 	count := int(has_record) + int(req.records.len > 0) + int(req.types.len > 0)
 	if count != 1 { return error('give exactly one of record, records, or types') }
-	mut guard := project.lock_edits(&path, req.dry_run)!
+	// Guarded previews also need a consistent snapshot, not an unlocked read.
+	mut guard := project.lock_edits(&path, req.dry_run && req.expect_project == '')!
 	defer { guard.release() }
 	source_bytes := state.session.img.source_bytes()
 	mut pending := project.load(&path, &source_bytes, state.session.options.force)!
 	identity := state.session.img.input_identity()
 	pending.validate_input_identity(&identity, state.session.img.requires_input_identity())!
+	if req.expect_project != '' {
+		current_bytes := os.read_bytes(state.session.path)!
+		if current_bytes != source_bytes { return error('binary changed on disk; reload before editing') }
+		snapshot := pending.snapshot(target_abi, '', '')!
+		if snapshot.revision != req.expect_project {
+			return error('project changed since the preview; reload before applying')
+		}
+	}
 	if req.types.len > 0 {
 		if req.types.len > 65536 { return error('declaration exceeds 64 KiB') }
 		project.check_types_for_target(&path, &req.types, target_abi)!
 		if !req.dry_run {
+			if req.expect_project != '' {
+				current_bytes := os.read_bytes(state.session.path)!
+				if current_bytes != source_bytes { return error('binary changed on disk; reload before editing') }
+			}
 			project.append_types_for_target(&path, &req.types, target_abi)!
 			guard.release()
 			state.refresh()!
@@ -652,7 +686,7 @@ fn mutate_request(mut state ServerState, req &Request, raw &string) !string {
 	pending.validate_for_target(target_abi)!
 	plan := state.session.metadata_edit_plan(&pending)
 	if !req.dry_run {
-		if plan.safe {
+		if plan.safe || req.expect_project != '' {
 			current_bytes := os.read_bytes(state.session.path)!
 			if current_bytes != source_bytes {
 				return error('binary changed on disk; reload before editing')

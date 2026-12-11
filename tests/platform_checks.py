@@ -59,6 +59,8 @@ def main():
         run([binary])
     run([sys.executable, ROOT / "tests" / "platform_integration.py"])
     run([sys.executable, ROOT / "tests" / "workspace_cli.py"])
+    run([sys.executable, "-m", "unittest", "discover", "-s", ROOT / "tests" / "extensions", "-p", "test_*.py", "-v"])
+    run([sys.executable, ROOT / "tests" / "extension_cli.py"])
     if args.ui:
         run([args.v, "-cc", args.cc, "-o", ROOT / "bin" / ("decomp-ui" + suffix),
              ROOT / "cmd" / "decomp-ui"])
