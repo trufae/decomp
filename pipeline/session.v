@@ -378,8 +378,7 @@ pub fn (s &Session) lifted(index int, optimize bool) !ir.Function {
 
 pub fn (s &Session) decompile(index int) !Result {
 	if index < 0 || index >= s.program.functions.len { return error('function index out of range') }
-	all := []int{len: s.program.functions.len, init: index}
-	prepared := s.prepare(&all)!
+	prepared := s.prepare_all()!
 	return s.decompile_prepared(index, &prepared, true)
 }
 
@@ -389,7 +388,9 @@ pub fn (s &Session) decompile_using(index int, prepared &Prepared) !Result {
 	return s.decompile_prepared(index, prepared, true)
 }
 
-fn (s &Session) decompile_prepared(index int, prepared &Prepared, headers bool) !Result {
+// Render one function from retained analysis. Interactive callers can omit the
+// shared type declarations while still using the recovered types in the body.
+pub fn (s &Session) decompile_prepared(index int, prepared &Prepared, headers bool) !Result {
 	if index < 0 || index >= s.program.functions.len { return error('function index out of range') }
 	if index >= prepared.schedule.unit_of.len || prepared.schedule.unit_of[index] < 0 {
 		return error('function is not included in prepared analysis')
