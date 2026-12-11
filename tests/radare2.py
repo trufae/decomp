@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -113,6 +115,38 @@ def main():
             result = json.loads(code)
             assert 'vd_example(' in result['code'], result
             check_annotations(result, entry, entry + fcn['size'] - 1)
+
+        if sys.platform == 'darwin' and (lipo := shutil.which('lipo')):
+            source.write_text('__attribute__((noinline)) int vd_example(void) {\n'
+                              '#ifdef __aarch64__\n'
+                              '    return 0x4f;\n'
+                              '#else\n'
+                              '    return 0x71;\n'
+                              '#endif\n'
+                              '}\nint main(void) { return vd_example(); }\n')
+            slices = []
+            for arch in ('x86_64', 'arm64'):
+                thin = work / arch
+                subprocess.run([*shlex.split(args.cc), '-arch', arch, '-O2', '-o',
+                                str(thin), str(source)], check=True, timeout=30)
+                slices.append(str(thin))
+            subprocess.run([lipo, '-create', *slices, '-output', str(binary)],
+                           check=True, timeout=30)
+            for arch, constant in (('x86', '0x71'), ('arm', '0x4f')):
+                for key in ('vaddr', 'paddr'):
+                    opts = ('-a', arch, '-b', '64')
+                    if key == 'paddr':
+                        opts += ('-e', 'io.va=false')
+                    entry = symbol(opts)[key]
+                    analysis, data, disasm = r2(binary, f'af @ {entry:#x}', f'afij @ {entry:#x}',
+                                                f'pd:vdj @ {entry:#x}', f'pd:vda @ {entry:#x}',
+                                                options=opts).split('\n', 2)
+                    result = json.loads(data)
+                    assert constant in result['code'], result
+                    check_annotations(result, entry, entry + json.loads(analysis)[0]['size'] - 1)
+                    if arch == 'arm':
+                        assert all(span['offset'] % 4 == 0 for span in result['annotations'])
+                    assert 'unaligned' not in disasm and 'ret' in disasm, disasm
 
     print('PASS radare2 decompiler commands, source offsets and cmd.pdc')
 

@@ -11,6 +11,7 @@ import pipeline
 struct C.VdTarget {
 	raw_arch       &char
 	size           int
+	file_offset    u64
 	address        u64
 	slide          u64
 	raw_base       u64
@@ -59,7 +60,7 @@ fn decompile(target &C.VdTarget) !&C.VdCode {
 		image.parse(bytes)!
 	}
 	address := if target.physical {
-		img.file_offset_to_va(target.address) or {
+		img.file_offset_to_va(target.address - target.file_offset) or {
 			return error('no image mapping for file offset 0x${target.address:x}')
 		}
 	} else {
@@ -80,7 +81,7 @@ fn decompile(target &C.VdTarget) !&C.VdCode {
 	if isnil(code) { return error('could not allocate radare2 code metadata') }
 	for span in result.source_spans {
 		offset := if target.physical {
-			session.img.va_to_file_offset(span.address) or { continue }
+			(target.file_offset + (session.img.va_to_file_offset(span.address) or { continue }))
 		} else {
 			span.address + target.slide
 		}

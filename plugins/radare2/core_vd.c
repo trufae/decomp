@@ -33,14 +33,17 @@ static bool vd_target(RCore *core, VdTarget *target) {
 		vd_error ("Open a binary first");
 		return false;
 	}
-	const ut64 size = r_io_desc_size (desc);
-	if (!size || size > INT_MAX) {
-		vd_error ("Input must have a known nonzero size below 2 GiB");
-		return false;
-	}
 	RBinFile *bin = r_bin_file_find_by_fd (core->bin, desc->fd);
 	RBinObject *obj = bin? bin->bo: NULL;
 	const bool raw = !obj || !obj->info || !obj->info->has_va;
+	const ut64 file_size = r_io_desc_size (desc);
+	// An extracted binary (such as a universal Mach-O) has its own buffer.
+	const ut64 file_offset = raw? 0: obj->boffset;
+	const ut64 size = file_offset? r_buf_size (bin->buf): file_size;
+	if (file_size == UT64_MAX || !size || size > INT_MAX || file_offset > file_size || size > file_size - file_offset) {
+		vd_error ("Input must have a known nonzero size below 2 GiB");
+		return false;
+	}
 	if (raw) {
 		const char *arch = r_config_get (core->config, "asm.arch");
 		if (r_config_get_i (core->config, "asm.bits") == 64 && !r_config_get_b (core->config, "cfg.bigendian")) {
@@ -58,6 +61,7 @@ static bool vd_target(RCore *core, VdTarget *target) {
 	}
 	target->desc = desc;
 	target->size = (int)size;
+	target->file_offset = file_offset;
 	target->address = address;
 	target->slide = raw? 0: (ut64)obj->baddr_shift;
 	target->raw = raw;
@@ -72,7 +76,7 @@ bool vd_read(const VdTarget *target, uint8_t *bytes) {
 	int offset = 0;
 	while (offset < target->size) {
 		const int len = R_MIN (target->size - offset, 1024 * 1024);
-		const int n = r_io_desc_read_at (desc, offset, bytes + offset, len);
+		const int n = r_io_desc_read_at (desc, target->file_offset + offset, bytes + offset, len);
 		if (n <= 0 || n > len) {
 			break;
 		}

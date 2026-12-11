@@ -10,6 +10,7 @@ typedef struct {
 	void *desc;
 	const char *raw_arch;
 	int size;
+	uint64_t file_offset;
 	uint64_t address;
 	uint64_t slide;
 	uint64_t raw_base;
