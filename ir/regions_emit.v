@@ -22,48 +22,53 @@ fn emit_region_transfer(mut out strings.Builder, f &Function, tree &RegionTree, 
 	}
 }
 
-fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, first int, inline_value &[]bool, indent string, presentation &Presentation, call_observed &[]bool, mut scopes []int) {
+fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, first int, inline_value &[]bool, indent string, presentation &Presentation, call_observed &[]bool, mut scopes []int, mut source SourceMap) {
 	mut at := first
 	for at >= 0 {
 		node := tree.nodes[at]
 		if node.block >= 0 && tree.labels[node.block] && !node.copy {
-			out.writeln('loc_${f.blocks[node.block].address:x}:')
+			address := f.blocks[node.block].address
+			source.write_line(mut out, 'loc_${address:x}:', address)
 		}
 		match node.kind {
 			.block {
-				emit_body(mut out, f, node.block, inline_value, indent, presentation, call_observed)
+				emit_body(mut out, f, node.block, inline_value, indent, presentation, call_observed, mut source)
 				if f.blocks[node.block].term.kind == .jump {
-					emit_source_address(mut out, f.blocks[node.block].term.address, presentation.addresses, indent)
+					address := f.blocks[node.block].term.address
+					emit_source_address(mut out, address, presentation.addresses, indent)
+					start := out.len
 					emit_region_transfer(mut out, f, tree, tree.transfers[node.block * 2], &scopes, indent)
+					source.add(start, out.len, address)
 				} else {
-					emit_term(mut out, f, node.block, inline_value, indent, presentation)
+					emit_term(mut out, f, node.block, inline_value, indent, presentation, mut source)
 				}
 			}
 			.if_node {
-				emit_body(mut out, f, node.block, inline_value, indent, presentation, call_observed)
-				emit_source_address(mut out, f.blocks[node.block].term.address, presentation.addresses, indent)
+				emit_body(mut out, f, node.block, inline_value, indent, presentation, call_observed, mut source)
+				address := f.blocks[node.block].term.address
+				emit_source_address(mut out, address, presentation.addresses, indent)
 				condition := emit_region_condition(f, tree, node.condition, node.block, inline_value, presentation)
 				left, right := region_condition_transfers(tree, node.condition)
 				has_left := node.then_body >= 0 || left.kind !in [.next, .unset]
 				has_right := node.else_body >= 0 || right.kind !in [.next, .unset]
 				if has_left {
-					out.writeln('${indent}if (${condition}) {')
+					source.write_line(mut out, '${indent}if (${condition}) {', address)
 					emit_region_transfer(mut out, f, tree, left, &scopes, indent + '    ')
-					emit_region_body(mut out, f, tree, node.then_body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+					emit_region_body(mut out, f, tree, node.then_body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					if has_right {
 						out.writeln('${indent}} else {')
 						emit_region_transfer(mut out, f, tree, right, &scopes, indent + '    ')
-						emit_region_body(mut out, f, tree, node.else_body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+						emit_region_body(mut out, f, tree, node.else_body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					}
 					out.writeln('${indent}}')
 				} else if has_right {
-					out.writeln('${indent}if (!(${condition})) {')
+					source.write_line(mut out, '${indent}if (!(${condition})) {', address)
 					emit_region_transfer(mut out, f, tree, right, &scopes, indent + '    ')
-					emit_region_body(mut out, f, tree, node.else_body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+					emit_region_body(mut out, f, tree, node.else_body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					out.writeln('${indent}}')
 				} else {
 					// Retain evaluation of loads in a condition whose two arms coincide.
-					out.writeln('${indent}(void)(${condition});')
+					source.write_line(mut out, '${indent}(void)(${condition});', address)
 				}
 			}
 			.loop_node {
@@ -80,7 +85,7 @@ fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, firs
 					} else {
 						condition.clone()
 					}
-					out.writeln('${indent}while (${test}) {')
+					source.write_line(mut out, '${indent}while (${test}) {', f.blocks[head_node.block].term.address)
 				} else {
 					out.writeln(if is_do { '${indent}do {' } else { '${indent}for (;;) {' })
 				}
@@ -92,8 +97,8 @@ fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, firs
 					} else {
 						head_node.then_body
 					}
-					emit_region_body(mut out, f, tree, body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
-					emit_region_body(mut out, f, tree, head_node.next, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+					emit_region_body(mut out, f, tree, body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
+					emit_region_body(mut out, f, tree, head_node.next, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					out.writeln('${indent}}')
 				} else if is_do {
 					// Emit the body before its final test without changing the tree.
@@ -107,12 +112,13 @@ fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, firs
 						}
 						prefix.nodes[previous].next = -1
 					}
-					emit_region_body(mut out, f, &prefix, prefix.nodes[at].body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+					emit_region_body(mut out, f, &prefix, prefix.nodes[at].body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					tail := tree.nodes[last]
 					if tree.labels[tail.block] && !tail.copy {
-						out.writeln('loc_${f.blocks[tail.block].address:x}:')
+						address := f.blocks[tail.block].address
+						source.write_line(mut out, 'loc_${address:x}:', address)
 					}
-					emit_body(mut out, f, tail.block, inline_value, indent + '    ', presentation, call_observed)
+					emit_body(mut out, f, tail.block, inline_value, indent + '    ', presentation, call_observed, mut source)
 					condition := emit_region_condition(f, tree, tail.condition, tail.block, inline_value, presentation)
 					left, _ := region_condition_transfers(tree, tail.condition)
 					test := if left.target == info.header {
@@ -120,16 +126,16 @@ fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, firs
 					} else {
 						'!(${condition})'
 					}
-					out.writeln('${indent}} while (${test});')
+					source.write_line(mut out, '${indent}} while (${test});', f.blocks[tail.block].term.address)
 				} else {
-					emit_region_body(mut out, f, tree, node.body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+					emit_region_body(mut out, f, tree, node.body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					out.writeln('${indent}}')
 				}
 				scopes.pop()
 			}
 			.switch_node {
-				emit_body(mut out, f, node.block, inline_value, indent, presentation, call_observed)
-				out.writeln('${indent}switch (${expression(f, node.switch_value, inline_value, 0, presentation)}) {')
+				emit_body(mut out, f, node.block, inline_value, indent, presentation, call_observed, mut source)
+				source.write_line(mut out, '${indent}switch (${expression(f, node.switch_value, inline_value, 0, presentation)}) {', f.blocks[node.block].term.address)
 				scopes << at
 				for i in node.first_case .. node.first_case + node.num_cases {
 					for value in tree.cases[i].values {
@@ -138,7 +144,7 @@ fn emit_region_body(mut out strings.Builder, f &Function, tree &RegionTree, firs
 					}
 					if tree.cases[i].is_default { out.writeln('${indent}default:') }
 					if tree.cases[i].body >= 0 {
-						emit_region_body(mut out, f, tree, tree.cases[i].body, inline_value, indent + '    ', presentation, call_observed, mut scopes)
+						emit_region_body(mut out, f, tree, tree.cases[i].body, inline_value, indent + '    ', presentation, call_observed, mut scopes, mut source)
 					} else if tree.cases[i].edges.len > 0 {
 						emit_region_transfer(mut out, f, tree, tree.transfers[tree.cases[i].edges[0]], &scopes, indent + '    ')
 					}

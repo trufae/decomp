@@ -26,6 +26,7 @@ pub:
 	jobs            int
 	verify_runs     int
 	addresses       bool
+	source_map      bool
 	libsig          LibsigOptions
 	no_debug        bool
 	pdb_path        string
@@ -85,6 +86,7 @@ pub:
 	address            string
 	name               string
 	text               string
+	source_spans       []ir.SourceSpan
 	unknown_effects    int
 	diagnostics        []string
 	structurally_valid bool
@@ -464,9 +466,19 @@ fn (s &Session) decompile_prepared(index int, prepared &Prepared, headers bool) 
 	ir.check_ast(&ast)!
 	presentation := s.presentation(index, &analyzed, prepared, &names)!
 	shown := ir.effective_presentation(&ast.function, &presentation)
-	out.write_string(ir.emit_ast(&ast, &presentation))
+	mut spans := []ir.SourceSpan{}
+	if s.options.source_map {
+		start := out.len
+		rendered, mappings := ir.emit_ast_mapped(&ast, &presentation)
+		out.write_string(rendered)
+		for mapping in mappings {
+			spans << ir.SourceSpan{ address: mapping.address, start: start + mapping.start, end: start + mapping.end }
+		}
+	} else {
+		out.write_string(ir.emit_ast(&ast, &presentation))
+	}
 	description := s.describe(index, &analyzed, prepared, &presentation, &shown, &diagnostics)
-	return Result{ address: '0x${graph.address:x}', name: graph.name.clone(), text: out.str(), unknown_effects: f.effects.len, diagnostics: diagnostics, structurally_valid: true, verification: verification, facts: analyzed.facts.clone(), description: description }
+	return Result{ address: '0x${graph.address:x}', name: graph.name.clone(), text: out.str(), source_spans: spans, unknown_effects: f.effects.len, diagnostics: diagnostics, structurally_valid: true, verification: verification, facts: analyzed.facts.clone(), description: description }
 }
 
 fn export_filename(graph &discover.Function) string {
